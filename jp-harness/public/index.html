@@ -1,0 +1,510 @@
+<!doctype html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>JP AI HARNESS Studio — Multi-Account Fallback, Council & Windows Computer Use</title>
+  <style>
+    :root {
+      --bg: #0b0f17;
+      --panel: #121826;
+      --panel-2: #172033;
+      --border: #25324a;
+      --text: #e6edf7;
+      --muted: #8ea0bc;
+      --accent: #38bdf8;
+      --green: #22c55e;
+      --amber: #f59e0b;
+      --red: #ef4444;
+      --purple: #a855f7;
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      font-family: Inter, Segoe UI, system-ui, -apple-system, sans-serif;
+      background: var(--bg);
+      color: var(--text);
+      display: flex;
+      min-height: 100vh;
+    }
+    aside {
+      width: 260px;
+      background: var(--panel);
+      border-right: 1px solid var(--border);
+      padding: 18px 14px;
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+    }
+    .brand {
+      font-weight: 800;
+      font-size: 17px;
+      letter-spacing: 0.4px;
+      color: var(--accent);
+      margin-bottom: 4px;
+    }
+    .sub { font-size: 12px; color: var(--muted); margin-bottom: 14px; }
+    .nav-btn {
+      background: transparent;
+      border: 1px solid transparent;
+      color: var(--text);
+      text-align: left;
+      padding: 10px 12px;
+      border-radius: 10px;
+      cursor: pointer;
+      font-size: 13px;
+      font-weight: 600;
+    }
+    .nav-btn:hover { background: var(--panel-2); }
+    .nav-btn.active {
+      background: rgba(56, 189, 248, 0.14);
+      border-color: rgba(56, 189, 248, 0.45);
+      color: #fff;
+    }
+    main {
+      flex: 1;
+      padding: 22px 26px;
+      overflow-y: auto;
+      display: flex;
+      flex-direction: column;
+      gap: 18px;
+    }
+    .card {
+      background: var(--panel);
+      border: 1px solid var(--border);
+      border-radius: 14px;
+      padding: 16px 18px;
+    }
+    .row { display: flex; gap: 12px; flex-wrap: wrap; align-items: center; }
+    .grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap: 14px; }
+    h2 { margin: 0 0 12px 0; font-size: 18px; }
+    h3 { margin: 0 0 8px 0; font-size: 15px; }
+    input, select, textarea {
+      background: #0d1320;
+      border: 1px solid var(--border);
+      color: var(--text);
+      border-radius: 8px;
+      padding: 9px 11px;
+      font-size: 13px;
+    }
+    button.primary {
+      background: var(--accent);
+      color: #04111d;
+      border: none;
+      border-radius: 8px;
+      padding: 9px 14px;
+      font-weight: 700;
+      cursor: pointer;
+    }
+    button.secondary {
+      background: var(--panel-2);
+      color: var(--text);
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      padding: 8px 12px;
+      font-weight: 600;
+      cursor: pointer;
+    }
+    button.warn {
+      background: rgba(245, 158, 11, 0.18);
+      color: var(--amber);
+      border: 1px solid rgba(245, 158, 11, 0.4);
+      border-radius: 8px;
+      padding: 8px 12px;
+      font-weight: 600;
+      cursor: pointer;
+    }
+    .badge {
+      display: inline-block;
+      padding: 3px 8px;
+      border-radius: 999px;
+      font-size: 11px;
+      font-weight: 700;
+    }
+    .b-green { background: rgba(34, 197, 94, 0.18); color: var(--green); }
+    .b-amber { background: rgba(245, 158, 11, 0.18); color: var(--amber); }
+    .b-red { background: rgba(239, 68, 68, 0.18); color: var(--red); }
+    .b-purple { background: rgba(168, 85, 247, 0.2); color: #d8b4fe; }
+    .chat-box {
+      max-height: 400px;
+      overflow-y: auto;
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+      padding: 12px;
+      background: #090d14;
+      border-radius: 10px;
+      border: 1px solid var(--border);
+    }
+    .msg { padding: 10px 12px; border-radius: 10px; font-size: 13px; white-space: pre-wrap; }
+    .msg.user { background: rgba(56, 189, 248, 0.15); align-self: flex-end; max-width: 82%; }
+    .msg.assistant { background: var(--panel-2); align-self: flex-start; max-width: 88%; }
+    .msg.handoff { background: rgba(168, 85, 247, 0.14); border: 1px dashed rgba(168, 85, 247, 0.5); font-size: 12px; color: #e9d5ff; }
+    .tab { display: none; }
+    .tab.active { display: block; }
+    .sse-log {
+      margin-top: auto;
+      font-size: 11px;
+      color: var(--muted);
+      background: #090d14;
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 10px;
+      max-height: 150px;
+      overflow-y: auto;
+    }
+    .node-box {
+      background: var(--panel-2);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 10px 12px;
+    }
+  </style>
+</head>
+<body>
+  <aside>
+    <div class="brand">⚡ JP AI HARNESS</div>
+    <div class="sub">Orca + Hoprig + Girru + Freefall Win</div>
+    <button class="nav-btn active" onclick="showTab('chat', this)">💬 Chat Bot + Selector Vivo</button>
+    <button class="nav-btn" onclick="showTab('accounts', this)">🔑 Multi-Cuenta & Fallback</button>
+    <button class="nav-btn" onclick="showTab('council', this)">🧠 Consejo Multi-LLM & Dinero</button>
+    <button class="nav-btn" onclick="showTab('org', this)">🏛️ Organigramas Autónomos</button>
+    <button class="nav-btn" onclick="showTab('loops', this)">♾️ Loops, Swarm & SkillHub</button>
+    <button class="nav-btn" onclick="showTab('freefall', this)">🖥️ Freefall Windows Use</button>
+    <div class="sse-log" id="sseLog"><b>Eventos en vivo (SSE):</b><br/>Conectando...</div>
+  </aside>
+
+  <main>
+    <!-- TAB 1: CHAT PERSISTENTE + SELECTOR DE MODELO EN VIVO -->
+    <section id="tab-chat" class="tab active">
+      <div class="card">
+        <div class="row" style="justify-content:space-between;">
+          <h2>💬 Chat Bot con Persistencia Total y Fallback Automático</h2>
+          <div class="row">
+            <select id="liveModelSelect" style="min-width:260px;"></select>
+            <button class="secondary" onclick="switchLiveModel()">Cambiar modelo sin perder chat</button>
+            <button class="warn" onclick="sendChatMessage(true)">⚡ Simular Límite 429 (Probar Fallback)</button>
+          </div>
+        </div>
+        <div class="chat-box" id="chatMessages" style="margin:14px 0;"></div>
+        <div class="row">
+          <input id="chatInput" style="flex:1;" placeholder="Escribe un mensaje, o usa /model gemini-4-neon o /account claude..." onkeydown="if(event.key==='Enter')sendChatMessage(false)" />
+          <button class="primary" onclick="sendChatMessage(false)">Enviar</button>
+        </div>
+      </div>
+    </section>
+
+    <!-- TAB 2: MULTI-CUENTA POR PROVEEDOR & FALLBACK -->
+    <section id="tab-accounts" class="tab">
+      <div class="card" style="margin-bottom:14px;">
+        <h2>🔑 Conectar Múltiples Cuentas por Proveedor</h2>
+        <div class="row">
+          <select id="accProvider">
+            <option value="claude">Claude (Anthropic)</option>
+            <option value="antigravity">Antigravity</option>
+            <option value="gemini">Gemini</option>
+            <option value="codex">Codex</option>
+            <option value="openrouter">OpenRouter</option>
+            <option value="openai">OpenAI</option>
+            <option value="grok">Grok</option>
+            <option value="ollama">Ollama (Local)</option>
+          </select>
+          <input id="accLabel" placeholder="Alias (ej. Claude Cuenta #3)" />
+          <input id="accModel" placeholder="Modelo (ej. claude-sonnet-4-5)" />
+          <input id="accKey" type="password" placeholder="API Key (opcional si usa suscripción)" />
+          <button class="primary" onclick="addAccount()">+ Agregar Cuenta</button>
+        </div>
+      </div>
+      <div class="card">
+        <h3>Pool Activo de Cuentas (Rotación automática mismo proveedor → siguiente modelo)</h3>
+        <div class="grid" id="accountsGrid"></div>
+      </div>
+    </section>
+
+    <!-- TAB 3: CONSEJO MULTI-LLM, MONETIZACIÓN Y PEER APPROVAL -->
+    <section id="tab-council" class="tab">
+      <div class="card" style="margin-bottom:14px;">
+        <h2>🧠 Consejo Multi-LLM (Con Monetization Strategist Obligatorio)</h2>
+        <div class="row">
+          <input id="councilTopic" style="flex:1;" placeholder="Ej. Crear SaaS B2B de agentes autónomos con cobro recurrente..." />
+          <button class="primary" onclick="startCouncil()">Iniciar Debate Multi-LLM</button>
+        </div>
+      </div>
+      <div class="card" id="councilDetail">Inicia un consejo para ver a los LLMs debatir, diseñar monetización y aprobarse cambios entre sí.</div>
+    </section>
+
+    <!-- TAB 4: ORGANIGRAMAS AUTÓNOMOS -->
+    <section id="tab-org" class="tab">
+      <div class="card" style="margin-bottom:14px;">
+        <h2>🏛️ Organigramas Autónomos de Bots</h2>
+        <div class="row">
+          <input id="orgObjective" style="flex:1;" placeholder="Objetivo del organigrama (ej. Lanzar app SaaS y conseguir 50 clientes)..." />
+          <button class="primary" onclick="assembleOrg()">Auto-Ensamblar Organigrama</button>
+        </div>
+      </div>
+      <div class="card">
+        <div class="grid" id="orgNodesGrid"></div>
+      </div>
+    </section>
+
+    <!-- TAB 5: LOOP ENGINEERING, SWARM Y SKILLHUB -->
+    <section id="tab-loops" class="tab">
+      <div class="grid">
+        <div class="card">
+          <h3>♾️ Karpathy Ratchet Loop (KEEP / ROLLBACK) + GEPA</h3>
+          <div class="row" style="margin-bottom:10px;">
+            <input id="loopName" placeholder="Nombre del Loop (ej. Mejorar CTR / Tests)" style="flex:1;" />
+            <button class="primary" onclick="createLoop()">Crear Loop</button>
+          </div>
+          <div id="loopsList"></div>
+        </div>
+        <div class="card">
+          <h3>🧩 SkillHub Auto-Mejorable</h3>
+          <div class="row" style="margin-bottom:10px;">
+            <input id="skillName" placeholder="Nueva skill a sintetizar..." style="flex:1;" />
+            <button class="primary" onclick="synthesizeSkill()">Sintetizar Skill</button>
+          </div>
+          <div id="skillsList" style="max-height:260px;overflow-y:auto;"></div>
+        </div>
+      </div>
+    </section>
+
+    <!-- TAB 6: FREEFALL WINDOWS COMPUTER USE -->
+    <section id="tab-freefall" class="tab">
+      <div class="card">
+        <div class="row" style="justify-content:space-between;">
+          <h2>🖥️ Freefall Windows Computer Use (Adaptado a Windows)</h2>
+          <button class="primary" onclick="loadFreefall()">Actualizar Estado Windows</button>
+        </div>
+        <pre id="freefallOut" style="background:#090d14;padding:12px;border-radius:10px;border:1px solid var(--border);overflow:auto;">Cargando...</pre>
+      </div>
+    </section>
+  </main>
+
+  <script>
+    let activeThreadId = null;
+    let activeCouncilId = null;
+    let modelChoices = [];
+
+    function showTab(name, btn) {
+      document.querySelectorAll('.tab').forEach((el) => el.classList.remove('active'));
+      document.querySelectorAll('.nav-btn').forEach((el) => el.classList.remove('active'));
+      document.getElementById('tab-' + name).classList.add('active');
+      if (btn) btn.classList.add('active');
+      if (name === 'freefall') loadFreefall();
+      if (name === 'loops') { loadLoops(); loadSkills(); }
+      if (name === 'org') loadOrgCharts();
+      if (name === 'council') loadCouncils();
+    }
+
+    async function api(url, opts = {}) {
+      const res = await fetch(url, {
+        headers: { 'Content-Type': 'application/json' },
+        ...opts,
+      });
+      return res.json();
+    }
+
+    async function loadAccounts() {
+      const data = await api('/api/accounts');
+      modelChoices = data.modelChoices || [];
+      const sel = document.getElementById('liveModelSelect');
+      sel.innerHTML = modelChoices
+        .map((c) => `<option value="${c.accountId}|${c.provider}|${c.model}">${c.label} — ${c.provider}/${c.model} [${c.status}]</option>`)
+        .join('');
+
+      const grid = document.getElementById('accountsGrid');
+      grid.innerHTML = (data.accounts || [])
+        .map((a) => `
+          <div class="node-box">
+            <div class="row" style="justify-content:space-between;">
+              <strong>${a.label}</strong>
+              <span class="badge ${a.status === 'healthy' ? 'b-green' : 'b-amber'}">${a.status}</span>
+            </div>
+            <div style="font-size:12px;color:var(--muted);margin:6px 0;">${a.provider} / ${a.model} · Prioridad #${a.priority} · Usos: ${a.requestCount}</div>
+            ${a.status !== 'healthy' ? `<button class="secondary" onclick="resetAcc('${a.id}')">Restaurar a healthy</button>` : ''}
+          </div>
+        `)
+        .join('');
+    }
+
+    async function addAccount() {
+      const provider = document.getElementById('accProvider').value;
+      const label = document.getElementById('accLabel').value || `${provider} cuenta nueva`;
+      const model = document.getElementById('accModel').value;
+      const apiKey = document.getElementById('accKey').value;
+      await api('/api/accounts', { method: 'POST', body: JSON.stringify({ provider, label, model, apiKey }) });
+      document.getElementById('accLabel').value = '';
+      document.getElementById('accKey').value = '';
+      await loadAccounts();
+    }
+
+    async function resetAcc(id) {
+      await api(`/api/accounts/${id}/reset`, { method: 'POST' });
+      await loadAccounts();
+    }
+
+    async function loadThread() {
+      const list = await api('/api/threads');
+      if (!activeThreadId && list.threads?.length) activeThreadId = list.threads[0].id;
+      if (!activeThreadId) return;
+      const data = await api(`/api/threads/${activeThreadId}`);
+      const box = document.getElementById('chatMessages');
+      const msgs = data.thread?.messages || [];
+      box.innerHTML = msgs.length
+        ? msgs.map((m) => `<div class="msg ${m.role}"><b>${m.role.toUpperCase()}</b> ${m.provider ? `(${m.provider}/${m.model})` : ''}\n${m.content}</div>`).join('')
+        : '<div class="sub">Envía un mensaje o simula un límite 429 para probar el fallback automático sin perder contexto.</div>';
+      box.scrollTop = box.scrollHeight;
+    }
+
+    async function switchLiveModel() {
+      if (!activeThreadId) return;
+      const [accountId, provider, model] = document.getElementById('liveModelSelect').value.split('|');
+      await api(`/api/threads/${activeThreadId}/switch`, {
+        method: 'POST',
+        body: JSON.stringify({ accountId, provider, model, reason: 'in_chat_dropdown_switch' }),
+      });
+      await loadThread();
+    }
+
+    async function sendChatMessage(simulateLimit) {
+      if (!activeThreadId) return;
+      const inp = document.getElementById('chatInput');
+      const message = inp.value.trim() || (simulateLimit ? 'Continúa avanzando el proyecto con enfoque en monetización.' : '');
+      if (!message) return;
+      const [currentAccId] = (document.getElementById('liveModelSelect').value || '').split('|');
+      inp.value = '';
+      await api(`/api/threads/${activeThreadId}/message`, {
+        method: 'POST',
+        body: JSON.stringify({
+          message,
+          simulateLimitOnAccountIds: simulateLimit && currentAccId ? [currentAccId] : [],
+        }),
+      });
+      await loadAccounts();
+      await loadThread();
+    }
+
+    async function startCouncil() {
+      const topic = document.getElementById('councilTopic').value.trim() || 'Plataforma SaaS de Agentes Autónomos';
+      const data = await api('/api/councils', { method: 'POST', body: JSON.stringify({ topic }) });
+      activeCouncilId = data.council?.id;
+      renderCouncil(data.council);
+    }
+
+    async function loadCouncils() {
+      const data = await api('/api/councils');
+      if (data.councils?.length) {
+        activeCouncilId = activeCouncilId || data.councils[0].id;
+        const detail = await api(`/api/councils/${activeCouncilId}`);
+        if (detail.council) renderCouncil(detail.council);
+      }
+    }
+
+    function renderCouncil(c) {
+      if (!c) return;
+      const el = document.getElementById('councilDetail');
+      const propsHtml = (c.proposals || []).map((p) => `
+        <div class="node-box" style="margin-top:8px;">
+          <div class="row" style="justify-content:space-between;">
+            <strong>${p.title}</strong>
+            <span class="badge ${p.status === 'APPROVED' ? 'b-green' : 'b-purple'}">${p.status} (${p.reviews.length}/${p.requiredApprovals})</span>
+          </div>
+          <div style="font-size:12px;color:var(--muted);margin:6px 0;">${p.summary}</div>
+          <div class="row">
+            <button class="secondary" onclick="reviewProp('${c.id}','${p.id}','ag_reviewer','APPROVE')">✅ Aprobar (Reviewer)</button>
+            <button class="secondary" onclick="reviewProp('${c.id}','${p.id}','ag_monetization-strategist','APPROVE')">💰 Aprobar (Monetization)</button>
+          </div>
+        </div>
+      `).join('');
+      const msgsHtml = (c.messages || []).map((m) => `<div class="msg assistant"><b>${m.roleName}</b> (${m.provider}/${m.model})\n${m.content}</div>`).join('');
+      el.innerHTML = `
+        <h3>${c.topic}</h3>
+        ${c.monetizationPlan ? `<div class="badge b-green" style="margin-bottom:10px;">💰 ${c.monetizationPlan.model} — ${c.monetizationPlan.suggestedPricing.join(' | ')}</div>` : ''}
+        <div class="chat-box" style="max-height:240px;">${msgsHtml}</div>
+        <h3 style="margin-top:14px;">Peer Approval Gate (Aprobación Mutua entre Agentes)</h3>
+        ${propsHtml}
+      `;
+    }
+
+    async function reviewProp(councilId, proposalId, reviewerAgentId, decision) {
+      await api(`/api/councils/${councilId}/proposals/${proposalId}/review`, {
+        method: 'POST',
+        body: JSON.stringify({ reviewerAgentId, decision, comment: 'Validado en Peer Approval Gate.' }),
+      });
+      await loadCouncils();
+    }
+
+    async function loadOrgCharts() {
+      const data = await api('/api/org-charts');
+      const chart = data.charts?.[0];
+      if (!chart) return;
+      document.getElementById('orgNodesGrid').innerHTML = chart.nodes
+        .map((n) => `
+          <div class="node-box">
+            <div class="row" style="justify-content:space-between;">
+              <strong>${n.title}</strong>
+              <span class="badge b-purple">${n.department}</span>
+            </div>
+            <div style="font-size:12px;color:var(--muted);margin-top:6px;">LLM: ${n.provider}/${n.model} · Worktree: ${n.worktree}</div>
+            <div style="font-size:12px;margin-top:4px;">KPI: ${n.kpi}</div>
+          </div>
+        `)
+        .join('');
+    }
+
+    async function assembleOrg() {
+      const objective = document.getElementById('orgObjective').value.trim() || 'Escalar producto de IA y monetizarlo';
+      await api('/api/org-charts/auto-assemble', { method: 'POST', body: JSON.stringify({ name: objective, objective }) });
+      await loadOrgCharts();
+    }
+
+    async function createLoop() {
+      const name = document.getElementById('loopName').value.trim() || 'Karpathy Loop Evolutivo';
+      await api('/api/loops', { method: 'POST', body: JSON.stringify({ name, baselineScore: 50, targetScore: 95 }) });
+      await loadLoops();
+    }
+
+    async function loadLoops() {
+      const data = await api('/api/loops');
+      document.getElementById('loopsList').innerHTML = (data.loops || [])
+        .map((l) => `<div class="node-box" style="margin-bottom:8px;"><strong>${l.name}</strong> <span class="badge b-green">Best: ${l.bestScore}/${l.targetScore}</span><div style="font-size:12px;color:var(--muted);">Iteraciones: ${l.iterations.length}</div></div>`)
+        .join('') || '<div class="sub">Crea un Karpathy Ratchet Loop para optimizar métricas automáticamente.</div>';
+    }
+
+    async function loadSkills() {
+      const data = await api('/api/skills');
+      document.getElementById('skillsList').innerHTML = (data.skills || [])
+        .map((s) => `<div class="node-box" style="margin-bottom:6px;"><strong>${s.name}</strong> <span class="badge b-purple">${s.source}</span><div style="font-size:11px;color:var(--muted);">${s.preview}</div></div>`)
+        .join('');
+    }
+
+    async function synthesizeSkill() {
+      const name = document.getElementById('skillName').value.trim();
+      if (!name) return;
+      await api('/api/skills/synthesize', {
+        method: 'POST',
+        body: JSON.stringify({ name, description: `Skill auto-aprendida: ${name}` }),
+      });
+      document.getElementById('skillName').value = '';
+      await loadSkills();
+    }
+
+    async function loadFreefall() {
+      const status = await api('/api/freefall/status');
+      document.getElementById('freefallOut').textContent = JSON.stringify(status, null, 2);
+    }
+
+    // Connect SSE stream
+    const es = new EventSource('/api/events');
+    es.onmessage = (ev) => {
+      const log = document.getElementById('sseLog');
+      const d = JSON.parse(ev.data);
+      log.innerHTML = `<div>• <b>${d.type}</b> ${d.toProvider ? `→ ${d.toProvider}/${d.toModel}` : ''}</div>` + log.innerHTML;
+    };
+
+    // Init
+    loadAccounts().then(loadThread);
+  </script>
+</body>
+</html>
