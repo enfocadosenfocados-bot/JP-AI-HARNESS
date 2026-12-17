@@ -126,28 +126,42 @@ def capture_screenshot(output_path: str) -> dict:
             return {"ok": False, "error": f"No screenshot backend available: {exc}"}
 
 
-def run_freefall_task(prompt: str) -> dict:
+def run_freefall_task(prompt: str, live: bool = True) -> dict:
     clean = str(prompt or "").strip()
     if not clean:
         return {"ok": False, "error": "Escribe una instrucción para Freefall."}
     python_exe = sys.executable
+    cmd = [
+        python_exe,
+        "-m",
+        "freefall",
+        "run",
+        "--text",
+        clean,
+        "--capture-backend",
+        "mss",
+        "--decider",
+        "local",
+    ]
+    if live:
+        cmd.extend(["--live", "--yes-live"])
     try:
         proc = subprocess.run(
-            [python_exe, "-m", "freefall", "run", clean],
+            cmd,
             cwd=str(SERVICE_ROOT),
             capture_output=True,
             text=True,
-            timeout=90,
+            timeout=120,
             env={**os.environ, "PYTHONPATH": str(SERVICE_ROOT / "src")},
         )
         return {
             "ok": proc.returncode == 0,
             "returncode": proc.returncode,
-            "stdout": (proc.stdout or "")[-2000:],
-            "stderr": (proc.stderr or "")[-1200:],
+            "stdout": (proc.stdout or "")[-2500:],
+            "stderr": (proc.stderr or "")[-1500:],
         }
     except subprocess.TimeoutExpired:
-        return {"ok": False, "error": "La tarea excedió 90 segundos (timeout)."}
+        return {"ok": False, "error": "La tarea excedió 120 segundos (timeout)."}
     except Exception as exc:
         return {"ok": False, "error": str(exc)}
 

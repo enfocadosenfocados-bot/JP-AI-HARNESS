@@ -4,7 +4,6 @@ import { useTranslate } from '@/i18n/use-translate'
 import { cn } from '@/lib/class-names'
 import { useKnownNoBot } from '@/lib/bot-known-no-bot'
 import { BotSidebarNewMenu } from './BotSidebarNewMenu'
-import { JpHarnessSidebarButton } from './JpHarnessSidebarButton'
 import { SidebarBotsEmptyState } from './SidebarBotsEmptyState'
 
 const noop = (): void => {}
@@ -66,18 +65,15 @@ export function SidebarBotsEmptySection({
           onToggle: onToggleFold
         }}
         actions={
-          <div className="flex items-center gap-0.5">
-            <JpHarnessSidebarButton />
-            {/* A group needs two bots, so its menu row stays disabled here. */}
-            <BotSidebarNewMenu
-              open={newMenuOpen}
-              onOpenChange={onNewMenuOpenChange}
-              canCreateGroup={false}
-              onNewBot={openNewBot}
-              onImport={openImport}
-              onNewGroup={noop}
-            />
-          </div>
+          // A group needs two bots, so its menu row stays disabled here.
+          <BotSidebarNewMenu
+            open={newMenuOpen}
+            onOpenChange={onNewMenuOpenChange}
+            canCreateGroup={false}
+            onNewBot={openNewBot}
+            onImport={openImport}
+            onNewGroup={noop}
+          />
         }
       />
       <div className={cn('flex min-h-0 flex-col')}>

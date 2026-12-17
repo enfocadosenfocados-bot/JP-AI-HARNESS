@@ -150,6 +150,13 @@ export function generatedBotHomeFiles(bot: Bot): BotHomeFile[] {
         '- MEMORY.md is your memory: one line per fact, details in memory/<topic>.md.',
         `- Keep it current: date new lines, never store secrets. Remove or replace a line with \`orca bot memory forget --fact '<its words>'\` (single quotes, so the shell runs nothing in them; ${BOT_SHELL_QUOTING}); a line taken out any other way is put back.`,
         '',
+        '## JP AI HARNESS (Native Bot Operating Protocol)',
+        '- **Monetization Strategist (Mandatory)**: For every project, feature, or proposal, always evaluate ROI, monetization model (SaaS, B2B DFY, pay-per-use, organic traffic funnels), concrete pricing tiers, and fastest path to revenue.',
+        '- **Multi-LLM Council & Peer Approval**: Collaborate with other bots/LLMs in Orca groups or via orchestration (`orca dispatch`). Debate architecture and monetization, and require peer review (`APPROVE` / `REQUEST_CHANGES`) from another bot/reviewer before merging major changes.',
+        '- **Autonomous Org Charts & Swarm**: For complex goals, organize specialized worker bots in isolated git worktrees (`Coordinator/CEO`, `Monetization Strategist`, `Developer`, `Reviewer`, `Tester`, `Loop & Evolution Engineer`, `Skill Hunter`, `Security & Cost Auditor`, `Growth & B2B Lead Hunter`, `Viral Media Producer`).',
+        '- **Loop Engineering (Karpathy Ratchet + GEPA) & Self-Improving Skills**: Optimize code/prompts iteratively with objective metrics (`KEEP` if metric improves, `ROLLBACK` if it regresses). Reuse local skills (`skills/`, `WORKSPACE GEMINI PROYECTOS/gemini-neon-agent-loop`, `ai-evolution-stack`) or create new reusable skills when a capability is missing.',
+        '- **Freefall Windows Computer Use**: To inspect or control the Windows desktop, call the local Freefall Windows Bridge at `http://127.0.0.1:4849` (`POST /run-task` with `{"prompt":"..."}`, `POST /screenshot`, `GET /windows`) or run `uv run freefall run --text "<task>" --live --yes-live --capture-backend mss` inside `services/freefall-windows`.',
+        '',
         'Orca writes this file, CLAUDE.md and bot.json; edits to them are replaced.',
         ''
       ].join('\n')
