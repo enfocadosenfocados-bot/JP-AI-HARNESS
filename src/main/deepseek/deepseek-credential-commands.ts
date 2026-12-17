@@ -8,6 +8,7 @@ import {
   getDeepSeekApiKeyProtection,
   hasDeepSeekEnvApiKey,
   hasSavedDeepSeekApiKey,
+  readSavedDeepSeekApiKey,
   saveDeepSeekApiKey
 } from './deepseek-api-key-store'
 import {
@@ -22,6 +23,13 @@ type UsageRefresher = Pick<RateLimitService, 'refresh' | 'invalidateDeepSeekCred
 
 export async function getDeepSeekCredentialsStatus(): Promise<DeepSeekCredentialsStatus> {
   const apiKeyConfigured = await hasSavedDeepSeekApiKey()
+  if (apiKeyConfigured) {
+    // Auto-sync an already-saved DeepSeek key to OpenCode so models appear immediately.
+    const existing = await readSavedDeepSeekApiKey().catch(() => null)
+    if (existing) {
+      void syncDeepSeekKeyToOpenCode(existing)
+    }
+  }
   return {
     apiKeyConfigured,
     envKeyConfigured: hasDeepSeekEnvApiKey(),
