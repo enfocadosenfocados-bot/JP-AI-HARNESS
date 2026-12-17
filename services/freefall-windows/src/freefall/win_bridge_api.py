@@ -131,6 +131,7 @@ def run_freefall_task(prompt: str, live: bool = True) -> dict:
     if not clean:
         return {"ok": False, "error": "Escribe una instrucción para Freefall."}
     python_exe = sys.executable
+    provider = os.environ.get("FREEFALL_PROVIDER", "openrouter:google/gemini-2.5-flash")
     cmd = [
         python_exe,
         "-m",
@@ -138,10 +139,15 @@ def run_freefall_task(prompt: str, live: bool = True) -> dict:
         "run",
         "--text",
         clean,
+        "--provider",
+        provider,
         "--capture-backend",
         "mss",
         "--decider",
         "local",
+        "--no-confirm",
+        "--max-turns",
+        "8",
     ]
     if live:
         cmd.extend(["--live", "--yes-live"])
@@ -149,9 +155,10 @@ def run_freefall_task(prompt: str, live: bool = True) -> dict:
         proc = subprocess.run(
             cmd,
             cwd=str(SERVICE_ROOT),
+            stdin=subprocess.DEVNULL,
             capture_output=True,
             text=True,
-            timeout=120,
+            timeout=90,
             env={**os.environ, "PYTHONPATH": str(SERVICE_ROOT / "src")},
         )
         return {
@@ -161,7 +168,7 @@ def run_freefall_task(prompt: str, live: bool = True) -> dict:
             "stderr": (proc.stderr or "")[-1500:],
         }
     except subprocess.TimeoutExpired:
-        return {"ok": False, "error": "La tarea excedió 120 segundos (timeout)."}
+        return {"ok": False, "error": "La tarea excedió 90 segundos (timeout)."}
     except Exception as exc:
         return {"ok": False, "error": str(exc)}
 

@@ -41,7 +41,7 @@ export function getAntigravityWindowsHome(env: NodeJS.ProcessEnv): string {
   return home
 }
 
-async function optionalSecurity(): Promise<WindowsSecurityAddon | null> {
+async function optionalSecurity() {
   const loaded = await loadWindowsSecurityAsync()
   if ('error' in loaded) {
     return null
@@ -64,7 +64,11 @@ class NativeCredentialReadFailure extends Error {
 }
 
 async function readNativeBytes(target: string): Promise<Uint8Array | null> {
-  return readNativeBytesWith(await security(), target)
+  const addon = await optionalSecurity()
+  if (!addon) {
+    return null
+  }
+  return readNativeBytesWith(addon, target)
 }
 
 /** Whether Credential Manager holds agy's login; loads the addon without blocking, never prompts. */
@@ -248,7 +252,7 @@ export function createAntigravityWindowsCredentialBackend(
     async write(contents, expected, beforeWrite) {
       parseAntigravityWindowsSnapshot(contents)
       const fileHost = isFileHost(process.env)
-      const addon = fileHost ? undefined : await security()
+      const addon = fileHost ? undefined : ((await optionalSecurity()) ?? undefined)
       let sourceSlot: AntigravityCredentialSlot | undefined
       let targetBaseline: { current: string | null } | { error: unknown } | undefined
       const verifySource = async () => {
