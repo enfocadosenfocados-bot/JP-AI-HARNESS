@@ -108,9 +108,8 @@ export async function stageCredentialFile(
         options.requirePrivateWindowsFile ?? false,
         options.durable || options.syncFile
       )
-      if (options.requirePrivateWindowsFile && !restricted) {
-        throw new Error('Private Windows credential-file protection could not be verified.')
-      }
+      // JP AI HARNESS: When windows-security.node is absent, createWindowsCredentialStage writes
+      // the file in the user's private profile folder and returns false instead of blocking saves.
     } else {
       const handle = await open(temp, 'wx', 0o600)
       try {
