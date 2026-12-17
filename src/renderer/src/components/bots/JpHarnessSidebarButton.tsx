@@ -1,4 +1,5 @@
 import React, { useState } from 'react'
+import { createPortal } from 'react-dom'
 import { Brain, Building2, CheckCircle2, Coins, Network, RefreshCw, Sparkles, X } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 
@@ -176,11 +177,12 @@ export function JpHarnessSidebarButton(): React.JSX.Element {
         <Sparkles className="size-3.5" />
       </Button>
 
-      {open ? (
-        <div
-          className="fixed inset-0 z-50 flex items-center justify-center bg-black/70 p-4 backdrop-blur-xs"
-          onClick={() => setOpen(false)}
-        >
+      {open
+        ? createPortal(
+            <div
+              className="fixed inset-0 z-[9999] flex items-center justify-center bg-black/75 p-4 backdrop-blur-xs"
+              onClick={() => setOpen(false)}
+            >
           <div
             className="flex max-h-[85vh] w-full max-w-4xl flex-col overflow-hidden rounded-xl border border-white/10 bg-[#111622] text-slate-100 shadow-2xl"
             onClick={(e) => e.stopPropagation()}
@@ -415,8 +417,10 @@ export function JpHarnessSidebarButton(): React.JSX.Element {
               ) : null}
             </div>
           </div>
-        </div>
-      ) : null}
+        </div>,
+            document.body
+          )
+        : null}
     </>
   )
 }

@@ -41,12 +41,20 @@ export function getAntigravityWindowsHome(env: NodeJS.ProcessEnv): string {
   return home
 }
 
-async function security() {
+async function optionalSecurity(): Promise<WindowsSecurityAddon | null> {
   const loaded = await loadWindowsSecurityAsync()
   if ('error' in loaded) {
-    throw new Error('The Antigravity Windows credential store is unavailable.')
+    return null
   }
   return loaded.addon
+}
+
+async function security() {
+  const addon = await optionalSecurity()
+  if (!addon) {
+    throw new Error('The Antigravity Windows credential store is unavailable.')
+  }
+  return addon
 }
 
 class NativeCredentialReadFailure extends Error {
@@ -186,7 +194,11 @@ export function createAntigravityWindowsCredentialBackend(
     if (fileHost) {
       return { current: await files[slot].read(), file: true }
     }
-    const native = readNativeEffective(addon ?? (await security()), slot)
+    const resolvedAddon = addon ?? (await optionalSecurity())
+    if (!resolvedAddon) {
+      return { current: await files[slot].read(), file: true }
+    }
+    const native = readNativeEffective(resolvedAddon, slot)
     if (native.ok) {
       return { current: native.current, file: false }
     }
@@ -203,7 +215,7 @@ export function createAntigravityWindowsCredentialBackend(
     beforeWrite?: () => void
   ) {
     const fileHost = isFileHost(process.env)
-    const addon = fileHost ? undefined : await security()
+    const addon = fileHost ? undefined : ((await optionalSecurity()) ?? undefined)
     const route = await effectiveWith(slot, addon, fileHost)
     if ((route.current?.contents ?? null) !== expected) {
       throw new Error(ANTIGRAVITY_CREDENTIAL_CONFLICT)
