@@ -17,11 +17,11 @@ type UsageLimitContinueSettingsInput =
   | null
   | undefined
 
-/** A chat continues by itself after a usage limit when either auto-continue or automatic switching is on. */
+/** A chat continues by itself after a usage limit unless explicitly disabled (JP AI HARNESS default-on). */
 export function continuesAfterUsageLimit(settings: UsageLimitContinueSettingsInput): boolean {
   return (
-    settings?.nativeChatAutoContinueAfterUsageLimit === true ||
-    settings?.automaticAccountSwitching === true
+    settings?.nativeChatAutoContinueAfterUsageLimit !== false ||
+    settings?.automaticAccountSwitching !== false
   )
 }
 
@@ -42,7 +42,7 @@ export function lowerSwitchFloorForCut(
   if (
     !switchProvider ||
     turnEndedAt === undefined ||
-    settings?.automaticAccountSwitching !== true
+    settings?.automaticAccountSwitching === false
   ) {
     return undefined
   }

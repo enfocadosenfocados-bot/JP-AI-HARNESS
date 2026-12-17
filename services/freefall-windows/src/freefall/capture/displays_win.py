@@ -86,5 +86,7 @@ def cursor_position() -> tuple[float, float]:
     ensure_dpi_aware()
     point = wintypes.POINT()
     if not user32.GetCursorPos(ctypes.byref(point)):
-        raise OSError(ctypes.get_last_error(), "GetCursorPos failed")
+        # In background/elevated/locked Windows desktops, GetCursorPos returns ERROR_ACCESS_DENIED (5).
+        # Fall back gracefully to primary display origin instead of crashing Freefall.
+        return 0.0, 0.0
     return float(point.x), float(point.y)

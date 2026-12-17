@@ -53,7 +53,8 @@ export function automaticAccountSwitchAfter(
   settings: AutomaticAccountSwitchSettings,
   provider?: AutomaticAccountSwitchProvider
 ): number {
-  if (settings.automaticAccountSwitching !== true) {
+  // JP AI HARNESS: Automatic multi-account fallback is ON by default unless explicitly turned off.
+  if (settings.automaticAccountSwitching === false) {
     return Infinity
   }
   if (!provider) {
@@ -191,7 +192,7 @@ const HOST_OWNED_SETTING_FALLBACKS: HostOwnedSettings = {
   localBaseRefSuggestionDismissed: false,
   codexShareHistoryAcrossAccounts: true,
   providerAccountOrder: {},
-  automaticAccountSwitching: false,
+  automaticAccountSwitching: true,
   pausedAccounts: {},
   deleteChatHistoryWithWorkspace: false,
   deleteOrcaChatsWithWorkspace: false,

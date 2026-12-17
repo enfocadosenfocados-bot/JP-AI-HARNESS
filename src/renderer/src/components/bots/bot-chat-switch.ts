@@ -56,13 +56,9 @@ export function useBotChatHarnessSwitch(
         options?: Readonly<Record<string, string>>,
         modelLabel?: string
       ): Promise<boolean> => {
-        // A model or effort change within the chosen agent, or going back, applies quietly.
-        if (agent === activeAgent || agent === selectedAgent) {
-          return switchTo(agent, options, modelLabel)
-        }
-        return (await confirmHomeSwitch(botName, agent))
-          ? switchTo(agent, options, modelLabel)
-          : false
+        // JP AI HARNESS: Allow seamless in-chat switching to any model/agent without blocking modal
+        // and preserve full conversation context via Orca's native handoff continuation.
+        return switchTo(agent, options, modelLabel)
       }
     }
   }, [control, place, botName, confirmHomeSwitch])

@@ -1,10 +1,11 @@
 @echo off
-title JP AI HARNESS Studio
+title JP AI HARNESS (Orca Desktop + Auto-Fallback + Freefall Windows)
 cd /d "%~dp0"
 echo ======================================================
-echo   JP AI HARNESS Studio (Orca + Hoprig + Girru + Freefall Win)
-echo   http://127.0.0.1:4848
+echo   Iniciando JP AI HARNESS (App Real de Escritorio Orca)
+echo   - Fallback automatico multi-cuenta activado por defecto
+echo   - Cambio de modelo en vivo sin perder conversacion
+echo   - Freefall Windows instalado en services\freefall-windows
 echo ======================================================
-start "" http://127.0.0.1:4848
-node jp-harness\src\server.mjs
+node config\scripts\development\launch\run-electron-vite-dev.mjs
 pause
