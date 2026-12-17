@@ -1,34 +1,33 @@
 import React, { useState } from 'react'
-import { Check, Copy, Mic, Monitor } from 'lucide-react'
+import { Camera, Loader2, Mic, Monitor, Play } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover'
+
+const BRIDGE_URL = 'http://127.0.0.1:4849'
 
 export function FreefallWindowsButton(): React.JSX.Element {
   const [open, setOpen] = useState(false)
   const [status, setStatus] = useState<'idle' | 'checking' | 'online' | 'offline'>('idle')
-  const [statusDetail, setStatusDetail] = useState('Pulsa Probar para verificar Freefall Windows.')
-  const [copiedCmd, setCopiedCmd] = useState<string | null>(null)
+  const [statusDetail, setStatusDetail] = useState('Verificando Freefall Windows...')
+  const [prompt, setPrompt] = useState('')
+  const [busy, setBusy] = useState(false)
+  const [output, setOutput] = useState<string>('')
 
   const checkFreefall = async (): Promise<void> => {
     setStatus('checking')
     try {
-      const res = await fetch('http://127.0.0.1:4849/health', { signal: AbortSignal.timeout(1500) })
+      const res = await fetch(`${BRIDGE_URL}/health`, { signal: AbortSignal.timeout(2000) })
       if (res.ok) {
-        const data = (await res.json()) as { metrics?: { width?: number; height?: number } }
+        const data = (await res.json()) as {
+          metrics?: { width?: number; height?: number }
+          activeWindow?: string
+        }
         setStatus('online')
         setStatusDetail(
-          `Freefall Windows Bridge activo (${data.metrics?.width ?? 1920}x${data.metrics?.height ?? 1080})`
+          `Conectado (${data.metrics?.width ?? 1920}x${data.metrics?.height ?? 1080})${
+            data.activeWindow ? ` · Ventana: ${data.activeWindow}` : ''
+          }`
         )
-        return
-      }
-    } catch {
-      // Try Freefall Brain port 8765
-    }
-    try {
-      const res = await fetch('http://127.0.0.1:8765/health', { signal: AbortSignal.timeout(1500) })
-      if (res.ok) {
-        setStatus('online')
-        setStatusDetail('Freefall Brain activo en 127.0.0.1:8765 (Voz + Pantalla listo)')
         return
       }
     } catch {
@@ -36,37 +35,72 @@ export function FreefallWindowsButton(): React.JSX.Element {
     }
     setStatus('offline')
     setStatusDetail(
-      'Inicia INICIAR_FREEFALL_WINDOWS.bat para activar el servidor local de Voz + Pantalla.'
+      'Puente apagado. Reinicia con INICIAR_JP_AI_HARNESS.bat o abre INICIAR_FREEFALL_WINDOWS.bat.'
     )
   }
 
-  const copyCommand = (cmd: string): void => {
-    void navigator.clipboard?.writeText(cmd)
-    setCopiedCmd(cmd)
-    setTimeout(() => setCopiedCmd(null), 1500)
+  const takeScreenshot = async (): Promise<void> => {
+    setBusy(true)
+    setOutput('Capturando pantalla de Windows...')
+    try {
+      const res = await fetch(`${BRIDGE_URL}/screenshot`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({})
+      })
+      const data = (await res.json()) as { ok?: boolean; path?: string; bytes?: number; error?: string }
+      if (data.ok) {
+        setStatus('online')
+        setOutput(`📸 Captura guardada (${Math.round((data.bytes ?? 0) / 1024)} KB):\n${data.path}`)
+      } else {
+        setOutput(`Error al capturar: ${data.error ?? 'desconocido'}`)
+      }
+    } catch {
+      setStatus('offline')
+      setOutput('No se pudo conectar a Freefall Windows (127.0.0.1:4849).')
+    } finally {
+      setBusy(false)
+    }
   }
 
-  const commands = [
-    {
-      label: 'Ejecutar tarea por pantalla (Windows)',
-      cmd: 'cd "services/freefall-windows" && uv run freefall run "abre el navegador y revisa mi proyecto"'
-    },
-    {
-      label: 'Diagnóstico Freefall Windows',
-      cmd: 'cd "services/freefall-windows" && uv run freefall doctor'
-    },
-    {
-      label: 'Levantar servidor MCP de Freefall',
-      cmd: 'cd "services/freefall-windows" && uv run freefall mcp'
+  const runTask = async (): Promise<void> => {
+    const clean = prompt.trim()
+    if (!clean) return
+    setBusy(true)
+    setOutput(`Ejecutando Freefall Windows: "${clean}"...`)
+    try {
+      const res = await fetch(`${BRIDGE_URL}/run-task`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ prompt: clean })
+      })
+      const data = (await res.json()) as {
+        ok?: boolean
+        stdout?: string
+        stderr?: string
+        error?: string
+      }
+      if (data.ok) {
+        setOutput(data.stdout?.trim() || '✅ Tarea ejecutada correctamente en Windows.')
+      } else {
+        setOutput(
+          `⚠️ ${data.error || data.stderr?.trim() || data.stdout?.trim() || 'Error al ejecutar Freefall.'}`
+        )
+      }
+    } catch {
+      setStatus('offline')
+      setOutput('No se pudo conectar a Freefall Windows (127.0.0.1:4849).')
+    } finally {
+      setBusy(false)
     }
-  ]
+  }
 
   return (
     <Popover
       open={open}
       onOpenChange={(next) => {
         setOpen(next)
-        if (next && status === 'idle') {
+        if (next) {
           void checkFreefall()
         }
       }}
@@ -85,43 +119,73 @@ export function FreefallWindowsButton(): React.JSX.Element {
           <span className="hidden text-[11px] font-medium sm:inline">Freefall</span>
         </Button>
       </PopoverTrigger>
-      <PopoverContent side="top" align="end" tone="menu" className="w-80 p-3 text-xs">
+      <PopoverContent side="top" align="end" tone="menu" className="z-[9999] w-96 p-3 text-xs">
         <div className="flex flex-col gap-2.5">
           <div className="flex items-center justify-between">
-            <span className="font-bold text-white">🖥️ Freefall Windows (Voz + Pantalla)</span>
+            <span className="font-bold text-white">🖥️ Freefall Windows (Computer Use)</span>
             <span
               className={`rounded-full px-2 py-0.5 text-[10px] font-bold ${
                 status === 'online'
                   ? 'bg-emerald-500/20 text-emerald-300'
                   : status === 'checking'
                     ? 'bg-sky-500/20 text-sky-300'
-                    : 'bg-amber-500/20 text-amber-300'
+                    : 'bg-red-500/20 text-red-300'
               }`}
             >
-              {status === 'online' ? 'ACTIVO' : status === 'checking' ? 'VERIFICANDO...' : 'LISTO'}
+              {status === 'online' ? 'ONLINE' : status === 'checking' ? 'VERIFICANDO...' : 'OFFLINE'}
             </span>
           </div>
           <p className="text-[11px] text-slate-400">{statusDetail}</p>
-          <div className="flex flex-col gap-1.5">
-            {commands.map((item) => (
-              <button
-                key={item.label}
-                type="button"
-                onClick={() => copyCommand(item.cmd)}
-                className="flex items-center justify-between rounded-md border border-white/10 bg-white/5 px-2.5 py-1.5 text-left text-[11px] text-slate-200 hover:border-emerald-400/50 hover:bg-emerald-500/10"
-              >
-                <span>{item.label}</span>
-                {copiedCmd === item.cmd ? (
-                  <Check className="size-3.5 text-emerald-400" />
-                ) : (
-                  <Copy className="size-3.5 text-slate-400" />
-                )}
-              </button>
-            ))}
+
+          <div className="flex gap-1.5">
+            <input
+              value={prompt}
+              onChange={(e) => setPrompt(e.target.value)}
+              onKeyDown={(e) => {
+                if (e.key === 'Enter' && !busy) void runTask()
+              }}
+              placeholder="Ej: abre el navegador y busca..."
+              className="flex-1 rounded-md border border-white/10 bg-[#090d16] px-2.5 py-1.5 text-xs text-white outline-none focus:border-emerald-400"
+            />
+            <Button
+              type="button"
+              size="xs"
+              disabled={busy || !prompt.trim()}
+              onClick={() => void runTask()}
+              className="gap-1 bg-emerald-500 text-black hover:bg-emerald-400"
+            >
+              {busy ? <Loader2 className="size-3 animate-spin" /> : <Play className="size-3" />}
+              Ejecutar
+            </Button>
           </div>
-          <Button type="button" size="xs" variant="outline" onClick={() => void checkFreefall()}>
-            Verificar conexión Freefall Windows
-          </Button>
+
+          <div className="flex gap-1.5">
+            <Button
+              type="button"
+              size="xs"
+              variant="outline"
+              disabled={busy}
+              onClick={() => void takeScreenshot()}
+              className="flex-1 gap-1"
+            >
+              <Camera className="size-3" /> Capturar Pantalla
+            </Button>
+            <Button
+              type="button"
+              size="xs"
+              variant="outline"
+              disabled={busy}
+              onClick={() => void checkFreefall()}
+            >
+              Reconectar
+            </Button>
+          </div>
+
+          {output ? (
+            <pre className="max-h-36 overflow-auto whitespace-pre-wrap rounded-md border border-white/10 bg-[#090d16] p-2 font-mono text-[10px] text-slate-200">
+              {output}
+            </pre>
+          ) : null}
         </div>
       </PopoverContent>
     </Popover>

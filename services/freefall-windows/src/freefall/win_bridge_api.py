@@ -1,8 +1,8 @@
 """JP AI HARNESS — Freefall Windows Computer Use Bridge.
 
-Provides a resilient, pure-Win32 (ctypes + stdlib) HTTP/JSON bridge so every bot
-in JP AI HARNESS can inspect Windows desktop state, list windows, capture screens,
-and perform tagged mouse/keyboard actions reliably on Windows 10/11.
+Provides a resilient, CORS-enabled Win32 + Freefall HTTP/JSON bridge on 127.0.0.1:4849
+so Orca's UI and bots can inspect Windows desktop state, capture screenshots, list windows,
+click/type, and execute real `freefall run "<task>"` Computer Use tasks on Windows 10/11.
 """
 
 from __future__ import annotations
@@ -12,11 +12,14 @@ import ctypes.wintypes as wt
 import json
 import os
 import platform
+import subprocess
 import sys
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 
 from freefall._win32 import OUR_TAG, ensure_dpi_aware
+
+SERVICE_ROOT = Path(__file__).resolve().parents[2]
 
 
 def get_screen_metrics() -> dict:
@@ -111,26 +114,63 @@ def capture_screenshot(output_path: str) -> dict:
 
         with mss.mss() as sct:
             sct.shot(output=str(out))
-        return {"ok": True, "backend": "mss", "path": str(out)}
+        return {"ok": True, "backend": "mss", "path": str(out), "bytes": out.stat().st_size}
     except Exception:
         try:
             from PIL import ImageGrab  # type: ignore
 
             img = ImageGrab.grab(all_screens=True)
             img.save(str(out))
-            return {"ok": True, "backend": "PIL.ImageGrab", "path": str(out)}
+            return {"ok": True, "backend": "PIL.ImageGrab", "path": str(out), "bytes": out.stat().st_size}
         except Exception as exc:
             return {"ok": False, "error": f"No screenshot backend available: {exc}"}
 
 
+def run_freefall_task(prompt: str) -> dict:
+    clean = str(prompt or "").strip()
+    if not clean:
+        return {"ok": False, "error": "Escribe una instrucción para Freefall."}
+    python_exe = sys.executable
+    try:
+        proc = subprocess.run(
+            [python_exe, "-m", "freefall", "run", clean],
+            cwd=str(SERVICE_ROOT),
+            capture_output=True,
+            text=True,
+            timeout=90,
+            env={**os.environ, "PYTHONPATH": str(SERVICE_ROOT / "src")},
+        )
+        return {
+            "ok": proc.returncode == 0,
+            "returncode": proc.returncode,
+            "stdout": (proc.stdout or "")[-2000:],
+            "stderr": (proc.stderr or "")[-1200:],
+        }
+    except subprocess.TimeoutExpired:
+        return {"ok": False, "error": "La tarea excedió 90 segundos (timeout)."}
+    except Exception as exc:
+        return {"ok": False, "error": str(exc)}
+
+
 class FreefallWinHandler(BaseHTTPRequestHandler):
+    def _cors_headers(self) -> None:
+        self.send_header("Access-Control-Allow-Origin", "*")
+        self.send_header("Access-Control-Allow-Methods", "GET, POST, OPTIONS")
+        self.send_header("Access-Control-Allow-Headers", "Content-Type")
+
     def _send_json(self, code: int, payload: dict) -> None:
         raw = json.dumps(payload).encode("utf-8")
         self.send_response(code)
+        self._cors_headers()
         self.send_header("Content-Type", "application/json; charset=utf-8")
         self.send_header("Content-Length", str(len(raw)))
         self.end_headers()
         self.wfile.write(raw)
+
+    def do_OPTIONS(self):  # noqa: N802
+        self.send_response(204)
+        self._cors_headers()
+        self.end_headers()
 
     def do_GET(self):  # noqa: N802
         if self.path == "/health":
@@ -157,8 +197,11 @@ class FreefallWinHandler(BaseHTTPRequestHandler):
             self._send_json(200, res)
             return
         if self.path == "/screenshot":
-            out = body.get("path") or str(Path.cwd() / "freefall_screen.png")
+            out = body.get("path") or str(SERVICE_ROOT / "captures" / "freefall_screen.png")
             self._send_json(200, capture_screenshot(out))
+            return
+        if self.path == "/run-task":
+            self._send_json(200, run_freefall_task(str(body.get("prompt", ""))))
             return
         self._send_json(404, {"ok": False, "error": "Not found"})
 
