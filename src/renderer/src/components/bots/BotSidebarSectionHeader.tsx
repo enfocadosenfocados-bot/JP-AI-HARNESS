@@ -9,6 +9,7 @@ import { BotCollapsedPreview } from './BotCollapsedPreview'
 import { BotsCollapseAllButton } from './BotsCollapseAllButton'
 import { BotSidebarHeaderTools } from './BotSidebarHeaderTools'
 import { BotSidebarNewMenu } from './BotSidebarNewMenu'
+import { JpHarnessSidebarButton } from './JpHarnessSidebarButton'
 import type { useBotCollapseAll } from './use-bot-collapse-all'
 
 export function BotSidebarSectionHeader({
@@ -103,6 +104,7 @@ export function BotSidebarSectionHeader({
                 showSearch={showSearch}
               />
             ) : null}
+            <JpHarnessSidebarButton />
             <BotSidebarNewMenu
               open={newMenuOpen}
               onOpenChange={onNewMenuOpenChange}

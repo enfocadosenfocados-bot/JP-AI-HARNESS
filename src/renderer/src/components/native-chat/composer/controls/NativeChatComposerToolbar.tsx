@@ -4,6 +4,7 @@ import { Button } from '@/components/ui/button'
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover'
 import { useTranslate } from '@/i18n/use-translate'
 import { useNativeChatPickerFocusReturn } from '../focus/native-chat-picker-focus-return'
+import { FreefallWindowsButton } from './FreefallWindowsButton'
 
 export type NativeChatComposerControl = {
   id: string
@@ -236,6 +237,7 @@ export function NativeChatComposerToolbar({
         </Popover>
       </div>
       <div className="ml-auto flex shrink-0 items-center gap-1.5 group-data-[terminal=true]/toolbar:contents">
+        <FreefallWindowsButton />
         {right.map(renderControl)}
         {/* Why: the filled circle is its visible edge, so pad it to match the glyph gaps beside the mic. */}
         <div

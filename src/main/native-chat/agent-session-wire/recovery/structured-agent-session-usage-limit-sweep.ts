@@ -23,6 +23,7 @@ import {
   type UsageLimitRestart as Restart,
   type UsageLimitTrackedAttempt as Attempt
 } from './structured-agent-session-usage-limit-send'
+import { attemptCrossProviderFallbackForCut } from './jp-cross-provider-fallback'
 
 export function resolveUsageLimitReadState(args: {
   deps: UsageLimitSweepDeps
@@ -285,6 +286,28 @@ export async function runUsageLimitContinueSweep(args: {
     }
   }
   const movedAny = (await automatic?.apply()) === true
+  // JP AI HARNESS: If same-provider account switching could not move a usage-limited chat,
+  // automatically fall back to the next healthy provider while preserving the conversation.
+  if (!movedAny) {
+    const limitedProviders = new Set<string>()
+    const fallbackCandidates: Array<{ id: string; read: HostUsageLimitCut }> = []
+    for (const id of candidates) {
+      const rec = deps.host.store.getRecord(id)
+      const read = activeCut(id, await cold.readForSweep(id).then((r) => (r === 'unreadable' ? null : r)))
+      if (read && rec?.provider && !read.signedOut) {
+        limitedProviders.add(rec.provider.toLowerCase())
+        fallbackCandidates.push({ id, read })
+      }
+    }
+    for (const item of fallbackCandidates) {
+      await attemptCrossProviderFallbackForCut({
+        deps,
+        sessionId: item.id,
+        cut: item.read,
+        limitedProviders
+      })
+    }
+  }
   if (scopedIds) {
     for (const id of scopedIds) {
       if (deps.sessions.has(id)) {
