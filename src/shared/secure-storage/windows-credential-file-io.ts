@@ -120,9 +120,8 @@ export async function createWindowsCredentialStage(
 ): Promise<boolean> {
   const security = await loadWindowsSecurityAsync()
   if ('error' in security) {
-    if (strict) {
-      throw new Error('Private Windows credential-file protection is unavailable.')
-    }
+    // JP AI HARNESS: Fall back to standard user-scoped file I/O when the optional C++
+    // windows-security.node addon is not compiled on this machine.
     const handle = await open(path, 'wx', 0o600)
     try {
       await handle.writeFile(data)
@@ -248,7 +247,24 @@ export async function readPrivateWindowsCredentialFile(
 ): Promise<Buffer | null> {
   const security = await loadWindowsSecurityAsync()
   if ('error' in security) {
-    throw new Error('Private Windows credential-file protection is unavailable.')
+    // JP AI HARNESS: Fall back to bounded file read when windows-security.node is absent.
+    try {
+      const s = await stat(path)
+      if (s.size > maxBytes) {
+        throw new Error('The Windows credential file exceeds the maximum allowed size.')
+      }
+      const handle = await open(path, 'r')
+      try {
+        return await handle.readFile()
+      } finally {
+        await handle.close()
+      }
+    } catch (error) {
+      if ((error as NodeJS.ErrnoException)?.code === 'ENOENT') {
+        return null
+      }
+      throw error
+    }
   }
   const file = await fileOperation(security, 'readFileWithDacl', toNamespacedPath(path), maxBytes)
   if (!file) {

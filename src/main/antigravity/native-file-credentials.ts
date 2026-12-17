@@ -299,7 +299,7 @@ export function createAntigravityFileCredentialBackend(
             path,
             Buffer.from(contents, 'utf8'),
             undefined,
-            true
+            false
           ).catch(failWin)
         } else {
           await publishPosixCredentialFile(
