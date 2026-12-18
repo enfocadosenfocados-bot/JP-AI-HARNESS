@@ -284,6 +284,45 @@ def tool_install_python_package(package_name: str) -> dict[str, Any]:
         return {"ok": False, "error": str(exc)}
 
 
+def _run_subprocess_tree_safe(
+    cmd: list[str],
+    cwd: Path,
+    timeout_sec: int,
+    env: dict[str, str] | None = None,
+) -> tuple[int, str, str, bool]:
+    """Run a subprocess and kill its entire process tree on Windows if it times out."""
+    proc = subprocess.Popen(
+        cmd,
+        cwd=str(cwd),
+        stdin=subprocess.DEVNULL,
+        stdout=subprocess.PIPE,
+        stderr=subprocess.PIPE,
+        text=True,
+        encoding="utf-8",
+        errors="replace",
+        env=env,
+    )
+    try:
+        out, err = proc.communicate(timeout=timeout_sec)
+        return int(proc.returncode or 0), out or "", err or "", False
+    except subprocess.TimeoutExpired:
+        if sys.platform == "win32":
+            subprocess.run(
+                ["taskkill", "/F", "/T", "/PID", str(proc.pid)],
+                stdin=subprocess.DEVNULL,
+                capture_output=True,
+                timeout=10,
+                check=False,
+            )
+        else:
+            proc.kill()
+        try:
+            out, err = proc.communicate(timeout=5)
+        except Exception:
+            out, err = "", ""
+        return 124, out or "", err or "", True
+
+
 def tool_search_github_and_install(query: str, clone_top: bool = False) -> dict[str, Any]:
     q = urllib.parse.quote(str(query or "").strip())
     if not q:
@@ -306,22 +345,27 @@ def tool_search_github_and_install(query: str, clone_top: bool = False) -> dict[
             for r in (data.get("items") or [])[:5]
         ]
         cloned_to = None
+        clone_note = None
         if clone_top and repos:
             AUTO_TOOLS_DIR.mkdir(parents=True, exist_ok=True)
             top = repos[0]
             folder_name = str(top["full_name"]).replace("/", "_")
             dest = AUTO_TOOLS_DIR / folder_name
             if not dest.exists():
-                subprocess.run(
-                    ["git", "clone", "--depth", "1", top["clone_url"], str(dest)],
-                    stdin=subprocess.DEVNULL,
-                    capture_output=True,
-                    text=True,
-                    timeout=90,
+                git_env = {**os.environ, "GIT_TERMINAL_PROMPT": "0"}
+                rc, _out, err, timed_out = _run_subprocess_tree_safe(
+                    ["git", "clone", "--depth", "1", "--single-branch", top["clone_url"], str(dest)],
+                    cwd=AUTO_TOOLS_DIR,
+                    timeout_sec=45,
+                    env=git_env,
                 )
+                if timed_out:
+                    clone_note = "git clone excedió 45s y fue cancelado limpiamente."
+                elif rc != 0:
+                    clone_note = f"git clone devolvió código {rc}: {err[:250]}"
             if dest.exists():
                 cloned_to = str(dest)
-        return {"ok": True, "repos": repos, "cloned_to": cloned_to}
+        return {"ok": True, "repos": repos, "cloned_to": cloned_to, "clone_note": clone_note}
     except Exception as exc:
         return {"ok": False, "error": str(exc)}
 
@@ -335,22 +379,27 @@ def tool_run_powershell(command: str, timeout_sec: int = 60) -> dict[str, Any]:
     if any(bad in lower for bad in ("format-volume", "remove-item c:\\", "rm -rf /", "del /f /s /q c:\\")):
         return {"ok": False, "error": "Comando bloqueado por seguridad."}
     try:
-        proc = subprocess.run(
+        ps_env = {**os.environ, "GIT_TERMINAL_PROMPT": "0"}
+        rc, out, err, timed_out = _run_subprocess_tree_safe(
             ["powershell", "-NoProfile", "-ExecutionPolicy", "Bypass", "-Command", cmd],
-            cwd=str(WORKSPACE_ROOT),
-            stdin=subprocess.DEVNULL,
-            capture_output=True,
-            text=True,
-            timeout=max(10, min(120, int(timeout_sec or 60))),
+            cwd=WORKSPACE_ROOT,
+            timeout_sec=max(10, min(90, int(timeout_sec or 45))),
+            env=ps_env,
         )
+        if timed_out:
+            return {
+                "ok": False,
+                "returncode": 124,
+                "error": "Timeout ejecutando PowerShell (proceso terminado limpiamente).",
+                "stdout": out[-1500:],
+                "stderr": err[-1000:],
+            }
         return {
-            "ok": proc.returncode == 0,
-            "returncode": proc.returncode,
-            "stdout": (proc.stdout or "")[-2500:],
-            "stderr": (proc.stderr or "")[-1200:],
+            "ok": rc == 0,
+            "returncode": rc,
+            "stdout": out[-2500:],
+            "stderr": err[-1200:],
         }
-    except subprocess.TimeoutExpired:
-        return {"ok": False, "error": "Timeout ejecutando PowerShell."}
     except Exception as exc:
         return {"ok": False, "error": str(exc)}
 
