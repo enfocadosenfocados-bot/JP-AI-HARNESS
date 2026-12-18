@@ -24,6 +24,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 
 from freefall._win32 import OUR_TAG, ensure_dpi_aware
+from freefall.autonomous_executor import run_autonomous_task
 
 SERVICE_ROOT = Path(__file__).resolve().parents[2]
 
@@ -372,7 +373,7 @@ def _synthesize_report(
     return fallback_report
 
 
-def run_freefall_task(
+def _run_gui_freefall(
     prompt: str,
     live: bool = True,
     provider_override: str | None = None,
@@ -401,7 +402,7 @@ def run_freefall_task(
         "2) NUNCA uses press win+r (puede fallar y escribir en el chat activo). "
         "3) Si ya ves Chrome/Edge/Brave/Firefox en pantalla, haz clic en su barra de direcciones o usa press ctrl+l para navegar. "
         "4) Si todavía ves Orca o Antigravity en pantalla en vez del navegador, haz clic primero en el ícono de Chrome/Edge/Brave/Firefox en la barra de tareas inferior antes de teclear nada. "
-        "5) Completa TODOS los pasos pedidos (por ejemplo, si piden abrir YouTube y buscar algo, espera a que carguen los resultados o abre el video principal antes de llamar done) y en done escribe un resumen detallado en español de lo que encontraste en pantalla.)"
+        "5) Completa TODOS los pasos pedidos y en done escribe un resumen detallado en español de lo que encontraste en pantalla.)"
     )
     cmd = [
         python_exe,
@@ -461,6 +462,34 @@ def run_freefall_task(
         return {"ok": False, "error": "La tarea excedió 150 segundos (timeout)."}
     except Exception as exc:
         return {"ok": False, "error": str(exc)}
+
+
+def run_freefall_task(
+    prompt: str,
+    live: bool = True,
+    provider_override: str | None = None,
+    max_turns: int = 15,
+    mode: str = "autonomous",
+) -> dict:
+    clean = str(prompt or "").strip()
+    if not clean:
+        return {"ok": False, "error": "Escribe una instrucción para Freefall."}
+    if str(mode or "autonomous").strip().lower() == "gui":
+        return _run_gui_freefall(clean, live=live, provider_override=provider_override, max_turns=max_turns)
+    res = run_autonomous_task(
+        prompt=clean,
+        live=live,
+        provider_override=provider_override,
+        max_turns=max_turns,
+        gui_runner=_run_gui_freefall,
+    )
+    final_shot = SERVICE_ROOT / "captures" / "freefall_latest.png"
+    shot_res = capture_screenshot(str(final_shot))
+    if shot_res.get("ok"):
+        res["screenshotPath"] = str(final_shot)
+    res["activeWindow"] = get_active_window_title()
+    res["stdout"] = "\n".join(res.get("actions") or [])
+    return res
 
 
 class FreefallWinHandler(BaseHTTPRequestHandler):
@@ -535,6 +564,7 @@ class FreefallWinHandler(BaseHTTPRequestHandler):
                     bool(body.get("live", True)),
                     body.get("provider"),
                     int(body.get("maxTurns", 15) or 15),
+                    str(body.get("mode", "autonomous") or "autonomous"),
                 ),
             )
             return

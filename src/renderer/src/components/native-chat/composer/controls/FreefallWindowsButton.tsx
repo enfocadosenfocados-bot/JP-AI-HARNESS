@@ -27,6 +27,7 @@ export function FreefallWindowsButton({
   const [statusDetail, setStatusDetail] = useState('Verificando Freefall Windows...')
   const [prompt, setPrompt] = useState('')
   const [provider, setProvider] = useState('deepseek:deepseek-flash')
+  const [mode, setMode] = useState<'autonomous' | 'gui'>('autonomous')
   const [maxTurns, setMaxTurns] = useState(15)
   const [autoSendToChat, setAutoSendToChat] = useState(true)
   const [busy, setBusy] = useState(false)
@@ -108,7 +109,7 @@ export function FreefallWindowsButton({
       const res = await fetch(`${BRIDGE_URL}/run-task`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ prompt: clean, provider, maxTurns, live: true })
+        body: JSON.stringify({ prompt: clean, provider, maxTurns, mode, live: true })
       })
       const data = (await res.json()) as FreefallTaskResponse
       if (data.screenshotPath) {
@@ -199,7 +200,18 @@ export function FreefallWindowsButton({
                 </div>
 
                 {/* Settings row */}
-                <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
+                <div className="grid grid-cols-1 gap-2 sm:grid-cols-3">
+                  <label className="flex flex-col gap-1">
+                    <span className="text-[11px] font-medium text-slate-400">Modo de ejecución</span>
+                    <select
+                      value={mode}
+                      onChange={(e) => setMode(e.target.value as 'autonomous' | 'gui')}
+                      className="rounded-md border border-white/10 bg-[#090d16] px-2.5 py-1.5 text-xs text-slate-100 outline-none focus:border-emerald-400"
+                    >
+                      <option value="autonomous">Autónomo Completo (Tools + Descargas + GUI)</option>
+                      <option value="gui">Solo Mouse / Teclado Visual</option>
+                    </select>
+                  </label>
                   <label className="flex flex-col gap-1">
                     <span className="text-[11px] font-medium text-slate-400">Modelo de visión</span>
                     <select
