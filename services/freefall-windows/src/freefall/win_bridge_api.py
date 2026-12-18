@@ -14,6 +14,7 @@ import os
 import platform
 import subprocess
 import sys
+import time
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 
@@ -141,36 +142,117 @@ def _load_synced_deepseek_key() -> str | None:
     return None
 
 
-def _focus_browser_if_needed(prompt: str) -> None:
-    if sys.platform != "win32":
-        return
-    lower = prompt.lower()
-    if not any(k in lower for k in ("youtube", "http", "www.", "chrome", "edge", "brave", "navegador", "browser", "google", "busca")):
-        return
-    active = get_active_window_title().lower()
-    if "orca" not in active:
-        return
+BROWSER_KEYWORDS = ("chrome", "edge", "brave", "firefox", "opera", "vivaldi", "youtube")
+WEB_TASK_KEYWORDS = (
+    "youtube",
+    "http",
+    "www.",
+    ".com",
+    "chrome",
+    "edge",
+    "brave",
+    "firefox",
+    "navegador",
+    "browser",
+    "google",
+    "busca",
+    "video",
+    "página",
+    "pagina",
+    "web",
+)
+
+
+def _is_browser_title(title: str) -> bool:
+    lower = (title or "").lower()
+    if any(ide in lower for ide in ("antigravity", "orca", "visual studio code", "powershell", "cmd.exe")):
+        return False
+    return any(b in lower for b in BROWSER_KEYWORDS)
+
+
+def _force_foreground_window(hwnd: int) -> bool:
+    if sys.platform != "win32" or not hwnd:
+        return False
     user32 = ctypes.WinDLL("user32", use_last_error=True)
-    for win in list_visible_windows(40):
-        t = win["title"].lower()
-        if any(b in t for b in ("chrome", "edge", "brave", "firefox", "youtube")):
-            hwnd = win["hwnd"]
-            user32.ShowWindow(hwnd, 9)  # SW_RESTORE
-            user32.SetForegroundWindow(hwnd)
-            return
-    # If no browser window is open, launch the default browser cleanly
+    kernel32 = ctypes.WinDLL("kernel32", use_last_error=True)
+    fg_hwnd = user32.GetForegroundWindow()
+    fg_tid = user32.GetWindowThreadProcessId(fg_hwnd, None) if fg_hwnd else 0
+    target_tid = user32.GetWindowThreadProcessId(hwnd, None)
+    cur_tid = kernel32.GetCurrentThreadId()
+    attached_fg = False
+    attached_target = False
     try:
-        os.startfile("https://www.google.com")
+        if fg_tid and fg_tid != cur_tid:
+            attached_fg = bool(user32.AttachThreadInput(cur_tid, fg_tid, True))
+        if target_tid and target_tid != cur_tid:
+            attached_target = bool(user32.AttachThreadInput(cur_tid, target_tid, True))
+        # Tap ALT briefly to satisfy Windows foreground lock rules
+        user32.keybd_event(0x12, 0, 0, 0)
+        user32.keybd_event(0x12, 0, 0x0002, 0)
+        if user32.IsIconic(hwnd):
+            user32.ShowWindow(hwnd, 9)  # SW_RESTORE
+        else:
+            user32.ShowWindow(hwnd, 5)  # SW_SHOW
+        user32.BringWindowToTop(hwnd)
+        user32.SetForegroundWindow(hwnd)
+        return True
     except Exception:
-        pass
+        return False
+    finally:
+        if attached_target:
+            user32.AttachThreadInput(cur_tid, target_tid, False)
+        if attached_fg:
+            user32.AttachThreadInput(cur_tid, fg_tid, False)
+
+
+def _focus_browser_if_needed(prompt: str) -> str:
+    """Ensure a real web browser is focused before running web/YouTube tasks.
+
+    Returns the active window title after focusing so Freefall never leaks keystrokes
+    into Orca or Antigravity chat inputs.
+    """
+    if sys.platform != "win32":
+        return ""
+    lower = prompt.lower()
+    if not any(k in lower for k in WEB_TASK_KEYWORDS):
+        return get_active_window_title()
+    active = get_active_window_title()
+    if _is_browser_title(active):
+        return active
+
+    # Find an existing visible browser window (skipping IDEs / Orca / terminals)
+    target_hwnd = 0
+    for win in list_visible_windows(60):
+        if _is_browser_title(win["title"]):
+            target_hwnd = int(win["hwnd"])
+            break
+
+    if target_hwnd:
+        _force_foreground_window(target_hwnd)
+    else:
+        try:
+            os.startfile("https://www.google.com")
+        except Exception:
+            pass
+
+    # Wait up to 2.5s for the browser to actually take foreground focus
+    deadline = time.monotonic() + 2.5
+    while time.monotonic() < deadline:
+        active = get_active_window_title()
+        if _is_browser_title(active):
+            time.sleep(0.25)
+            return active
+        if target_hwnd:
+            _force_foreground_window(target_hwnd)
+        time.sleep(0.2)
+    return get_active_window_title()
 
 
 def run_freefall_task(prompt: str, live: bool = True, provider_override: str | None = None) -> dict:
     clean = str(prompt or "").strip()
     if not clean:
         return {"ok": False, "error": "Escribe una instrucción para Freefall."}
-    if live:
-        _focus_browser_if_needed(clean)
+    focused_window = _focus_browser_if_needed(clean) if live else get_active_window_title()
     python_exe = sys.executable
     provider = (
         str(provider_override).strip()
@@ -183,9 +265,12 @@ def run_freefall_task(prompt: str, live: bool = True, provider_override: str | N
         run_env["DEEPSEEK_API_KEY"] = ds_key
     enriched_task = (
         f"{clean}\n"
-        "(Contexto Windows: actualmente Orca puede estar enfocado; NO presiones ctrl+t dentro de Orca "
-        "porque abre una terminal. Para abrir un sitio web o navegador, haz clic primero en el ícono de "
-        "Chrome/Edge/Brave en la barra de tareas inferior o usa press win+r y escribe la URL.)"
+        f"(Contexto Windows: ventana activa actual='{focused_window}'. "
+        "REGLAS ESTRICTAS: "
+        "1) NUNCA escribas URLs ni presiones Enter dentro de Orca, Antigravity, VS Code o terminales. "
+        "2) NUNCA uses press win+r (puede fallar y escribir en el chat activo). "
+        "3) Si ya ves Chrome/Edge/Brave/Firefox en pantalla, haz clic en su barra de direcciones o usa press ctrl+l para navegar. "
+        "4) Si todavía ves Orca o Antigravity en pantalla en vez del navegador, haz clic primero en el ícono de Chrome/Edge/Brave/Firefox en la barra de tareas inferior antes de teclear nada.)"
     )
     cmd = [
         python_exe,
