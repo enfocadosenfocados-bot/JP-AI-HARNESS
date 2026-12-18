@@ -141,10 +141,36 @@ def _load_synced_deepseek_key() -> str | None:
     return None
 
 
+def _focus_browser_if_needed(prompt: str) -> None:
+    if sys.platform != "win32":
+        return
+    lower = prompt.lower()
+    if not any(k in lower for k in ("youtube", "http", "www.", "chrome", "edge", "brave", "navegador", "browser", "google", "busca")):
+        return
+    active = get_active_window_title().lower()
+    if "orca" not in active:
+        return
+    user32 = ctypes.WinDLL("user32", use_last_error=True)
+    for win in list_visible_windows(40):
+        t = win["title"].lower()
+        if any(b in t for b in ("chrome", "edge", "brave", "firefox", "youtube")):
+            hwnd = win["hwnd"]
+            user32.ShowWindow(hwnd, 9)  # SW_RESTORE
+            user32.SetForegroundWindow(hwnd)
+            return
+    # If no browser window is open, launch the default browser cleanly
+    try:
+        os.startfile("https://www.google.com")
+    except Exception:
+        pass
+
+
 def run_freefall_task(prompt: str, live: bool = True, provider_override: str | None = None) -> dict:
     clean = str(prompt or "").strip()
     if not clean:
         return {"ok": False, "error": "Escribe una instrucción para Freefall."}
+    if live:
+        _focus_browser_if_needed(clean)
     python_exe = sys.executable
     provider = (
         str(provider_override).strip()
