@@ -126,6 +126,21 @@ def capture_screenshot(output_path: str) -> dict:
             return {"ok": False, "error": f"No screenshot backend available: {exc}"}
 
 
+def _load_synced_deepseek_key() -> str | None:
+    if os.environ.get("DEEPSEEK_API_KEY", "").strip():
+        return os.environ["DEEPSEEK_API_KEY"].strip()
+    auth_path = Path.home() / ".local" / "share" / "opencode" / "auth.json"
+    if auth_path.exists():
+        try:
+            data = json.loads(auth_path.read_text(encoding="utf-8"))
+            key = (data.get("deepseek") or {}).get("key")
+            if isinstance(key, str) and key.strip():
+                return key.strip()
+        except Exception:
+            pass
+    return None
+
+
 def run_freefall_task(prompt: str, live: bool = True, provider_override: str | None = None) -> dict:
     clean = str(prompt or "").strip()
     if not clean:
@@ -134,8 +149,12 @@ def run_freefall_task(prompt: str, live: bool = True, provider_override: str | N
     provider = (
         str(provider_override).strip()
         if provider_override and str(provider_override).strip()
-        else os.environ.get("FREEFALL_PROVIDER", "openrouter:google/gemini-2.5-flash-lite")
+        else os.environ.get("FREEFALL_PROVIDER", "deepseek:deepseek-flash")
     )
+    run_env = {**os.environ, "PYTHONPATH": str(SERVICE_ROOT / "src")}
+    ds_key = _load_synced_deepseek_key()
+    if ds_key:
+        run_env["DEEPSEEK_API_KEY"] = ds_key
     cmd = [
         python_exe,
         "-m",
@@ -163,7 +182,7 @@ def run_freefall_task(prompt: str, live: bool = True, provider_override: str | N
             capture_output=True,
             text=True,
             timeout=90,
-            env={**os.environ, "PYTHONPATH": str(SERVICE_ROOT / "src")},
+            env=run_env,
         )
         return {
             "ok": proc.returncode == 0,
