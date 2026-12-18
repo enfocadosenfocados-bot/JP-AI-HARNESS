@@ -67,6 +67,7 @@ export type NativeChatComposerActionsProps = {
   sessionOptionsPickerRequest?: NativeChatOptionPickerRequest | null
   harnessSwitch?: NativeChatHarnessSwitchControl | null
   focusComposer?: () => void
+  onSendFreefallReport?: (message: string) => void
   /** Present while the composer is in goal mode; the chip calls it to leave. */
   onExitGoalMode?: () => void
   /** Absent until the session has reported or the transcript can estimate. */
@@ -109,6 +110,7 @@ export const NativeChatComposerActions = memo(function NativeChatComposerActions
   onExitGoalMode,
   contextUsage,
   focusComposer,
+  onSendFreefallReport,
   agent,
   launchPrompt = false
 }: NativeChatComposerActionsProps): React.JSX.Element {
@@ -320,6 +322,7 @@ export const NativeChatComposerActions = memo(function NativeChatComposerActions
     <NativeChatComposerToolbar
       left={left}
       focusComposer={focusComposer}
+      onSendFreefallReport={onSendFreefallReport}
       right={right}
       primary={
         steerPreview && !editSession && (steerPreview === 'steer-queued' || !sendDisabled) ? (

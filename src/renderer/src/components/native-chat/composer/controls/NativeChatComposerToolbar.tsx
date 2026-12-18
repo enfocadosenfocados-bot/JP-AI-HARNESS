@@ -20,12 +20,14 @@ export function NativeChatComposerToolbar({
   left,
   right,
   primary,
-  focusComposer
+  focusComposer,
+  onSendFreefallReport
 }: {
   left: NativeChatComposerControl[]
   right: NativeChatComposerControl[]
   primary: ReactNode
   focusComposer?: () => void
+  onSendFreefallReport?: (message: string) => void
 }): React.JSX.Element {
   const t = useTranslate()
   const root = useRef<HTMLDivElement>(null)
@@ -237,7 +239,7 @@ export function NativeChatComposerToolbar({
         </Popover>
       </div>
       <div className="ml-auto flex shrink-0 items-center gap-1.5 group-data-[terminal=true]/toolbar:contents">
-        <FreefallWindowsButton />
+        <FreefallWindowsButton onSendToChat={onSendFreefallReport} />
         {right.map(renderControl)}
         {/* Why: the filled circle is its visible edge, so pad it to match the glyph gaps beside the mic. */}
         <div

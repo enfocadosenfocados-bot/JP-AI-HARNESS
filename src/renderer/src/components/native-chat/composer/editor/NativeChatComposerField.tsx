@@ -192,6 +192,23 @@ export function NativeChatComposerField({
   const dictationHoldStart = useLatestHandler(onDictationHoldStart)
   const dictationHoldEnd = useLatestHandler(onDictationHoldEnd)
   const send = useLatestHandler(onSend)
+  const sendFreefallReport = useLatestHandler((message: string) => {
+    const clean = message.trim()
+    if (!clean) {
+      return
+    }
+    const textarea = textareaRef.current
+    if (textarea) {
+      textarea.value = clean
+      editorDraftRef.current = clean
+      onDraftChange(clean, textarea)
+    } else {
+      onDraftChange(clean, { value: clean } as NativeChatComposerInput)
+    }
+    window.setTimeout(() => {
+      send()
+    }, 150)
+  })
   const runSteerPreview = useLatestHandler(onSteerPreview ?? noop)
   const stop = useLatestHandler(onStop ?? noop)
   const exitGoalMode = useLatestHandler(goalMode?.exit ?? noop)
@@ -418,6 +435,7 @@ export function NativeChatComposerField({
                 sessionOptionsPickerRequest={sessionOptionsPickerRequest}
                 harnessSwitch={harnessSwitch}
                 focusComposer={focusComposer}
+                onSendFreefallReport={sendFreefallReport}
                 onExitGoalMode={goalMode?.active ? exitGoalMode : undefined}
                 launchPrompt={launch}
                 {...(agent ? { agent } : {})}

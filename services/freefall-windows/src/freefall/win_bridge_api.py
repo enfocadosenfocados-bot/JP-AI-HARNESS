@@ -7,14 +7,19 @@ click/type, and execute real `freefall run "<task>"` Computer Use tasks on Windo
 
 from __future__ import annotations
 
+import base64
 import ctypes
 import ctypes.wintypes as wt
+import io
 import json
 import os
 import platform
+import re
 import subprocess
 import sys
 import time
+import urllib.error
+import urllib.request
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 
@@ -248,10 +253,135 @@ def _focus_browser_if_needed(prompt: str) -> str:
     return get_active_window_title()
 
 
-def run_freefall_task(prompt: str, live: bool = True, provider_override: str | None = None) -> dict:
+def _parse_freefall_actions(stdout: str) -> tuple[list[str], str]:
+    actions: list[str] = []
+    done_msg = ""
+    for line in (stdout or "").splitlines():
+        m_cmd = re.search(r"cmd\s+\d+\.\d+\s+(.+)$", line)
+        if m_cmd:
+            actions.append(m_cmd.group(1).strip())
+        m_done = re.search(r"result:\s+done\s+after\s+[^:]+:\s*(.+)$", line)
+        if m_done:
+            done_msg = m_done.group(1).strip()
+    return actions, done_msg
+
+
+def _encode_screenshot_jpeg_b64(path: Path, max_width: int = 1280) -> str | None:
+    if not path.exists():
+        return None
+    try:
+        from PIL import Image  # type: ignore
+
+        with Image.open(path) as img:
+            rgb = img.convert("RGB")
+            if rgb.width > max_width:
+                ratio = max_width / float(rgb.width)
+                rgb = rgb.resize((max_width, max(1, int(rgb.height * ratio))))
+            buf = io.BytesIO()
+            rgb.save(buf, format="JPEG", quality=78)
+            return base64.b64encode(buf.getvalue()).decode("ascii")
+    except Exception:
+        try:
+            return base64.b64encode(path.read_bytes()).decode("ascii")
+        except Exception:
+            return None
+
+
+def _synthesize_report(
+    prompt: str,
+    actions: list[str],
+    done_msg: str,
+    active_window: str,
+    screenshot_path: Path | None,
+    ds_key: str | None,
+) -> str:
+    """Use DeepSeek Flash vision on the final screenshot + executed actions to write
+    a complete, step-by-step Spanish report for the user's bot chat."""
+    actions_text = "\n".join(f"- {a}" for a in actions[:30]) if actions else "- (Sin comandos registrados)"
+    fallback_report = (
+        f"### Resultado de Freefall Windows\n"
+        f"**Instrucción:** {prompt}\n"
+        f"**Ventana final:** {active_window or 'Escritorio'}\n\n"
+        f"**Acciones ejecutadas ({len(actions)}):**\n{actions_text}\n"
+        + (f"\n**Estado reportado por Freefall:** {done_msg}\n" if done_msg else "")
+    )
+    if not ds_key:
+        return fallback_report
+
+    b64_img = _encode_screenshot_jpeg_b64(screenshot_path) if screenshot_path else None
+    user_text = (
+        f"Instrucción original del usuario:\n{prompt}\n\n"
+        f"Ventana activa al terminar:\n{active_window or 'Desconocida'}\n\n"
+        f"Acciones ejecutadas por Freefall en Windows:\n{actions_text}\n\n"
+        f"Mensaje final de Freefall:\n{done_msg or 'Completado'}\n\n"
+        "Con base en la captura final de la pantalla y lo que ejecutó Freefall, escribe una respuesta "
+        "CLARA, COMPLETA y en ESPAÑOL para pegar directamente en el chat del usuario:\n"
+        "1) **Qué hice en Windows** (resumen breve y real de los pasos ejecutados y qué se ve en pantalla).\n"
+        "2) **Resultado completo paso a paso** respondiendo a fondo lo que pidió el usuario "
+        "(si pidió investigar o buscar algo en YouTube/web, describe exactamente lo encontrado en pantalla y "
+        "explícalo paso a paso de forma práctica y accionable)."
+    )
+    content: list[dict] | str
+    if b64_img:
+        content = [
+            {"type": "text", "text": user_text},
+            {"type": "image_url", "image_url": {"url": f"data:image/jpeg;base64,{b64_img}"}},
+        ]
+    else:
+        content = user_text
+
+    payload = json.dumps(
+        {
+            "model": "deepseek-flash",
+            "messages": [
+                {
+                    "role": "system",
+                    "content": (
+                        "Eres el módulo de reporte de Freefall Windows (Computer Use) dentro de JP AI HARNESS. "
+                        "Respondes en español claro, directo y estructurado en Markdown, sin inventar acciones "
+                        "que no se ejecutaron, pero dando siempre una explicación completa y paso a paso de la "
+                        "información que el usuario pidió traer al chat."
+                    ),
+                },
+                {"role": "user", "content": content},
+            ],
+            "temperature": 0.3,
+            "max_tokens": 1200,
+        }
+    ).encode("utf-8")
+
+    req = urllib.request.Request(
+        "https://api.deepseek.com/v1/chat/completions",
+        data=payload,
+        headers={
+            "Content-Type": "application/json",
+            "Authorization": f"Bearer {ds_key}",
+        },
+        method="POST",
+    )
+    try:
+        with urllib.request.urlopen(req, timeout=35) as resp:
+            data = json.loads(resp.read().decode("utf-8"))
+            text = (
+                (((data.get("choices") or [{}])[0]).get("message") or {}).get("content") or ""
+            ).strip()
+            if text:
+                return text
+    except Exception:
+        pass
+    return fallback_report
+
+
+def run_freefall_task(
+    prompt: str,
+    live: bool = True,
+    provider_override: str | None = None,
+    max_turns: int = 15,
+) -> dict:
     clean = str(prompt or "").strip()
     if not clean:
         return {"ok": False, "error": "Escribe una instrucción para Freefall."}
+    clamped_turns = max(4, min(25, int(max_turns or 15)))
     focused_window = _focus_browser_if_needed(clean) if live else get_active_window_title()
     python_exe = sys.executable
     provider = (
@@ -270,7 +400,8 @@ def run_freefall_task(prompt: str, live: bool = True, provider_override: str | N
         "1) NUNCA escribas URLs ni presiones Enter dentro de Orca, Antigravity, VS Code o terminales. "
         "2) NUNCA uses press win+r (puede fallar y escribir en el chat activo). "
         "3) Si ya ves Chrome/Edge/Brave/Firefox en pantalla, haz clic en su barra de direcciones o usa press ctrl+l para navegar. "
-        "4) Si todavía ves Orca o Antigravity en pantalla en vez del navegador, haz clic primero en el ícono de Chrome/Edge/Brave/Firefox en la barra de tareas inferior antes de teclear nada.)"
+        "4) Si todavía ves Orca o Antigravity en pantalla en vez del navegador, haz clic primero en el ícono de Chrome/Edge/Brave/Firefox en la barra de tareas inferior antes de teclear nada. "
+        "5) Completa TODOS los pasos pedidos (por ejemplo, si piden abrir YouTube y buscar algo, espera a que carguen los resultados o abre el video principal antes de llamar done) y en done escribe un resumen detallado en español de lo que encontraste en pantalla.)"
     )
     cmd = [
         python_exe,
@@ -287,7 +418,7 @@ def run_freefall_task(prompt: str, live: bool = True, provider_override: str | N
         "local",
         "--no-confirm",
         "--max-turns",
-        "8",
+        str(clamped_turns),
     ]
     if live:
         cmd.extend(["--live", "--yes-live"])
@@ -298,17 +429,36 @@ def run_freefall_task(prompt: str, live: bool = True, provider_override: str | N
             stdin=subprocess.DEVNULL,
             capture_output=True,
             text=True,
-            timeout=90,
+            timeout=150,
             env=run_env,
+        )
+        stdout = (proc.stdout or "")[-4000:]
+        stderr = (proc.stderr or "")[-1500:]
+        actions, done_msg = _parse_freefall_actions(stdout)
+        final_shot = SERVICE_ROOT / "captures" / "freefall_latest.png"
+        shot_res = capture_screenshot(str(final_shot))
+        end_window = get_active_window_title()
+        report = _synthesize_report(
+            prompt=clean,
+            actions=actions,
+            done_msg=done_msg,
+            active_window=end_window,
+            screenshot_path=final_shot if shot_res.get("ok") else None,
+            ds_key=ds_key,
         )
         return {
             "ok": proc.returncode == 0,
             "returncode": proc.returncode,
-            "stdout": (proc.stdout or "")[-2500:],
-            "stderr": (proc.stderr or "")[-1500:],
+            "actions": actions,
+            "doneSummary": done_msg,
+            "activeWindow": end_window,
+            "screenshotPath": str(final_shot) if shot_res.get("ok") else None,
+            "report": report,
+            "stdout": stdout,
+            "stderr": stderr,
         }
     except subprocess.TimeoutExpired:
-        return {"ok": False, "error": "La tarea excedió 90 segundos (timeout)."}
+        return {"ok": False, "error": "La tarea excedió 150 segundos (timeout)."}
     except Exception as exc:
         return {"ok": False, "error": str(exc)}
 
@@ -348,6 +498,22 @@ class FreefallWinHandler(BaseHTTPRequestHandler):
         if self.path == "/windows":
             self._send_json(200, {"ok": True, "windows": list_visible_windows()})
             return
+        if self.path.startswith("/screenshot-latest"):
+            latest = SERVICE_ROOT / "captures" / "freefall_latest.png"
+            if not latest.exists():
+                latest = SERVICE_ROOT / "captures" / "freefall_screen.png"
+            if latest.exists():
+                raw = latest.read_bytes()
+                self.send_response(200)
+                self._cors_headers()
+                self.send_header("Content-Type", "image/png")
+                self.send_header("Cache-Control", "no-store")
+                self.send_header("Content-Length", str(len(raw)))
+                self.end_headers()
+                self.wfile.write(raw)
+                return
+            self._send_json(404, {"ok": False, "error": "No screenshot yet"})
+            return
         self._send_json(404, {"ok": False, "error": "Not found"})
 
     def do_POST(self):  # noqa: N802
@@ -358,7 +524,7 @@ class FreefallWinHandler(BaseHTTPRequestHandler):
             self._send_json(200, res)
             return
         if self.path == "/screenshot":
-            out = body.get("path") or str(SERVICE_ROOT / "captures" / "freefall_screen.png")
+            out = body.get("path") or str(SERVICE_ROOT / "captures" / "freefall_latest.png")
             self._send_json(200, capture_screenshot(out))
             return
         if self.path == "/run-task":
@@ -368,6 +534,7 @@ class FreefallWinHandler(BaseHTTPRequestHandler):
                     str(body.get("prompt", "")),
                     bool(body.get("live", True)),
                     body.get("provider"),
+                    int(body.get("maxTurns", 15) or 15),
                 ),
             )
             return
