@@ -3,7 +3,7 @@ title JP AI HARNESS (Orca Desktop + Auto-Fallback + Freefall Windows)
 cd /d "%~dp0"
 set "PATH=%USERPROFILE%\.local\bin;%APPDATA%\npm;%LOCALAPPDATA%\agy\bin;%PATH%"
 set "AGY_CLI_FORCE_FILE_TOKEN_STORAGE=1"
-set "FREEFALL_PROVIDER=openrouter:anthropic/claude-sonnet-4.5"
+set "FREEFALL_PROVIDER=openrouter:nvidia/nemotron-3.5-super-vl:free"
 echo ======================================================
 echo   Iniciando JP AI HARNESS (App Real de Escritorio Orca)
 echo   - PATH priorizado: Codex CLI, OpenCode y Antigravity (agy)

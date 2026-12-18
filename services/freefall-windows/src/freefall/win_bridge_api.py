@@ -131,7 +131,7 @@ def run_freefall_task(prompt: str, live: bool = True) -> dict:
     if not clean:
         return {"ok": False, "error": "Escribe una instrucción para Freefall."}
     python_exe = sys.executable
-    provider = os.environ.get("FREEFALL_PROVIDER", "openrouter:anthropic/claude-sonnet-4.5")
+    provider = os.environ.get("FREEFALL_PROVIDER", "openrouter:nvidia/nemotron-3.5-super-vl:free")
     cmd = [
         python_exe,
         "-m",
