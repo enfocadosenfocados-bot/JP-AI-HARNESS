@@ -29,8 +29,18 @@ export {
  *  under a start time no live process has, so recovery never mistakes another one for it. */
 export const keptAcpStartTime =
   (relayed: AcpRelayedProcess | null, read = readProcessStartTimeMs) =>
-  async (pid: number): Promise<number | null> =>
-    relayed && (relayed.child.exited ?? relayed.child.attachResult?.exit) ? 0 : await read(pid)
+  async (pid: number): Promise<number | null> => {
+    if (relayed && (relayed.child.exited ?? relayed.child.attachResult?.exit)) {
+      return 0
+    }
+    const startTime = await read(pid)
+    // JP AI HARNESS: On Windows without the optional native process-table addon, `read(pid)`
+    // returns null; return 0 (same sentinel as shared ACP servers) so OpenCode & Antigravity start cleanly.
+    if (startTime === null && process.platform === 'win32') {
+      return 0
+    }
+    return startTime
+  }
 
 /** A relayed ACP agent with the prompt turns its ack floor reads. */
 export type AcpRelayedProcess = RelayedProviderProcess & {

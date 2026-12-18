@@ -155,13 +155,19 @@ def run_freefall_task(prompt: str, live: bool = True, provider_override: str | N
     ds_key = _load_synced_deepseek_key()
     if ds_key:
         run_env["DEEPSEEK_API_KEY"] = ds_key
+    enriched_task = (
+        f"{clean}\n"
+        "(Contexto Windows: actualmente Orca puede estar enfocado; NO presiones ctrl+t dentro de Orca "
+        "porque abre una terminal. Para abrir un sitio web o navegador, haz clic primero en el ícono de "
+        "Chrome/Edge/Brave en la barra de tareas inferior o usa press win+r y escribe la URL.)"
+    )
     cmd = [
         python_exe,
         "-m",
         "freefall",
         "run",
         "--text",
-        clean,
+        enriched_task,
         "--provider",
         provider,
         "--capture-backend",
