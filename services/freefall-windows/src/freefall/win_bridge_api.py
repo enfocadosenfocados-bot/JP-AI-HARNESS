@@ -126,12 +126,16 @@ def capture_screenshot(output_path: str) -> dict:
             return {"ok": False, "error": f"No screenshot backend available: {exc}"}
 
 
-def run_freefall_task(prompt: str, live: bool = True) -> dict:
+def run_freefall_task(prompt: str, live: bool = True, provider_override: str | None = None) -> dict:
     clean = str(prompt or "").strip()
     if not clean:
         return {"ok": False, "error": "Escribe una instrucción para Freefall."}
     python_exe = sys.executable
-    provider = os.environ.get("FREEFALL_PROVIDER", "openrouter:nvidia/nemotron-3.5-super-vl:free")
+    provider = (
+        str(provider_override).strip()
+        if provider_override and str(provider_override).strip()
+        else os.environ.get("FREEFALL_PROVIDER", "openrouter:google/gemini-2.5-flash-lite")
+    )
     cmd = [
         python_exe,
         "-m",
@@ -222,7 +226,14 @@ class FreefallWinHandler(BaseHTTPRequestHandler):
             self._send_json(200, capture_screenshot(out))
             return
         if self.path == "/run-task":
-            self._send_json(200, run_freefall_task(str(body.get("prompt", ""))))
+            self._send_json(
+                200,
+                run_freefall_task(
+                    str(body.get("prompt", "")),
+                    bool(body.get("live", True)),
+                    body.get("provider"),
+                ),
+            )
             return
         self._send_json(404, {"ok": False, "error": "Not found"})
 

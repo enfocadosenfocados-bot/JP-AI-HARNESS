@@ -10,6 +10,7 @@ export function FreefallWindowsButton(): React.JSX.Element {
   const [status, setStatus] = useState<'idle' | 'checking' | 'online' | 'offline'>('idle')
   const [statusDetail, setStatusDetail] = useState('Verificando Freefall Windows...')
   const [prompt, setPrompt] = useState('')
+  const [provider, setProvider] = useState('openrouter:google/gemini-2.5-flash-lite')
   const [busy, setBusy] = useState(false)
   const [output, setOutput] = useState<string>('')
 
@@ -72,7 +73,7 @@ export function FreefallWindowsButton(): React.JSX.Element {
       const res = await fetch(`${BRIDGE_URL}/run-task`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ prompt: clean })
+        body: JSON.stringify({ prompt: clean, provider })
       })
       const data = (await res.json()) as {
         ok?: boolean
@@ -136,6 +137,17 @@ export function FreefallWindowsButton(): React.JSX.Element {
             </span>
           </div>
           <p className="text-[11px] text-slate-400">{statusDetail}</p>
+
+          <select
+            value={provider}
+            onChange={(e) => setProvider(e.target.value)}
+            className="rounded-md border border-white/10 bg-[#090d16] px-2 py-1 text-[11px] text-slate-200 outline-none focus:border-emerald-400"
+          >
+            <option value="openrouter:google/gemini-2.5-flash-lite">Gemini 2.5 Flash Lite (Recomendado · Rápido)</option>
+            <option value="openrouter:openai/gpt-4o-mini">GPT-4o Mini (Visión precisa)</option>
+            <option value="openrouter:nvidia/nemotron-3.5-super-vl:free">Nemotron 3.5 VL (Gratis)</option>
+            <option value="openrouter:anthropic/claude-sonnet-4.5">Claude Sonnet 4.5 (Requiere más saldo)</option>
+          </select>
 
           <div className="flex gap-1.5">
             <input
