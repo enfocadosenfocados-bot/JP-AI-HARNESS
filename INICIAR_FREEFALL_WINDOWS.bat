@@ -1,11 +1,11 @@
 @echo off
-title Freefall Windows Computer Use (JP AI HARNESS)
+title Freefall Windows Bridge (JP AI HARNESS - 127.0.0.1:4849)
 cd /d "%~dp0services\freefall-windows"
+set "PYTHONPATH=%~dp0services\freefall-windows\src"
+set "FREEFALL_PROVIDER=deepseek:deepseek-flash"
 echo ======================================================
-echo   Freefall Windows 0.3.0 — Voice & Screen Computer Use
+echo   Freefall Windows Bridge — JP AI HARNESS (127.0.0.1:4849)
+echo   - Modo Autonomo Completo + Skills + UIA + DeepSeek Flash
 echo ======================================================
-uv run freefall doctor
-echo.
-echo Iniciando servidor Freefall MCP/Brain...
-uv run freefall serve
+uv run python -m freefall.win_bridge_api
 pause
