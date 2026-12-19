@@ -1,0 +1,83 @@
+[
+  {
+    "name": "csv_a_tabla_markdown_tabulate",
+    "version": 1,
+    "category": "data",
+    "trigger_keywords": [
+      "tabulate",
+      "tabla markdown",
+      "csv a markdown",
+      "formatear tabla",
+      "reporte csv",
+      "tabla profesional"
+    ],
+    "procedure": "1) install_python_package('tabulate'). 2) read_write_file(action=read) sobre el CSV para ver columnas reales y detectar BOM. 3) Escribir un script .py con read_write_file (evita problemas de escape de PowerShell) que: lea el CSV con encoding='utf-8-sig' y csv.DictReader; mapee nombres de columna a encabezados legibles; formatee numeros (miles con coma via f'{int(float(v)):,}', porcentajes con f'{float(v):.1f}%'); agregue fila de TOTAL/PROMEDIO en negrita Markdown; renderice con tabulate(rows, headers=..., tablefmt='github', stralign='left', numalign='right', disable_numparse=True) — disable_numparse es CLAVE para que respete el formato ya aplicado; envuelva la tabla en un .md con titulo, fuente, resumen ejecutivo y hallazgos (max/max%). 4) run_powershell: python downloads\\<script>.py. 5) Verificar con read_write_file(action=read) el .md generado. Notas: tablefmt='github' produce pipe tables Markdown validas; 'pipe' tambien sirve pero 'github' alinea mejor. Si el CSV trae BOM (utf-8-sig) y no se usa utf-8-sig, la primera columna sale con caracter invisible y rompe el mapeo de headers.",
+    "code_snippet": "import csv, io\nfrom tabulate import tabulate\nwith io.open(CSV_PATH, 'r', encoding='utf-8-sig', newline='') as f:\n    rows = list(csv.DictReader(f))\ntabla = tabulate(data, headers=hdrs, tablefmt='github', stralign='left', numalign='right', disable_numparse=True)",
+    "created_at": "2026-12-18 17:53:41",
+    "updated_at": "2026-12-18 17:53:41",
+    "history": [
+      {
+        "version": 1,
+        "at": "2026-12-18 17:53:41",
+        "note": "v1: patron completo CSV -> tabla Markdown profesional con tabulate (tablefmt github), formateo de miles/porcentajes, fila de totales y resumen ejecutivo. Incluye el detalle critico de disable_numparse=True y utf-8-sig para BOM."
+      }
+    ]
+  },
+  {
+    "name": "auditoria_escritorio_windows_uia_mas_ram",
+    "version": 2,
+    "category": "computer-use",
+    "trigger_keywords": [
+      "windows_uia_inspect",
+      "auditoria escritorio",
+      "top procesos ram",
+      "consumo memoria windows",
+      "diagnostico escritorio",
+      "procesos pesados",
+      "top 8 procesos ram",
+      "estado del escritorio",
+      "recomendaciones tecnicas windows",
+      "diagnostico memoria"
+    ],
+    "procedure": "1) Lanzar EN PARALELO: windows_uia_inspect(max_controls=30) y run_powershell con el top 8 por RAM.\n2) Top 8 RAM: Get-Process | Sort-Object WorkingSet64 -Descending | Select-Object -First 8 ProcessName, Id, @{N='RAM_MB';E={[math]::Round($_.WorkingSet64/1MB,1)}}, @{N='Private_MB';E={[math]::Round($_.PrivateMemorySize64/1MB,1)}}, @{N='CPU_s';E={[math]::Round($_.CPU,1)}}, @{N='Threads';E={$_.Threads.Count}}, @{N='Handles';E={$_.HandleCount}} | Format-Table -AutoSize\n3) CRITICO - si windows_uia_inspect devuelve window_count=0 NO asumir \"escritorio limpio\". Verificar con: (a) Get-Process | Where MainWindowHandle -ne 0 (contar), (b) query session, (c) Get-Process -Id $PID | Select SessionId, (d) nombre del escritorio con GetThreadDesktop + GetUserObjectInformationW(idx=2) y GetProcessWindowStation.\n4) Si el desktop devuelto es tipo \"exebox-XXXX\" (no \"Default\"), el harness corre en un escritorio AISLADO: UIA/EnumWindows solo ve ventanas de ese escritorio, por eso da 0 aunque el usuario tenga apps abiertas. Confirmar con prueba positiva: crear un System.Windows.Forms.Form, Show(), DoEvents() y re-enumerar con EnumWindows -> si aparece la ventana propia, la herramienta SI funciona y el escritorio esta realmente vacio.\n5) IMPORTANTE: cada run_powershell es un PROCESO NUEVO, los tipos Add-Type NO persisten entre llamadas. Todo el P/Invoke + la prueba deben ir en UN solo comando.\n6) Contexto obligatorio para recomendaciones: RAM total/libre/% uso (Win32_OperatingSystem), uptime, pagefile (Win32_PageFileUsage), agrupado por nombre (Group-Object ProcessName con suma de WorkingSet64) para detectar apps con muchos procesos hijos, top CPU acumulada, y Get-AuthenticodeSignature de los .exe top (detecta ejecutables sin firmar).\n7) Entregar: checklist verificado + tabla top 8 + veredicto honesto del estado del escritorio + recomendaciones tecnicas priorizadas.",
+    "code_snippet": "Get-Process | Sort-Object WorkingSet64 -Descending | Select-Object -First 8 @{N='Name';E={$_.ProcessName}}, Id, @{N='RAM_MB';E={[math]::Round($_.WorkingSet64/1MB,1)}}, @{N='Private_MB';E={[math]::Round($_.PrivateMemorySize64/1MB,1)}}, @{N='CPU_s';E={[math]::Round($_.CPU,1)}}, @{N='Threads';E={$_.Threads.Count}} | Format-Table -AutoSize\n# Detectar sesion no interactiva:\n(Get-Process | Where-Object { $_.MainWindowHandle -ne 0 }).Count   # 0 => UIA ciego\nquery session",
+    "created_at": "2026-12-18 17:54:47",
+    "updated_at": "2026-12-18 17:58:12",
+    "history": [
+      {
+        "version": 1,
+        "at": "2026-12-18 17:54:47",
+        "note": "v1: metodo combinado UIA + auditoria RAM, con la clave de detectar que UIA devuelve 0 ventanas por aislamiento de sesion (no porque el escritorio este vacio) y verificarlo con EnumWindows/CopyFromScreen/query session."
+      },
+      {
+        "version": 2,
+        "at": "2026-12-18 17:58:12",
+        "note": "Aprendido que window_count=0 en windows_uia_inspect puede significar escritorio aislado (exebox-*) y no escritorio limpio; se agrega verificacion obligatoria con GetThreadDesktop/GetProcessWindowStation + prueba positiva con WinForms, y la advertencia de que Add-Type no persiste entre llamadas de run_powershell."
+      }
+    ]
+  },
+  {
+    "name": "unittest_python_modulo_y_pruebas_windows",
+    "version": 1,
+    "category": "devops",
+    "trigger_keywords": [
+      "unittest",
+      "pruebas unitarias",
+      "python -m unittest",
+      "test unitario",
+      "calc_roi",
+      "pytest"
+    ],
+    "procedure": "1) Crear el modulo con read_write_file en downloads/<modulo>.py (usar `from __future__ import annotations` y type hints; validar con ValueError y docstrings).\n2) Crear downloads/test_<modulo>.py con `import os, sys, unittest` y `sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))` ANTES del import del modulo, para que funcione sin __init__.py ni PYTHONPATH.\n3) Ejecutar: cd \"<workspace>\\downloads\"; $out = & python -m unittest test_<modulo> -v 2>&1 | Out-String; \"EXITCODE=$LASTEXITCODE\"; $out\n4) IMPORTANTE: NO usar `2>&1 |` directo en run_powershell porque PowerShell convierte el stderr de unittest (progreso de tests) en NativeCommandError y devuelve returncode=1 aunque los tests pasen. Capturar en variable con `& python ... 2>&1 | Out-String` y leer $LASTEXITCODE (0 = todo OK).\n5) Verificar en la salida: \"Ran N tests\" + \"OK\". Si hay FAILED, leer el traceback y corregir el modulo o el test.\n6) Alternativa sin ruido de stderr: `python -m unittest test_<modulo> 2>$null` o usar `python -m unittest discover -s downloads -p \"test_*.py\"`.",
+    "code_snippet": "cd \"C:\\...\\JP AI HARNESS\\downloads\"; $out = & python -m unittest test_calc_roi -v 2>&1 | Out-String; \"EXITCODE=$LASTEXITCODE\"; $out",
+    "created_at": "2026-12-18 17:57:38",
+    "updated_at": "2026-12-18 17:57:38",
+    "history": [
+      {
+        "version": 1,
+        "at": "2026-12-18 17:57:38",
+        "note": "Nueva skill: crear modulo + tests unittest en downloads/ y ejecutarlos en PowerShell evitando el falso returncode=1 por NativeCommandError al redirigir stderr."
+      }
+    ]
+  }
+]

@@ -27,6 +27,7 @@ WORKSPACE_ROOT = SERVICE_ROOT.parents[1]
 DOWNLOADS_DIR = WORKSPACE_ROOT / "downloads"
 YOUTUBE_DIR = DOWNLOADS_DIR / "youtube"
 AUTO_TOOLS_DIR = DOWNLOADS_DIR / "auto-tools"
+SKILLS_MEMORY_FILE = SERVICE_ROOT / "skills_memory.json"
 
 
 def _load_deepseek_key() -> str | None:
@@ -379,7 +380,13 @@ def tool_run_powershell(command: str, timeout_sec: int = 60) -> dict[str, Any]:
     if any(bad in lower for bad in ("format-volume", "remove-item c:\\", "rm -rf /", "del /f /s /q c:\\")):
         return {"ok": False, "error": "Comando bloqueado por seguridad."}
     try:
-        ps_env = {**os.environ, "GIT_TERMINAL_PROMPT": "0"}
+        venv_bin = str(Path(sys.executable).parent)
+        ps_env = {
+            **os.environ,
+            "PATH": f"{venv_bin};{os.environ.get('PATH', '')}",
+            "VIRTUAL_ENV": str(Path(sys.executable).parents[1]),
+            "GIT_TERMINAL_PROMPT": "0",
+        }
         rc, out, err, timed_out = _run_subprocess_tree_safe(
             ["powershell", "-NoProfile", "-ExecutionPolicy", "Bypass", "-Command", cmd],
             cwd=WORKSPACE_ROOT,
@@ -404,6 +411,224 @@ def tool_run_powershell(command: str, timeout_sec: int = 60) -> dict[str, Any]:
         return {"ok": False, "error": str(exc)}
 
 
+def _load_skills_db() -> list[dict[str, Any]]:
+    if not SKILLS_MEMORY_FILE.exists():
+        return []
+    try:
+        data = json.loads(SKILLS_MEMORY_FILE.read_text(encoding="utf-8"))
+        return data if isinstance(data, list) else []
+    except Exception:
+        return []
+
+
+def _save_skills_db(skills: list[dict[str, Any]]) -> None:
+    SKILLS_MEMORY_FILE.parent.mkdir(parents=True, exist_ok=True)
+    SKILLS_MEMORY_FILE.write_text(json.dumps(skills, ensure_ascii=False, indent=2), encoding="utf-8")
+
+
+def tool_save_or_renew_skill(
+    name: str,
+    category: str,
+    trigger_keywords: list[str],
+    procedure: str,
+    code_snippet: str = "",
+    version_note: str = "",
+) -> dict[str, Any]:
+    clean_name = str(name or "").strip()
+    if not clean_name:
+        return {"ok": False, "error": "Nombre de skill vacío"}
+    skills = _load_skills_db()
+    now_str = time.strftime("%Y-%m-%d %H:%M:%S")
+    existing = next((s for s in skills if str(s.get("name", "")).lower() == clean_name.lower()), None)
+    if existing:
+        next_ver = int(existing.get("version", 1)) + 1
+        existing["version"] = next_ver
+        existing["category"] = str(category or existing.get("category") or "general").strip()
+        existing["trigger_keywords"] = list(dict.fromkeys([*(existing.get("trigger_keywords") or []), *(trigger_keywords or [])]))[:20]
+        existing["procedure"] = str(procedure or existing.get("procedure") or "").strip()
+        if code_snippet:
+            existing["code_snippet"] = str(code_snippet)[:4000]
+        existing["updated_at"] = now_str
+        history = list(existing.get("history") or [])
+        history.append({"version": next_ver, "at": now_str, "note": str(version_note or "Skill renovada")})
+        existing["history"] = history[-10:]
+        _save_skills_db(skills)
+        return {"ok": True, "action": "renewed", "name": clean_name, "version": next_ver, "path": str(SKILLS_MEMORY_FILE)}
+    entry = {
+        "name": clean_name,
+        "version": 1,
+        "category": str(category or "general").strip(),
+        "trigger_keywords": [str(k).strip() for k in (trigger_keywords or []) if str(k).strip()][:20],
+        "procedure": str(procedure or "").strip(),
+        "code_snippet": str(code_snippet or "")[:4000],
+        "created_at": now_str,
+        "updated_at": now_str,
+        "history": [{"version": 1, "at": now_str, "note": str(version_note or "Creación inicial")}],
+    }
+    skills.append(entry)
+    _save_skills_db(skills)
+    return {"ok": True, "action": "created", "name": clean_name, "version": 1, "path": str(SKILLS_MEMORY_FILE)}
+
+
+def tool_list_learned_skills(query: str = "") -> dict[str, Any]:
+    skills = _load_skills_db()
+    q = str(query or "").strip().lower()
+    if q:
+        filtered = [
+            s
+            for s in skills
+            if q in str(s.get("name", "")).lower()
+            or q in str(s.get("category", "")).lower()
+            or q in str(s.get("procedure", "")).lower()
+            or any(q in str(k).lower() for k in (s.get("trigger_keywords") or []))
+        ]
+    else:
+        filtered = skills
+    return {"ok": True, "total": len(skills), "matched": len(filtered), "skills": filtered[:20]}
+
+
+def _select_relevant_skills(prompt: str, limit: int = 4) -> str:
+    skills = _load_skills_db()
+    if not skills:
+        return ""
+    words = set(re.findall(r"[a-z0-9áéíóúñ]{3,}", prompt.lower()))
+    scored: list[tuple[int, dict[str, Any]]] = []
+    for s in skills:
+        bag = " ".join(
+            [
+                str(s.get("name", "")),
+                str(s.get("category", "")),
+                " ".join(s.get("trigger_keywords") or []),
+            ]
+        ).lower()
+        score = sum(1 for w in words if w in bag)
+        if score > 0:
+            scored.append((score, s))
+    scored.sort(key=lambda x: x[0], reverse=True)
+    chosen = [s for _, s in scored[:limit]] if scored else skills[-2:]
+    lines = ["SKILLS APRENDIDAS EN MEMORIA (úsalas y renuévalas si mejoras el método):"]
+    for s in chosen:
+        lines.append(f"- [{s.get('name')} v{s.get('version', 1)} | {s.get('category')}]: {str(s.get('procedure', ''))[:320]}")
+    return "\n".join(lines)
+
+
+def tool_windows_uia_inspect(window_title_filter: str = "", max_controls: int = 25) -> dict[str, Any]:
+    """Inspect real Windows desktop windows and UI Automation controls in an isolated subprocess
+    so COM/UIA threading can never crash the main HTTP Bridge."""
+    if sys.platform != "win32":
+        return {"ok": False, "error": "Solo disponible en Windows"}
+    flt = str(window_title_filter or "").strip().lower()
+    cap = max(5, min(40, int(max_controls or 25)))
+    helper = (
+        "import json, sys, uiautomation as auto\n"
+        f"flt = {flt!r}\n"
+        f"cap = {cap}\n"
+        "out = []\n"
+        "with auto.UIAutomationInitializerInThread():\n"
+        "    root = auto.GetRootControl()\n"
+        "    for win in root.GetChildren():\n"
+        "        try:\n"
+        "            name = (win.Name or '').strip()\n"
+        "            if not name:\n"
+        "                continue\n"
+        "            if flt and flt not in name.lower():\n"
+        "                continue\n"
+        "            r = win.BoundingRectangle\n"
+        "            item = {'title': name, 'class': win.ClassName, 'bounds': {'x': r.left, 'y': r.top, 'width': r.right - r.left, 'height': r.bottom - r.top}}\n"
+        "            if flt:\n"
+        "                ctrls = []\n"
+        "                for c, _d in auto.WalkControl(win, maxDepth=4):\n"
+        "                    if len(ctrls) >= cap:\n"
+        "                        break\n"
+        "                    cn = (c.Name or '').strip()\n"
+        "                    ct = c.ControlTypeName\n"
+        "                    if cn and ct in ('ButtonControl','EditControl','TabItemControl','MenuItemControl','HyperlinkControl','ComboBoxControl'):\n"
+        "                        cr = c.BoundingRectangle\n"
+        "                        ctrls.append({'name': cn[:80], 'type': ct, 'x': int((cr.left+cr.right)/2), 'y': int((cr.top+cr.bottom)/2)})\n"
+        "                item['controls'] = ctrls\n"
+        "            out.append(item)\n"
+        "            if len(out) >= 15:\n"
+        "                break\n"
+        "        except Exception:\n"
+        "            continue\n"
+        "print(json.dumps({'ok': True, 'window_count': len(out), 'windows': out}, ensure_ascii=False))\n"
+    )
+    rc, stdout, stderr, timed_out = _run_subprocess_tree_safe(
+        [sys.executable, "-c", helper],
+        cwd=SERVICE_ROOT,
+        timeout_sec=15,
+    )
+    if timed_out:
+        return {"ok": False, "error": "Timeout inspeccionando UIA"}
+    if rc == 0 and stdout.strip():
+        try:
+            return json.loads(stdout.strip().splitlines()[-1])
+        except Exception:
+            pass
+    return {"ok": False, "error": (stderr or stdout or f"UIA rc={rc}")[:400]}
+
+
+def tool_web_fetch_and_parse(url: str, extract_links: bool = True, max_chars: int = 8000) -> dict[str, Any]:
+    """Fetch any web URL with httpx + BeautifulSoup and extract clean readable text and links."""
+    u = str(url or "").strip()
+    if not (u.startswith("http://") or u.startswith("https://")):
+        return {"ok": False, "error": "URL inválida"}
+    try:
+        import httpx  # type: ignore
+        from bs4 import BeautifulSoup  # type: ignore
+
+        with httpx.Client(follow_redirects=True, timeout=25.0, headers={"User-Agent": "Mozilla/5.0 JP-AI-HARNESS/2.0"}) as client:
+            resp = client.get(u)
+            resp.raise_for_status()
+            html = resp.text
+        soup = BeautifulSoup(html, "html.parser")
+        for tag in soup(["script", "style", "noscript"]):
+            tag.decompose()
+        title = (soup.title.string or "").strip() if soup.title and soup.title.string else ""
+        text = re.sub(r"\s+", " ", soup.get_text(" ", strip=True)).strip()
+        links: list[dict[str, str]] = []
+        if extract_links:
+            for a in soup.find_all("a", href=True)[:40]:
+                label = re.sub(r"\s+", " ", a.get_text(" ", strip=True)).strip()
+                href = str(a["href"]).strip()
+                if label and href and not href.startswith("#"):
+                    links.append({"text": label[:100], "href": urllib.parse.urljoin(u, href)})
+        return {
+            "ok": True,
+            "url": u,
+            "status": resp.status_code,
+            "title": title,
+            "text_length": len(text),
+            "text": text[: max(1000, min(14000, int(max_chars or 8000)))],
+            "links": links[:25],
+        }
+    except Exception as exc:
+        return {"ok": False, "error": str(exc)}
+
+
+def tool_read_write_file(action: str, relative_path: str, content: str = "") -> dict[str, Any]:
+    """Safely read or write UTF-8 files inside the JP AI HARNESS workspace."""
+    rel = str(relative_path or "").strip().lstrip("/\\")
+    if not rel or ".." in Path(rel).parts:
+        return {"ok": False, "error": "Ruta relativa inválida"}
+    target = (WORKSPACE_ROOT / rel).resolve()
+    try:
+        target.relative_to(WORKSPACE_ROOT.resolve())
+    except Exception:
+        return {"ok": False, "error": "Ruta fuera del workspace"}
+    act = str(action or "read").strip().lower()
+    if act == "read":
+        if not target.exists():
+            return {"ok": False, "error": f"No existe: {target}"}
+        txt = target.read_text(encoding="utf-8", errors="replace")
+        return {"ok": True, "path": str(target), "bytes": target.stat().st_size, "content": txt[:12000]}
+    if act == "write":
+        target.parent.mkdir(parents=True, exist_ok=True)
+        target.write_text(str(content or ""), encoding="utf-8")
+        return {"ok": True, "path": str(target), "bytes": target.stat().st_size}
+    return {"ok": False, "error": f"Acción no soportada: {act}"}
+
+
 def _call_deepseek_tools(
     messages: list[dict[str, Any]],
     tools: list[dict[str, Any]],
@@ -417,7 +642,7 @@ def _call_deepseek_tools(
             "tools": tools,
             "tool_choice": "auto",
             "temperature": 0.2,
-            "max_tokens": 2500,
+            "max_tokens": 4096,
         }
     ).encode("utf-8")
     req = urllib.request.Request(
@@ -537,6 +762,84 @@ TOOLS_SCHEMA: list[dict[str, Any]] = [
             },
         },
     },
+    {
+        "type": "function",
+        "function": {
+            "name": "windows_uia_inspect",
+            "description": "Inspecciona el árbol real de Windows UI Automation (ventanas visibles y controles interactivos con coordenadas x,y exactas).",
+            "parameters": {
+                "type": "object",
+                "properties": {
+                    "window_title_filter": {"type": "string", "description": "Filtro opcional de título de ventana (vacío para listar todas)", "default": ""},
+                    "max_controls": {"type": "integer", "default": 25},
+                },
+            },
+        },
+    },
+    {
+        "type": "function",
+        "function": {
+            "name": "web_fetch_and_parse",
+            "description": "Descarga y extrae texto limpio y enlaces de cualquier página web HTTP/HTTPS usando httpx + BeautifulSoup.",
+            "parameters": {
+                "type": "object",
+                "properties": {
+                    "url": {"type": "string", "description": "URL https:// a descargar y parsear"},
+                    "extract_links": {"type": "boolean", "default": True},
+                    "max_chars": {"type": "integer", "default": 8000},
+                },
+                "required": ["url"],
+            },
+        },
+    },
+    {
+        "type": "function",
+        "function": {
+            "name": "read_write_file",
+            "description": "Lee o escribe archivos UTF-8 dentro del workspace JP AI HARNESS (scripts Python, Markdown, JSON, HTML, CSV) sin problemas de escape de PowerShell.",
+            "parameters": {
+                "type": "object",
+                "properties": {
+                    "action": {"type": "string", "enum": ["read", "write"]},
+                    "relative_path": {"type": "string", "description": "Ruta relativa al workspace, ej: downloads/script.py"},
+                    "content": {"type": "string", "description": "Contenido a escribir cuando action=write"},
+                },
+                "required": ["action", "relative_path"],
+            },
+        },
+    },
+    {
+        "type": "function",
+        "function": {
+            "name": "save_or_renew_skill",
+            "description": "Guarda una skill nueva o renueva/actualiza una skill existente en skills_memory.json para aprender y volverse más inteligente en futuras tareas.",
+            "parameters": {
+                "type": "object",
+                "properties": {
+                    "name": {"type": "string", "description": "Nombre corto único de la skill"},
+                    "category": {"type": "string", "description": "Categoría (computer-use, web-scraping, data, youtube, github, office, devops)"},
+                    "trigger_keywords": {"type": "array", "items": {"type": "string"}},
+                    "procedure": {"type": "string", "description": "Procedimiento reutilizable paso a paso"},
+                    "code_snippet": {"type": "string", "description": "Código o comando clave opcional"},
+                    "version_note": {"type": "string", "description": "Qué se aprendió o mejoró en esta versión"},
+                },
+                "required": ["name", "category", "trigger_keywords", "procedure"],
+            },
+        },
+    },
+    {
+        "type": "function",
+        "function": {
+            "name": "list_learned_skills",
+            "description": "Consulta las skills aprendidas guardadas en skills_memory.json.",
+            "parameters": {
+                "type": "object",
+                "properties": {
+                    "query": {"type": "string", "default": ""},
+                },
+            },
+        },
+    },
 ]
 
 
@@ -552,20 +855,21 @@ def run_autonomous_task(
     if not ds_key:
         return {"ok": False, "error": "No se encontró DEEPSEEK_API_KEY para el ejecutor autónomo."}
 
+    learned_context = _select_relevant_skills(prompt)
     system_prompt = (
         "Eres el Agente Autónomo Completo de Freefall Windows dentro de JP AI HARNESS.\n"
         "Tu misión es CUMPLIR AL 100% TODAS las partes de la tarea que pide el usuario, sin dejar nada a medias.\n"
         "REGLAS OBLIGATORIAS:\n"
-        "1. Antes de responder, identifica CADA requisito puntual del usuario (por ejemplo: abrir 2 videos en YouTube, descargar el video, leer la transcripción, explicar paso a paso cuál es la estrategia más rentable).\n"
+        "1. Antes de responder, identifica CADA requisito puntual del usuario y verifícalo con evidencia real.\n"
         "2. Usa las herramientas reales:\n"
-        "   - Para YouTube (buscar, abrir 2 o más pestañas, descargar MP4, extraer transcripción completa): usa SIEMPRE `youtube_research_and_download`.\n"
-        "   - Para abrir varias pestañas web: usa `open_urls_in_browser`.\n"
-        "   - Si te falta alguna librería, herramienta o repo/skill de GitHub: INSTÁLALO TÚ MISMO con `install_python_package`, `search_github_and_install` o `run_powershell`.\n"
-        "   - Si la tarea requiere clics visuales en una app de escritorio Windows, usa `gui_computer_use`.\n"
-        "3. NUNCA inventes datos ni te conformes con 'no se pudo'. Si tienes la transcripción real de los videos descargados, léela a fondo y entrega:\n"
-        "   - **1) Checklist de lo ejecutado en Windows** (pestañas abiertas con sus URLs, archivos descargados con ruta exacta y peso en MB, herramientas usadas/instaladas).\n"
-        "   - **2) Análisis real y estrategia paso a paso** basada en el contenido REAL extraído de los videos (indicadores, temporalidad, reglas exactas de entrada, Stop Loss, Take Profit, gestión de riesgo, comparación entre los videos y conclusión clara sobre cuál es la más consistente/rentable y por qué).\n"
-        "4. Responde siempre en español claro, estructurado en Markdown y directo al grano."
+        "   - Para YouTube (buscar, abrir pestañas, descargar MP4, extraer transcripción): `youtube_research_and_download`.\n"
+        "   - Para abrir pestañas web: `open_urls_in_browser`. Para extraer contenido web limpio: `web_fetch_and_parse`.\n"
+        "   - Para escribir/leer scripts o archivos sin errores de comillas: `read_write_file` + `run_powershell`.\n"
+        "   - Para inspeccionar ventanas/controles reales de Windows: `windows_uia_inspect` y `gui_computer_use`.\n"
+        "   - Si te falta alguna librería o repo/tool de GitHub: INSTÁLALO TÚ MISMO con `install_python_package`, `search_github_and_install` o `run_powershell`.\n"
+        "   - Para aprender y renovar tus habilidades: usa `save_or_renew_skill` y `list_learned_skills`.\n"
+        "3. NUNCA inventes datos. Entrega siempre: (1) Checklist verificado de acciones/archivos/skills creados o renovados, y (2) Resultado completo paso a paso en español.\n"
+        + (f"\n{learned_context}\n" if learned_context else "")
     )
 
     messages: list[dict[str, Any]] = [
@@ -577,7 +881,7 @@ def run_autonomous_task(
     downloaded_files: list[str] = []
     opened_urls: list[str] = []
 
-    for step in range(8):
+    for step in range(12):
         try:
             resp = _call_deepseek_tools(messages, TOOLS_SCHEMA, ds_key)
         except Exception as exc:
@@ -655,6 +959,34 @@ def run_autonomous_task(
                     )
                 else:
                     result = {"ok": False, "error": "GUI runner no disponible."}
+            elif name == "windows_uia_inspect":
+                result = tool_windows_uia_inspect(
+                    str(args.get("window_title_filter", "")),
+                    int(args.get("max_controls", 25) or 25),
+                )
+            elif name == "web_fetch_and_parse":
+                result = tool_web_fetch_and_parse(
+                    str(args.get("url", "")),
+                    bool(args.get("extract_links", True)),
+                    int(args.get("max_chars", 8000) or 8000),
+                )
+            elif name == "read_write_file":
+                result = tool_read_write_file(
+                    str(args.get("action", "read")),
+                    str(args.get("relative_path", "")),
+                    str(args.get("content", "")),
+                )
+            elif name == "save_or_renew_skill":
+                result = tool_save_or_renew_skill(
+                    name=str(args.get("name", "")),
+                    category=str(args.get("category", "general")),
+                    trigger_keywords=list(args.get("trigger_keywords") or []),
+                    procedure=str(args.get("procedure", "")),
+                    code_snippet=str(args.get("code_snippet", "")),
+                    version_note=str(args.get("version_note", "")),
+                )
+            elif name == "list_learned_skills":
+                result = tool_list_learned_skills(str(args.get("query", "")))
             else:
                 result = {"ok": False, "error": f"Herramienta desconocida: {name}"}
 
