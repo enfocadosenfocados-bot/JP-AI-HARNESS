@@ -181,4 +181,4 @@ services/freefall-windows/karpathy_runs.json
 services/freefall-windows/org_groups.json
 services/freefall-windows/schedules.json
 services/freefall-windows/uv.lock
-downloads/
+/downloads/
