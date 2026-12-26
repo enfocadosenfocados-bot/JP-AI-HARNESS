@@ -42,7 +42,7 @@ jobs:
           mkdir -p resources/bin
           if [[ "${{ matrix.os }}" == "windows-latest" ]]; then
             curl -fsSL -o lean-ctx.zip "https://github.com/yvgude/lean-ctx/releases/download/v3.12.28/lean-ctx-x86_64-pc-windows-msvc.zip"
-            unzip -o lean-ctx.zip -d lean-ctx-tmp
+            powershell.exe -NoProfile -Command "Expand-Archive -Path 'lean-ctx.zip' -DestinationPath 'lean-ctx-tmp' -Force"
             BIN="$(find lean-ctx-tmp -type f -name 'lean-ctx.exe' | head -n 1)"
             cp "$BIN" resources/bin/lean-ctx.exe
             rm -rf lean-ctx.zip lean-ctx-tmp
