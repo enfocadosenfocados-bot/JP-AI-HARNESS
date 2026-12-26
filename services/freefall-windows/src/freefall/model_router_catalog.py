@@ -83,23 +83,29 @@ def _detect_freellmapi_models() -> tuple[bool, list[str]]:
 
 def get_models_catalog() -> dict[str, Any]:
     """Return all available models for Global Suite Selector and 3-Model Multi-LLM Council."""
-    models: list[dict[str, str]] = [
-        {"id": "auto", "label": "⚡ Auto (Mejor disponible)", "provider": "auto", "cost": "auto"},
+    models: list[dict[str, Any]] = [
+        {"id": "auto", "label": "⚡ Auto (Mejor disponible)", "provider": "auto", "cost": "auto", "available": True},
     ]
 
-    # 1. FreeLLMAPI (tashfeenahmed/freellmapi)
+    # 1. FreeLLMAPI Auto-Free Router (0 MB — always ready)
     free_online, free_ids = _detect_freellmapi_models()
     models.append({
-        "id": "freellmapi/auto",
-        "label": f"🆓 FreeLLMAPI Auto ({'ONLINE' if free_online else 'via :3001'})",
+        "id": "freellmapi/auto-free",
+        "label": f"🆓 FreeLLMAPI Auto-Free Router ($0 · 0 MB{' · ONLINE' if free_online else ''})",
         "provider": "freellmapi",
-        "cost": "$0",
+        "cost": "$0 · 0 MB",
         "available": True,
+        "installed": True,
     })
     for fid in free_ids[:10]:
-        models.append({"id": f"freellmapi/{fid}", "label": f"🆓 FreeLLMAPI · {fid}", "provider": "freellmapi", "cost": "$0", "available": True})
+        models.append({"id": f"freellmapi/{fid}", "label": f"🆓 FreeLLMAPI · {fid}", "provider": "freellmapi", "cost": "$0", "available": True, "installed": True})
 
-    # 2. Direct Free-Tier Cloud Providers (supported by freellmapi ecosystem)
+    # 2. Local Ollama ($0) — placed near top so downloaded models are immediately visible
+    ollama_models = _detect_ollama_models()
+    for om in ollama_models:
+        models.append({"id": f"ollama/{om}", "label": f"🦙 Ollama Local ($0) · {om}", "provider": "ollama", "cost": "$0", "available": True, "installed": True})
+
+    # 3. Direct Free-Tier Cloud Providers (supported by freellmapi ecosystem)
     models.extend([
         {"id": "groq/llama-3.3-70b-versatile", "label": "🆓 Groq · Llama 3.3 70B (Ultra-rápido)", "provider": "groq", "cost": "$0 tier", "available": bool(_resolve_key("GROQ_API_KEY", "groq"))},
         {"id": "cerebras/llama-3.3-70b", "label": "🆓 Cerebras · Llama 3.3 70B", "provider": "cerebras", "cost": "$0 tier", "available": bool(_resolve_key("CEREBRAS_API_KEY", "cerebras"))},
@@ -107,30 +113,40 @@ def get_models_catalog() -> dict[str, Any]:
         {"id": "mistral/mistral-small-latest", "label": "🆓 Mistral · Mistral Small", "provider": "mistral", "cost": "$0 tier", "available": bool(_resolve_key("MISTRAL_API_KEY", "mistral"))},
     ])
 
-    # 3. DeepSeek
+    # 4. DeepSeek
     ds_ok = bool(_resolve_key("DEEPSEEK_API_KEY", "deepseek"))
     models.extend([
         {"id": "deepseek/deepseek-chat", "label": "💎 DeepSeek · DeepSeek Chat (V3/V4)", "provider": "deepseek", "cost": "low", "available": ds_ok},
-        {"id": "deepseek/deepseek-reasoner", "label": "🧠 DeepSeek · Reasoner (R1)", "provider": "deepseek", "cost": "low", "available": ds_ok},
+        {"id": "deepseek/deepseek-reasoner", "label": "💎 DeepSeek · DeepSeek Reasoner (R1)", "provider": "deepseek", "cost": "low", "available": ds_ok},
     ])
 
-    # 4. OpenRouter Frontier
+    # 5. OpenRouter
     or_ok = bool(_resolve_key("OPENROUTER_API_KEY", "openrouter"))
     models.extend([
-        {"id": "openrouter/anthropic/claude-3.7-sonnet", "label": "🔥 OpenRouter · Claude 3.7 Sonnet", "provider": "openrouter", "cost": "pro", "available": or_ok},
-        {"id": "openrouter/openai/gpt-4o", "label": "🔥 OpenRouter · OpenAI GPT-4o", "provider": "openrouter", "cost": "pro", "available": or_ok},
-        {"id": "openrouter/google/gemini-2.5-pro", "label": "🔥 OpenRouter · Gemini 2.5 Pro", "provider": "openrouter", "cost": "pro", "available": or_ok},
+        {"id": "openrouter/anthropic/claude-3.5-sonnet", "label": "🌐 OpenRouter · Claude 3.5 Sonnet", "provider": "openrouter", "cost": "api", "available": or_ok},
+        {"id": "openrouter/openai/gpt-4o-mini", "label": "🌐 OpenRouter · GPT-4o mini", "provider": "openrouter", "cost": "api", "available": or_ok},
+        {"id": "openrouter/google/gemini-2.0-flash-001", "label": "🌐 OpenRouter · Gemini 2.0 Flash", "provider": "openrouter", "cost": "api", "available": or_ok},
         {"id": "openrouter/deepseek/deepseek-r1:free", "label": "🆓 OpenRouter · DeepSeek R1 Free", "provider": "openrouter", "cost": "$0", "available": or_ok},
     ])
 
-    # 5. Local Ollama ($0)
-    ollama_models = _detect_ollama_models()
-    for om in ollama_models:
-        models.append({"id": f"ollama/{om}", "label": f"🦙 Ollama Local ($0) · {om}", "provider": "ollama", "cost": "$0", "available": True})
+    # 6. OpenCode Cloud Free catalog (0 MB)
+    for oid, olabel in [
+        ("opencode/iceman-free", "OpenCode · Iceman Free"),
+        ("opencode/mimo-v2.6-flash-free", "OpenCode · MiMo V2.6 Flash Free"),
+        ("opencode/muse-ember-1.1-free", "OpenCode · Muse Ember 1.1 Free"),
+        ("opencode/nemotron-3.5-lightning-free", "OpenCode · Nemotron 3.5 Lightning Free"),
+        ("opencode/nemotron-3.5-super-vl-free", "OpenCode · Nemotron 3.5 Super VL Free"),
+        ("opencode/deepseek-v4.1-flash-free", "OpenCode · DeepSeek V4.1 Flash Free"),
+    ]:
+        models.append({"id": oid, "label": f"🆓 {olabel}", "provider": "opencode", "cost": "$0 · 0 MB", "available": True, "installed": True})
 
-    # Ensure auto has available=True
-    if models and "available" not in models[0]:
-        models[0]["available"] = True
+    selected_model = "freellmapi/auto-free"
+    try:
+        from freefall.openmodel_manager import get_selected_model
+
+        selected_model = get_selected_model()
+    except Exception:
+        pass
 
     return {
         "ok": True,
@@ -138,6 +154,7 @@ def get_models_catalog() -> dict[str, Any]:
         "freellmapiBaseUrl": FREELMMAPI_BASE,
         "ollamaCount": len(ollama_models),
         "ollamaModels": ollama_models,
+        "selectedModel": selected_model,
         "models": models,
     }
 
@@ -151,6 +168,8 @@ def _endpoint_for_model(model_id: str) -> tuple[str, str, str, str] | None:
         return ("ollama", f"{OLLAMA_BASE}/v1/chat/completions", "ollama", mid.split("/", 1)[1])
     if mid.startswith("freellmapi/"):
         m = mid.split("/", 1)[1]
+        if m == "auto-free":
+            m = "auto"
         return ("freellmapi", f"{FREELMMAPI_BASE}/chat/completions", os.getenv("FREELMMAPI_API_KEY", "free"), m)
     if mid.startswith("deepseek/"):
         key = _resolve_key("DEEPSEEK_API_KEY", "deepseek")
@@ -201,7 +220,12 @@ def call_llm_with_model(
     if or_key:
         endpoints.append(("openrouter", "https://openrouter.ai/api/v1/chat/completions", or_key, "deepseek/deepseek-chat"))
     endpoints.append(("freellmapi", f"{FREELMMAPI_BASE}/chat/completions", "free", "auto"))
-    endpoints.append(("ollama", f"{OLLAMA_BASE}/v1/chat/completions", "ollama", os.getenv("OLLAMA_DEFAULT_MODEL", "huihui_ai/qwen2.5-abliterate:7b")))
+
+    local_default = os.getenv("OLLAMA_DEFAULT_MODEL", "huihui_ai/qwen2.5-abliterate:3b")
+    installed_ollama = _detect_ollama_models()
+    if installed_ollama and local_default not in installed_ollama:
+        local_default = installed_ollama[0]
+    endpoints.append(("ollama", f"{OLLAMA_BASE}/v1/chat/completions", "ollama", local_default))
 
     for provider, url, key, model in endpoints:
         try:
@@ -215,7 +239,8 @@ def call_llm_with_model(
             }
             if max_tokens is not None and int(max_tokens) > 0:
                 body["max_tokens"] = int(max_tokens)
-            with httpx.Client(timeout=timeout) as client:
+            req_timeout = 2.0 if provider == "freellmapi" else timeout
+            with httpx.Client(timeout=req_timeout) as client:
                 r = client.post(
                     url,
                     headers={"Authorization": f"Bearer {key}", "Content-Type": "application/json"},

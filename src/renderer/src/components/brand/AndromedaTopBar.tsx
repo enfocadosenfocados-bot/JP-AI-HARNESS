@@ -1,5 +1,5 @@
 import React from 'react'
-import { Building2, Compass, KeyRound, Rocket, Settings2, ShieldCheck } from 'lucide-react'
+import { Building2, Compass, Cpu, KeyRound, Rocket, Settings2, ShieldCheck } from 'lucide-react'
 import { FreefallWindowsButton } from '../native-chat/composer/controls/FreefallWindowsButton'
 import { AndromedaLogo } from './AndromedaBrand'
 
@@ -32,6 +32,15 @@ export function AndromedaTopBar(): React.JSX.Element {
         >
           <Compass className="size-3.5 text-cyan-300" />
           <span>Guía Maestro</span>
+        </button>
+        <button
+          type="button"
+          onClick={() => openTab('openmodel-ollama')}
+          className="flex items-center gap-1 rounded-md border border-teal-400/45 bg-teal-500/15 px-2.5 py-1 text-[11px] font-bold text-teal-200 transition hover:bg-teal-500/25"
+          title="OpenModel & Ollama — Router freellmapi/auto-free (0 MB) y descarga de modelos locales compatibles con tu PC"
+        >
+          <Cpu className="size-3.5 text-teal-300" />
+          <span>OpenModel &amp; Ollama</span>
         </button>
         <button
           type="button"

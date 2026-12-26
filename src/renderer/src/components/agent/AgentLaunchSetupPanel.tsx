@@ -2,6 +2,7 @@ import { useRef, useState, type ReactNode, type Ref } from 'react'
 import { createPortal } from 'react-dom'
 import { AgentLaunchTextModelDefault } from './AgentLaunchTextModelDefault'
 import { AgentPickerModelRow } from './AgentPickerModelRow'
+import { AndromedaOpenModelsPickerSection } from './AndromedaOpenModelsPickerSection'
 import {
   agentLaunchSetupModelFilter,
   agentLaunchSetupModelRows
@@ -357,6 +358,12 @@ export function AgentLaunchSetupPanel(props: AgentLaunchSetupPanelProps) {
                   </>
                 )}
               </CommandGroup>
+              <AndromedaOpenModelsPickerSection
+                query={modelQuery}
+                agentId={entry.agent}
+                disabled={modelPicksDisabled}
+                onPickNative={(modelId) => pickModel({ kind: 'choice', patch: { model: modelId } })}
+              />
             </CommandList>
           )}
         </Command>

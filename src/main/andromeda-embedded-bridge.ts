@@ -1,20 +1,25 @@
+import { execFileSync, spawn } from 'node:child_process'
 import { createHmac } from 'node:crypto'
-import { existsSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
-import { createServer, type IncomingMessage, type ServerResponse } from 'node:http'
-import { homedir } from 'node:os'
+import { existsSync, mkdirSync, readdirSync, readFileSync, rmSync, statfsSync, writeFileSync } from 'node:fs'
+import { createServer, request as httpRequest, type IncomingMessage, type ServerResponse } from 'node:http'
+import { cpus, freemem, homedir, totalmem } from 'node:os'
 import { join } from 'node:path'
 
-const BRIDGE_HOST = '127.0.0.1'
-const BRIDGE_PORT = 4849
+const BRIDGE_HOST = process.env.ANDROMEDA_BRIDGE_HOST || '127.0.0.1'
+const BRIDGE_PORT = Number(process.env.ANDROMEDA_BRIDGE_PORT || 4849)
+const OLLAMA_BASE = (process.env.OLLAMA_HOST || 'http://127.0.0.1:11434').replace(/\/+$/, '')
+const FREELMMAPI_BASE = (process.env.FREELMMAPI_BASE_URL || 'http://127.0.0.1:3001/v1').replace(/\/+$/, '')
 const REMOTE_WEB_URL = process.env.ANDROMEDA_WEB_URL || 'http://77.216.162.95:4880'
 const LICENSE_SECRET = process.env.ANDROMEDA_LICENSE_SECRET || 'andromeda-os-hmac-v1-signing-secret'
-const APP_VERSION = '2.0.1'
+const APP_VERSION = '2.0.2'
 
 const HOME_DIR = homedir()
 const ANDROMEDA_DIR = join(HOME_DIR, '.andromeda')
 const AGENTS_SKILLS_DIR = join(HOME_DIR, '.agents', 'skills')
 const REGISTRY_PATH = join(ANDROMEDA_DIR, 'hub_registry.json')
 const LICENSE_PATH = join(ANDROMEDA_DIR, 'license.json')
+const ACTIVE_MODEL_PATH = join(ANDROMEDA_DIR, 'active_model.json')
+const SAFE_MODEL_RE = /^[a-zA-Z0-9._:/-]+$/
 
 const CATEGORIES = [
   { id: 'web-design', label: 'Desarrollo Web & Landing', icon: 'globe' },
@@ -43,6 +48,230 @@ type HubRecord = {
   downloads: number
   createdAt: string
 }
+
+type OpenModelDef = {
+  id: string
+  ollamaName: string
+  label: string
+  provider: string
+  kind: 'router' | 'cloud-free' | 'ollama'
+  category: string
+  sizeGb: number
+  sizeLabel: string
+  minRamGb: number
+  recRamGb: number
+  uncensored: boolean
+  cost: string
+  tag: string
+  description: string
+}
+
+type PullJob = {
+  model: string
+  status: string
+  percent: number
+  completedMb: number
+  totalMb: number
+  done: boolean
+  error: string | null
+}
+
+const CURATED_OPEN_MODELS: OpenModelDef[] = [
+  {
+    id: 'freellmapi/auto-free',
+    ollamaName: '',
+    label: 'FreeLLMAPI Auto-Free Router',
+    provider: 'freellmapi',
+    kind: 'router',
+    category: 'router',
+    sizeGb: 0,
+    sizeLabel: '0 MB',
+    minRamGb: 0,
+    recRamGb: 0,
+    uncensored: false,
+    cost: '$0 · 0 MB',
+    tag: '0 MB · Listo',
+    description: 'Router gratuito automático sin descargas (FreeLLMAPI / OpenRouter Free / Groq / fallback a Ollama local).'
+  },
+  {
+    id: 'opencode/iceman-free',
+    ollamaName: '',
+    label: 'OpenCode · Iceman Free',
+    provider: 'opencode',
+    kind: 'cloud-free',
+    category: 'cloud-free',
+    sizeGb: 0,
+    sizeLabel: '0 MB',
+    minRamGb: 0,
+    recRamGb: 0,
+    uncensored: false,
+    cost: '$0 · 0 MB',
+    tag: '0 MB · Cloud Free',
+    description: 'Modelo gratuito remoto vía ecosistema OpenCode / router automático.'
+  },
+  {
+    id: 'opencode/mimo-v2.6-flash-free',
+    ollamaName: '',
+    label: 'OpenCode · MiMo V2.6 Flash Free',
+    provider: 'opencode',
+    kind: 'cloud-free',
+    category: 'cloud-free',
+    sizeGb: 0,
+    sizeLabel: '0 MB',
+    minRamGb: 0,
+    recRamGb: 0,
+    uncensored: false,
+    cost: '$0 · 0 MB',
+    tag: '0 MB · Cloud Free',
+    description: 'Modelo rápido gratuito para tareas de código y chat general.'
+  },
+  {
+    id: 'opencode/muse-ember-1.1-free',
+    ollamaName: '',
+    label: 'OpenCode · Muse Ember 1.1 Free',
+    provider: 'opencode',
+    kind: 'cloud-free',
+    category: 'cloud-free',
+    sizeGb: 0,
+    sizeLabel: '0 MB',
+    minRamGb: 0,
+    recRamGb: 0,
+    uncensored: false,
+    cost: '$0 · 0 MB',
+    tag: '0 MB · Cloud Free',
+    description: 'Modelo gratuito creativo y de redacción sin consumo de disco local.'
+  },
+  {
+    id: 'opencode/nemotron-3.5-lightning-free',
+    ollamaName: '',
+    label: 'OpenCode · Nemotron 3.5 Lightning Free',
+    provider: 'opencode',
+    kind: 'cloud-free',
+    category: 'cloud-free',
+    sizeGb: 0,
+    sizeLabel: '0 MB',
+    minRamGb: 0,
+    recRamGb: 0,
+    uncensored: false,
+    cost: '$0 · 0 MB',
+    tag: '0 MB · Cloud Free',
+    description: 'Modelo NVIDIA Nemotron gratuito de baja latencia.'
+  },
+  {
+    id: 'opencode/nemotron-3.5-super-vl-free',
+    ollamaName: '',
+    label: 'OpenCode · Nemotron 3.5 Super VL Free',
+    provider: 'opencode',
+    kind: 'cloud-free',
+    category: 'cloud-free',
+    sizeGb: 0,
+    sizeLabel: '0 MB',
+    minRamGb: 0,
+    recRamGb: 0,
+    uncensored: false,
+    cost: '$0 · 0 MB',
+    tag: '0 MB · Cloud Free',
+    description: 'Modelo multimodal visión+lenguaje gratuito en la nube.'
+  },
+  {
+    id: 'opencode/deepseek-v4.1-flash-free',
+    ollamaName: '',
+    label: 'OpenCode · DeepSeek V4.1 Flash Free',
+    provider: 'opencode',
+    kind: 'cloud-free',
+    category: 'cloud-free',
+    sizeGb: 0,
+    sizeLabel: '0 MB',
+    minRamGb: 0,
+    recRamGb: 0,
+    uncensored: false,
+    cost: '$0 · 0 MB',
+    tag: '0 MB · Cloud Free',
+    description: 'Modelo de razonamiento y programación rápido en capa gratuita.'
+  },
+  {
+    id: 'ollama/qwen2.5-coder:1.5b',
+    ollamaName: 'qwen2.5-coder:1.5b',
+    label: 'Qwen 2.5 Coder 1.5B (Ultra ligero)',
+    provider: 'ollama',
+    kind: 'ollama',
+    category: 'coding',
+    sizeGb: 1.0,
+    sizeLabel: '~1.0 GB',
+    minRamGb: 3,
+    recRamGb: 4,
+    uncensored: false,
+    cost: '$0 local',
+    tag: 'Programación · Ligero',
+    description: 'Ideal para laptops con 4 GB de RAM. Rápido para scripts, código y autocompletado offline.'
+  },
+  {
+    id: 'ollama/huihui_ai/qwen2.5-abliterate:3b',
+    ollamaName: 'huihui_ai/qwen2.5-abliterate:3b',
+    label: 'Qwen 2.5 Abliterate 3B (Uncensored)',
+    provider: 'ollama',
+    kind: 'ollama',
+    category: 'uncensored',
+    sizeGb: 1.9,
+    sizeLabel: '~1.9 GB',
+    minRamGb: 4,
+    recRamGb: 6,
+    uncensored: true,
+    cost: '$0 local',
+    tag: 'Uncensored · 3B',
+    description: 'Modelo local sin censura compacto y veloz. Corre fluido en la mayoría de PCs y VPS.'
+  },
+  {
+    id: 'ollama/qwen2.5-coder:7b',
+    ollamaName: 'qwen2.5-coder:7b',
+    label: 'Qwen 2.5 Coder 7B (Especialista Código)',
+    provider: 'ollama',
+    kind: 'ollama',
+    category: 'coding',
+    sizeGb: 4.7,
+    sizeLabel: '~4.7 GB',
+    minRamGb: 8,
+    recRamGb: 12,
+    uncensored: false,
+    cost: '$0 local',
+    tag: 'Programación · 7B',
+    description: 'Excelente modelo local para arquitectura, depuración, Python, TypeScript y Rust.'
+  },
+  {
+    id: 'ollama/huihui_ai/qwen2.5-abliterate:7b',
+    ollamaName: 'huihui_ai/qwen2.5-abliterate:7b',
+    label: 'Qwen 2.5 Abliterate 7B (Uncensored)',
+    provider: 'ollama',
+    kind: 'ollama',
+    category: 'uncensored',
+    sizeGb: 4.7,
+    sizeLabel: '~4.7 GB',
+    minRamGb: 8,
+    recRamGb: 12,
+    uncensored: true,
+    cost: '$0 local',
+    tag: 'Uncensored · 7B',
+    description: 'Potente modelo sin censura para investigación, automatización y tareas avanzadas locales.'
+  },
+  {
+    id: 'ollama/dolphin-llama3:8b',
+    ollamaName: 'dolphin-llama3:8b',
+    label: 'Dolphin Llama 3 8B (Uncensored)',
+    provider: 'ollama',
+    kind: 'ollama',
+    category: 'uncensored',
+    sizeGb: 4.7,
+    sizeLabel: '~4.7 GB',
+    minRamGb: 8,
+    recRamGb: 12,
+    uncensored: true,
+    cost: '$0 local',
+    tag: 'Uncensored · 8B',
+    description: 'Basado en Llama 3 8B fine-tuned sin restricciones innecesarias. Gran calidad en español e inglés.'
+  }
+]
+
+const pullJobs = new Map<string, PullJob>()
 
 const SEED_ITEMS: Omit<HubRecord, 'published' | 'downloads' | 'createdAt'>[] = [
   {
@@ -172,25 +401,414 @@ const PLAN_FEATURES: Record<string, { priceUsd: number; maxWorkspaces: number; m
   CLIENT: { priceUsd: 0, maxWorkspaces: 3, maxSuperCompanies: 5, features: ['Sub-licencia Agency', 'Super Empresas', 'Vault AES-256'] }
 }
 
-const OFFICIAL_OLLAMA_MODELS = [
-  { id: 'qwen2.5-coder:7b', label: 'Qwen 2.5 Coder 7B ($0 local)', size: '~4.7 GB', uncensored: false, pullCmd: 'ollama pull qwen2.5-coder:7b' },
-  { id: 'huihui_ai/qwen2.5-abliterate:3b', label: 'Qwen 2.5 Abliterate 3B (Uncensored · $0)', size: '~2.0 GB', uncensored: true, pullCmd: 'ollama pull huihui_ai/qwen2.5-abliterate:3b' },
-  { id: 'huihui_ai/qwen2.5-abliterate:7b', label: 'Qwen 2.5 Abliterate 7B (Uncensored · $0)', size: '~4.7 GB', uncensored: true, pullCmd: 'ollama pull huihui_ai/qwen2.5-abliterate:7b' },
-  { id: 'dolphin-llama3:8b', label: 'Dolphin Llama 3 8B (Uncensored · $0)', size: '~4.7 GB', uncensored: true, pullCmd: 'ollama pull dolphin-llama3:8b' }
-]
-
-const FREE_REMOTE_MODELS = [
-  { id: 'opencode/Iceman Free', provider: 'opencode', cost: '$0 Free' },
-  { id: 'opencode/MiMo-V2.6-Flash Free', provider: 'opencode', cost: '$0 Free' },
-  { id: 'opencode/Muse Ember 1.1 Free', provider: 'opencode', cost: '$0 Free' },
-  { id: 'opencode/Nemotron 3.5 Lightning Free', provider: 'opencode', cost: '$0 Free' },
-  { id: 'opencode/Nemotron 3.5 Super VL Free', provider: 'opencode', cost: '$0 Free' },
-  { id: 'opencode/SubQ Savant 1.4 Free', provider: 'opencode', cost: '$0 Free' },
-  { id: 'freellmapi/auto-free', provider: 'freellmapi', cost: '$0 Free Router' }
-]
-
 function slugify(s: string): string {
   return s.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '').slice(0, 64) || 'custom-item'
+}
+
+function stripOllamaPrefix(name: string): string {
+  const n = (name || '').trim()
+  return n.startsWith('ollama/') ? n.slice('ollama/'.length) : n
+}
+
+function isOllamaInstalled(): boolean {
+  try {
+    execFileSync('ollama', ['--version'], { stdio: 'ignore', timeout: 1500 })
+    return true
+  } catch {
+    return false
+  }
+}
+
+function detectGpu(): { gpuName: string; vramGb: number } {
+  try {
+    const out = execFileSync('nvidia-smi', ['--query-gpu=name,memory.total', '--format=csv,noheader,nounits'], {
+      encoding: 'utf8',
+      stdio: ['ignore', 'pipe', 'ignore'],
+      timeout: 2000
+    }).trim()
+    if (out) {
+      const parts = out.split(/\r?\n/)[0].split(',')
+      const name = (parts[0] || 'NVIDIA GPU').trim()
+      const mb = Number((parts[1] || '0').trim())
+      return { gpuName: name, vramGb: Number.isFinite(mb) ? Math.round((mb / 1024) * 10) / 10 : 0 }
+    }
+  } catch {
+    // no nvidia-smi
+  }
+  if (process.platform === 'darwin' && process.arch === 'arm64') {
+    return { gpuName: 'Apple Silicon (Memoria Unificada)', vramGb: 0 }
+  }
+  return { gpuName: 'CPU (sin GPU dedicada detectada)', vramGb: 0 }
+}
+
+function detectDiskGb(): { diskFreeGb: number; diskTotalGb: number } {
+  try {
+    const st = statfsSync(HOME_DIR)
+    const free = (Number(st.bavail) * Number(st.bsize)) / (1024 ** 3)
+    const total = (Number(st.blocks) * Number(st.bsize)) / (1024 ** 3)
+    return { diskFreeGb: Math.round(free * 10) / 10, diskTotalGb: Math.round(total * 10) / 10 }
+  } catch {
+    return { diskFreeGb: 0, diskTotalGb: 0 }
+  }
+}
+
+function evaluateCompatibility(
+  model: Pick<OpenModelDef, 'sizeGb' | 'minRamGb' | 'recRamGb'>,
+  hw: { ramTotalGb: number; vramGb: number; diskFreeGb: number }
+): { status: 'recommended' | 'tight' | 'incompatible'; reason: string } {
+  if (model.sizeGb <= 0) {
+    return { status: 'recommended', reason: '0 MB — listo para usar al instante sin descargar ni gastar RAM local.' }
+  }
+  if (hw.diskFreeGb > 0 && hw.diskFreeGb < model.sizeGb + 1.5) {
+    return {
+      status: 'incompatible',
+      reason: `Espacio insuficiente en disco (${hw.diskFreeGb.toFixed(1)} GB libres, se recomiendan ${(model.sizeGb + 1.5).toFixed(1)} GB).`
+    }
+  }
+  const effective = Math.max(hw.ramTotalGb, hw.vramGb)
+  if (effective > 0 && effective < model.minRamGb) {
+    return {
+      status: 'incompatible',
+      reason: `Requiere al menos ${model.minRamGb} GB de RAM (detectados ${hw.ramTotalGb.toFixed(1)} GB).`
+    }
+  }
+  if (effective > 0 && effective < model.recRamGb) {
+    return {
+      status: 'tight',
+      reason: `RAM justa (${hw.ramTotalGb.toFixed(1)} GB / ideal ${model.recRamGb} GB). Funcionará más lento.`
+    }
+  }
+  if (hw.vramGb >= model.sizeGb + 1) {
+    return {
+      status: 'recommended',
+      reason: `Compatible con aceleración GPU (${hw.vramGb.toFixed(1)} GB VRAM · ${hw.diskFreeGb.toFixed(1)} GB libres).`
+    }
+  }
+  return {
+    status: 'recommended',
+    reason: `Compatible con tu equipo (${hw.ramTotalGb.toFixed(1)} GB RAM · ${hw.diskFreeGb.toFixed(1)} GB disco libre).`
+  }
+}
+
+function getSelectedModel(): string {
+  if (existsSync(ACTIVE_MODEL_PATH)) {
+    try {
+      const rec = JSON.parse(readFileSync(ACTIVE_MODEL_PATH, 'utf8')) as { modelId?: string }
+      if (rec.modelId && rec.modelId.trim()) return rec.modelId.trim()
+    } catch {
+      // ignore
+    }
+  }
+  return 'freellmapi/auto-free'
+}
+
+function saveSelectedModel(modelId: string): string {
+  mkdirSync(ANDROMEDA_DIR, { recursive: true })
+  writeFileSync(ACTIVE_MODEL_PATH, JSON.stringify({ modelId, updatedAt: new Date().toISOString() }, null, 2), 'utf8')
+  return modelId
+}
+
+async function fetchOllamaTags(): Promise<{ online: boolean; models: Array<{ name: string; size?: number }> }> {
+  const res = (await fetchJsonWithTimeout(`${OLLAMA_BASE}/api/tags`, {}, 1500)) as { models?: Array<{ name: string; size?: number }> } | null
+  if (!res) return { online: false, models: [] }
+  return { online: true, models: Array.isArray(res.models) ? res.models : [] }
+}
+
+async function ensureOllamaRunning(): Promise<boolean> {
+  if ((await fetchOllamaTags()).online) return true
+  if (!isOllamaInstalled()) return false
+  try {
+    const child = spawn('ollama', ['serve'], { detached: true, stdio: 'ignore' })
+    child.unref()
+    for (let i = 0; i < 10; i++) {
+      await new Promise((r) => setTimeout(r, 500))
+      if ((await fetchOllamaTags()).online) return true
+    }
+  } catch {
+    return false
+  }
+  return false
+}
+
+function startPullJob(rawName: string): { ok: boolean; error?: string; model?: string; started?: boolean; alreadyRunning?: boolean; ollamaMissing?: boolean; downloadUrl?: string } {
+  const clean = stripOllamaPrefix(rawName)
+  if (!clean || !SAFE_MODEL_RE.test(clean)) {
+    return { ok: false, error: 'Nombre de modelo inválido.' }
+  }
+  if (!isOllamaInstalled()) {
+    return {
+      ok: false,
+      error: "Ollama no está instalado en este equipo. Pulsa 'Instalar Ollama' primero.",
+      ollamaMissing: true,
+      downloadUrl: 'https://ollama.com/download'
+    }
+  }
+  const existing = pullJobs.get(clean)
+  if (existing && !existing.done) {
+    return { ok: true, model: clean, alreadyRunning: true }
+  }
+  pullJobs.set(clean, {
+    model: clean,
+    status: 'Iniciando descarga...',
+    percent: 0,
+    completedMb: 0,
+    totalMb: 0,
+    done: false,
+    error: null
+  })
+
+  void (async () => {
+    const ok = await ensureOllamaRunning()
+    if (!ok) {
+      pullJobs.set(clean, {
+        model: clean,
+        status: 'Ollama no está activo',
+        percent: 0,
+        completedMb: 0,
+        totalMb: 0,
+        done: true,
+        error: 'Instala o inicia Ollama primero (https://ollama.com/download).'
+      })
+      return
+    }
+    const target = new URL(`${OLLAMA_BASE}/api/pull`)
+    const payload = Buffer.from(JSON.stringify({ name: clean, stream: true }), 'utf8')
+    const req = httpRequest(
+      {
+        hostname: target.hostname,
+        port: target.port || 11434,
+        path: target.pathname,
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', 'Content-Length': String(payload.length) }
+      },
+      (resp) => {
+        if ((resp.statusCode || 500) >= 400) {
+          pullJobs.set(clean, {
+            model: clean,
+            status: `HTTP ${resp.statusCode}`,
+            percent: 0,
+            completedMb: 0,
+            totalMb: 0,
+            done: true,
+            error: `Ollama devolvió HTTP ${resp.statusCode}`
+          })
+          return
+        }
+        let buf = ''
+        resp.on('data', (chunk) => {
+          buf += String(chunk)
+          const lines = buf.split('\n')
+          buf = lines.pop() || ''
+          for (const line of lines) {
+            if (!line.trim()) continue
+            try {
+              const ev = JSON.parse(line) as { status?: string; completed?: number; total?: number; error?: string }
+              if (ev.error) {
+                pullJobs.set(clean, {
+                  model: clean,
+                  status: 'Error',
+                  percent: 0,
+                  completedMb: 0,
+                  totalMb: 0,
+                  done: true,
+                  error: String(ev.error)
+                })
+                return
+              }
+              const completed = Number(ev.completed || 0)
+              const total = Number(ev.total || 0)
+              const pct = total > 0 ? Math.round((completed / total) * 1000) / 10 : ev.status === 'success' ? 100 : 0
+              pullJobs.set(clean, {
+                model: clean,
+                status: ev.status || 'descargando...',
+                percent: pct,
+                completedMb: Math.round((completed / (1024 * 1024)) * 10) / 10,
+                totalMb: Math.round((total / (1024 * 1024)) * 10) / 10,
+                done: ev.status === 'success',
+                error: null
+              })
+            } catch {
+              // ignore partial line
+            }
+          }
+        })
+        resp.on('end', () => {
+          const cur = pullJobs.get(clean)
+          if (cur && !cur.done) {
+            pullJobs.set(clean, { ...cur, status: 'success', percent: 100, done: true, error: null })
+          }
+        })
+      }
+    )
+    req.on('error', (err) => {
+      pullJobs.set(clean, {
+        model: clean,
+        status: 'Error',
+        percent: 0,
+        completedMb: 0,
+        totalMb: 0,
+        done: true,
+        error: err.message
+      })
+    })
+    req.write(payload)
+    req.end()
+  })()
+
+  return { ok: true, model: clean, started: true }
+}
+
+async function buildOpenModelsStatus() {
+  const ramTotalGb = Math.round((totalmem() / (1024 ** 3)) * 10) / 10
+  const ramFreeGb = Math.round((freemem() / (1024 ** 3)) * 10) / 10
+  const { diskFreeGb, diskTotalGb } = detectDiskGb()
+  const { gpuName, vramGb } = detectGpu()
+  const ollamaInstalled = isOllamaInstalled()
+  const tags = await fetchOllamaTags()
+
+  const hw = {
+    platform: process.platform,
+    arch: process.arch,
+    cpuCores: cpus().length || 1,
+    ramTotalGb,
+    ramFreeGb,
+    diskFreeGb,
+    diskTotalGb,
+    gpuName,
+    vramGb,
+    ollamaInstalled,
+    ollamaOnline: tags.online
+  }
+
+  const installedMap = new Map<string, { name: string; size?: number }>()
+  const installedOllamaModels: string[] = []
+  for (const t of tags.models) {
+    if (t.name) {
+      installedMap.set(t.name, t)
+      installedOllamaModels.push(t.name)
+    }
+  }
+
+  const downloadsObj: Record<string, PullJob> = {}
+  for (const [k, v] of pullJobs.entries()) {
+    downloadsObj[k] = v
+  }
+
+  const seenOllama = new Set<string>()
+  const models = CURATED_OPEN_MODELS.map((m) => {
+    if (m.kind === 'router' || m.kind === 'cloud-free') {
+      return {
+        ...m,
+        installed: true,
+        installedBytes: 0,
+        compatibility: evaluateCompatibility(m, hw),
+        activeDownload: null
+      }
+    }
+    seenOllama.add(m.ollamaName)
+    const tag = installedMap.get(m.ollamaName)
+    const installedBytes = Number(tag?.size || 0)
+    return {
+      ...m,
+      sizeLabel: installedBytes > 0 ? `${(installedBytes / (1024 ** 3)).toFixed(1)} GB` : m.sizeLabel,
+      installed: Boolean(tag),
+      installedBytes,
+      compatibility: evaluateCompatibility(m, hw),
+      activeDownload: downloadsObj[m.ollamaName] || null
+    }
+  })
+
+  for (const name of installedOllamaModels.sort()) {
+    if (seenOllama.has(name)) continue
+    const szBytes = Number(installedMap.get(name)?.size || 0)
+    const szGb = szBytes > 0 ? Math.round((szBytes / (1024 ** 3)) * 10) / 10 : 2.0
+    const low = name.toLowerCase()
+    const isUnc = low.includes('abliterat') || low.includes('dolphin') || low.includes('uncensor')
+    const extra: OpenModelDef = {
+      id: `ollama/${name}`,
+      ollamaName: name,
+      label: `${name} (Local instalado)`,
+      provider: 'ollama',
+      kind: 'ollama',
+      category: isUnc ? 'uncensored' : 'coding',
+      sizeGb: szGb,
+      sizeLabel: `${szGb.toFixed(1)} GB`,
+      minRamGb: Math.max(3, Math.round(szGb * 1.5)),
+      recRamGb: Math.max(4, Math.round(szGb * 2.2)),
+      uncensored: isUnc,
+      cost: '$0 local',
+      tag: 'Local · Instalado',
+      description: 'Modelo adicional detectado automáticamente en tu Ollama local.'
+    }
+    models.push({
+      ...extra,
+      installed: true,
+      installedBytes: szBytes,
+      compatibility: evaluateCompatibility(extra, hw),
+      activeDownload: downloadsObj[name] || null
+    })
+  }
+
+  return {
+    ok: true,
+    hardware: hw,
+    installedOllamaModels,
+    downloads: downloadsObj,
+    selectedModel: getSelectedModel(),
+    models
+  }
+}
+
+async function runChatInference(modelId: string, systemPrompt: string, userPrompt: string, maxTokens = 256, timeoutMs = 45000): Promise<{ ok: boolean; providerUsed?: string; reply?: string; error?: string; latencyMs: number }> {
+  const t0 = Date.now()
+  const candidates: Array<{ provider: string; url: string; key: string; model: string; timeout: number }> = []
+  const mid = (modelId || '').trim()
+
+  if (mid.startsWith('ollama/')) {
+    candidates.push({ provider: 'ollama', url: `${OLLAMA_BASE}/v1/chat/completions`, key: 'ollama', model: stripOllamaPrefix(mid), timeout: timeoutMs })
+  } else if (mid.startsWith('freellmapi/')) {
+    candidates.push({ provider: 'freellmapi', url: `${FREELMMAPI_BASE}/chat/completions`, key: process.env.FREELMMAPI_API_KEY || 'free', model: 'auto', timeout: 2500 })
+  }
+
+  if (process.env.OPENROUTER_API_KEY) {
+    candidates.push({ provider: 'openrouter', url: 'https://openrouter.ai/api/v1/chat/completions', key: process.env.OPENROUTER_API_KEY, model: 'deepseek/deepseek-chat', timeout: 20000 })
+  }
+  if (!mid.startsWith('freellmapi/')) {
+    candidates.push({ provider: 'freellmapi', url: `${FREELMMAPI_BASE}/chat/completions`, key: process.env.FREELMMAPI_API_KEY || 'free', model: 'auto', timeout: 2000 })
+  }
+  const tags = await fetchOllamaTags()
+  if (tags.online && tags.models.length > 0 && !mid.startsWith('ollama/')) {
+    candidates.push({ provider: 'ollama', url: `${OLLAMA_BASE}/v1/chat/completions`, key: 'ollama', model: tags.models[0].name, timeout: timeoutMs })
+  }
+
+  for (const c of candidates) {
+    const res = (await fetchJsonWithTimeout(
+      c.url,
+      {
+        method: 'POST',
+        headers: { Authorization: `Bearer ${c.key}`, 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          model: c.model,
+          messages: [
+            { role: 'system', content: systemPrompt },
+            { role: 'user', content: userPrompt }
+          ],
+          temperature: 0.2,
+          max_tokens: maxTokens
+        })
+      },
+      c.timeout
+    )) as { choices?: Array<{ message?: { content?: string } }> } | null
+    const text = res?.choices?.[0]?.message?.content?.trim()
+    if (text) {
+      return { ok: true, providerUsed: `${c.provider}/${c.model}`, reply: text, latencyMs: Date.now() - t0 }
+    }
+  }
+  return {
+    ok: false,
+    error: 'No se encontró un modelo activo. Inicia FreeLLMAPI (:3001), configura OPENROUTER_API_KEY o descarga un modelo en OpenModel & Ollama.',
+    latencyMs: Date.now() - t0
+  }
 }
 
 function loadRegistry(): Record<string, HubRecord> {
@@ -504,19 +1122,141 @@ export function startEmbeddedAndromedaBridge(): void {
         res.end(buf)
         return
       }
-      if (path === '/models/catalog' || path === '/local-llms') {
-        const tags = (await fetchJsonWithTimeout('http://127.0.0.1:11434/api/tags', {}, 1000)) as { models?: { name: string }[] } | null
-        const installedOllama = (tags?.models || []).map((m) => m.name)
+
+      // OpenModel & Ollama Manager endpoints
+      if (path === '/openmodels/status') {
+        sendJson(res, 200, await buildOpenModelsStatus())
+        return
+      }
+      if (path === '/openmodels/pull-status') {
+        const downloads: Record<string, PullJob> = {}
+        for (const [k, v] of pullJobs.entries()) downloads[k] = v
+        sendJson(res, 200, { ok: true, downloads })
+        return
+      }
+      if (path === '/openmodels/pull' && req.method === 'POST') {
+        const body = await readBody(req)
+        sendJson(res, 200, startPullJob(String(body.model || body.modelId || '')))
+        return
+      }
+      if (path === '/openmodels/delete' && req.method === 'POST') {
+        const body = await readBody(req)
+        const clean = stripOllamaPrefix(String(body.model || body.modelId || ''))
+        if (!clean || !SAFE_MODEL_RE.test(clean)) {
+          sendJson(res, 400, { ok: false, error: 'Nombre de modelo inválido.' })
+          return
+        }
+        try {
+          const r = await fetch(`${OLLAMA_BASE}/api/delete`, {
+            method: 'DELETE',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ name: clean })
+          })
+          if (r.ok) {
+            pullJobs.delete(clean)
+            sendJson(res, 200, { ok: true, model: clean, deleted: true })
+          } else {
+            sendJson(res, 200, { ok: false, error: `Ollama devolvió HTTP ${r.status}` })
+          }
+        } catch (err) {
+          sendJson(res, 200, { ok: false, error: (err as Error).message })
+        }
+        return
+      }
+      if (path === '/openmodels/test' && req.method === 'POST') {
+        const body = await readBody(req)
+        const mid = String(body.model || body.modelId || 'freellmapi/auto-free')
+        const out = await runChatInference(mid, 'Responde de forma ultra breve.', 'Responde exactamente OK', 16, 45000)
+        sendJson(res, 200, { model: mid, ...out })
+        return
+      }
+      if (path === '/openmodels/select' && req.method === 'POST') {
+        const body = await readBody(req)
+        const mid = String(body.modelId || body.model || '').trim()
+        if (!mid) {
+          sendJson(res, 400, { ok: false, error: 'modelId requerido' })
+          return
+        }
+        saveSelectedModel(mid)
+        sendJson(res, 200, { ok: true, selectedModel: mid })
+        return
+      }
+      if (path === '/openmodels/install-ollama') {
         sendJson(res, 200, {
           ok: true,
-          ollamaOnline: tags !== null,
-          installedOllamaModels: installedOllama,
-          recommendedOllamaModels: OFFICIAL_OLLAMA_MODELS,
-          freeRemoteModels: FREE_REMOTE_MODELS,
-          note: 'Los modelos locales/uncensored de Ollama pesan ~14-16 GB en total, por eso no vienen dentro del instalador (~160 MB). Instálalos con: ollama pull <modelo>.'
+          installed: isOllamaInstalled(),
+          downloadUrl: 'https://ollama.com/download',
+          commands: {
+            linux: 'curl -fsSL https://ollama.com/install.sh | sh',
+            macos: 'brew install ollama',
+            windows: 'winget install Ollama.Ollama'
+          }
         })
         return
       }
+
+      // Unified /models/catalog shape expected by FreefallWindowsButton.tsx
+      if (path === '/models/catalog' || path === '/local-llms') {
+        const tags = await fetchOllamaTags()
+        const freeModels = (await fetchJsonWithTimeout(`${FREELMMAPI_BASE}/models`, {}, 1000)) as { data?: Array<{ id?: string }> } | null
+        const installedOllama = tags.models.map((m) => m.name).filter(Boolean)
+        const models: Array<{ id: string; label: string; provider: string; cost: string; available: boolean; installed?: boolean }> = [
+          { id: 'auto', label: '⚡ Auto (Mejor disponible)', provider: 'auto', cost: 'auto', available: true, installed: true },
+          {
+            id: 'freellmapi/auto-free',
+            label: `🆓 FreeLLMAPI Auto-Free Router ($0 · 0 MB${freeModels ? ' · ONLINE' : ''})`,
+            provider: 'freellmapi',
+            cost: '$0 · 0 MB',
+            available: true,
+            installed: true
+          }
+        ]
+        for (const om of installedOllama) {
+          models.push({ id: `ollama/${om}`, label: `🦙 Ollama Local ($0) · ${om}`, provider: 'ollama', cost: '$0', available: true, installed: true })
+        }
+        for (const m of CURATED_OPEN_MODELS) {
+          if (m.kind === 'cloud-free') {
+            models.push({ id: m.id, label: `🆓 ${m.label}`, provider: m.provider, cost: m.cost, available: true, installed: true })
+          }
+        }
+        sendJson(res, 200, {
+          ok: true,
+          freellmapiOnline: freeModels !== null,
+          ollamaOnline: tags.online,
+          ollamaCount: installedOllama.length,
+          ollamaModels: installedOllama,
+          installedOllamaModels: installedOllama,
+          selectedModel: getSelectedModel(),
+          models
+        })
+        return
+      }
+
+      if (path === '/guide/chat' && req.method === 'POST') {
+        const body = await readBody(req)
+        const msg = String(body.message || '').trim()
+        const modelId = String(body.modelId || getSelectedModel() || 'freellmapi/auto-free')
+        const out = await runChatInference(
+          modelId,
+          'Eres el Guía Maestro Autónomo de ANDROMEDA OS. Responde en español de forma clara y accionable.',
+          msg || 'Hola',
+          380,
+          45000
+        )
+        sendJson(res, 200, {
+          ok: out.ok,
+          modelUsed: out.providerUsed || modelId,
+          reply: out.reply || out.error || 'Sin respuesta.',
+          state: {
+            messages: [
+              { role: 'user', content: msg },
+              { role: 'assistant', content: out.reply || out.error || 'Sin respuesta.' }
+            ]
+          }
+        })
+        return
+      }
+
       if (path === '/license/status') {
         if (existsSync(LICENSE_PATH)) {
           try {
@@ -615,7 +1355,9 @@ export function startEmbeddedAndromedaBridge(): void {
       }
       if (path === '/mobile') {
         const html = Buffer.from(
-          '<!doctype html><html lang="es"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>ANDROMEDA OS Mobile</title><style>body{background:#050811;color:#edf2ff;font-family:system-ui;padding:24px;text-align:center}.card{max-width:420px;margin:20px auto;background:#0c1426;border:1px solid #1e293b;border-radius:16px;padding:20px}code{color:#38bdf8}</style></head><body><div class="card"><h1>🌌 ANDROMEDA OS</h1><p>Puente local embebido <strong>ONLINE</strong> en <code>127.0.0.1:4849</code> (v' +
+          '<!doctype html><html lang="es"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>ANDROMEDA OS Mobile</title><style>body{background:#050811;color:#edf2ff;font-family:system-ui;padding:24px;text-align:center}.card{max-width:420px;margin:20px auto;background:#0c1426;border:1px solid #1e293b;border-radius:16px;padding:20px}code{color:#38bdf8}</style></head><body><div class="card"><h1>🌌 ANDROMEDA OS</h1><p>Puente local embebido <strong>ONLINE</strong> en <code>127.0.0.1:' +
+            BRIDGE_PORT +
+            '</code> (v' +
             APP_VERSION +
             ')</p><p>Usa <code>/web-builder</code>, <code>@hormozi</code> o <code>@sellbird</code> en tus bots.</p></div></body></html>',
           'utf8'
@@ -630,7 +1372,7 @@ export function startEmbeddedAndromedaBridge(): void {
 
     server.on('error', (err: NodeJS.ErrnoException) => {
       if (err.code === 'EADDRINUSE') {
-        console.log('[andromeda-bridge] Port 4849 already in use; using existing bridge.')
+        console.log(`[andromeda-bridge] Port ${BRIDGE_PORT} already in use; using existing bridge.`)
       } else {
         console.warn('[andromeda-bridge] Could not start embedded bridge:', err.message)
       }

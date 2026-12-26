@@ -97,6 +97,15 @@ from freefall.web_skill_researcher import (
     research_topic_to_skills,
 )
 from freefall.security_auditor import audit_project_security
+from freefall.openmodel_manager import (
+    delete_ollama_model,
+    get_install_ollama_info,
+    get_openmodels_status,
+    get_pull_status,
+    select_default_model,
+    start_ollama_pull,
+    test_openmodel,
+)
 from freefall.plugins_skills_hub import (
     get_hub_download_payload,
     install_hub_item,
@@ -831,6 +840,15 @@ class FreefallWinHandler(BaseHTTPRequestHandler):
         if self.path == "/models/catalog":
             self._send_json(200, get_models_catalog())
             return
+        if self.path == "/openmodels/status":
+            self._send_json(200, get_openmodels_status())
+            return
+        if self.path == "/openmodels/pull-status":
+            self._send_json(200, get_pull_status())
+            return
+        if self.path == "/openmodels/install-ollama":
+            self._send_json(200, get_install_ollama_info())
+            return
         if self.path == "/video/status":
             self._send_json(200, get_video_studio_status())
             return
@@ -1534,6 +1552,21 @@ class FreefallWinHandler(BaseHTTPRequestHandler):
                     voice=str(body.get("voice", "es-CO-SalomeNeural") or "es-CO-SalomeNeural"),
                 ),
             )
+            return
+        if self.path == "/openmodels/pull":
+            self._send_json(200, start_ollama_pull(str(body.get("model", body.get("modelId", "")))))
+            return
+        if self.path == "/openmodels/delete":
+            self._send_json(200, delete_ollama_model(str(body.get("model", body.get("modelId", "")))))
+            return
+        if self.path == "/openmodels/test":
+            self._send_json(200, test_openmodel(str(body.get("model", body.get("modelId", "freellmapi/auto-free")))))
+            return
+        if self.path == "/openmodels/select":
+            self._send_json(200, select_default_model(str(body.get("modelId", body.get("model", "")))))
+            return
+        if self.path == "/openmodels/install-ollama":
+            self._send_json(200, get_install_ollama_info())
             return
         self._send_json(404, {"ok": False, "error": "Not found"})
 

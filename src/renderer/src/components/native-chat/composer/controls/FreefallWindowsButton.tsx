@@ -9,6 +9,7 @@ import {
   Check,
   Clock,
   Compass,
+  Cpu,
   Dna,
   Download,
   Film,
@@ -35,6 +36,7 @@ import {
 } from 'lucide-react'
 import { createPortal } from 'react-dom'
 import { AndromedaLogo } from '@/components/brand/AndromedaBrand'
+import { AndromedaOpenModelOllamaTab } from '@/components/brand/AndromedaOpenModelOllamaTab'
 import { Button } from '@/components/ui/button'
 import { createBot, useBots } from '@/lib/bot-catalog'
 import { callBotGroupRpc } from '@/lib/bot-group-rpc'
@@ -64,6 +66,7 @@ type TabId =
   | 'setup-auto'
   | 'enterprise'
   | 'video-studio'
+  | 'openmodel-ollama'
 
 type FreefallTaskResponse = {
   ok?: boolean
@@ -427,17 +430,33 @@ export function FreefallWindowsButton({
 
   useEffect(() => {
     if (!open) return
-    void (async () => {
+    const loadCatalog = async (): Promise<void> => {
       try {
         const mc = (await (await fetch(`${BRIDGE_URL}/models/catalog`)).json()) as {
           ok?: boolean
+          selectedModel?: string
           models?: Array<{ id: string; label: string; provider: string; available: boolean }>
         }
         if (mc.ok && mc.models && mc.models.length > 0) setModelCatalog(mc.models)
+        if (mc.selectedModel) setGlobalModel((prev) => (prev === 'auto' ? mc.selectedModel || prev : prev))
       } catch {
         // ignore offline
       }
-    })()
+    }
+    void loadCatalog()
+    const onModelsUpdated = (): void => {
+      void loadCatalog()
+    }
+    const onSelectModel = (ev: Event): void => {
+      const mid = (ev as CustomEvent<string>).detail
+      if (mid) setGlobalModel(mid)
+    }
+    window.addEventListener('andromeda:models-updated', onModelsUpdated)
+    window.addEventListener('andromeda:select-model', onSelectModel)
+    return () => {
+      window.removeEventListener('andromeda:models-updated', onModelsUpdated)
+      window.removeEventListener('andromeda:select-model', onSelectModel)
+    }
   }, [open])
 
   const toggleGuideVoice = async (): Promise<void> => {
@@ -809,7 +828,16 @@ export function FreefallWindowsButton({
                 <div className="flex items-center gap-2">
                   <select
                     value={globalModel}
-                    onChange={(e) => setGlobalModel(e.target.value)}
+                    onChange={(e) => {
+                      const next = e.target.value
+                      setGlobalModel(next)
+                      void fetch(`${BRIDGE_URL}/openmodels/select`, {
+                        method: 'POST',
+                        headers: { 'Content-Type': 'application/json' },
+                        body: JSON.stringify({ modelId: next })
+                      }).catch(() => {})
+                      window.dispatchEvent(new CustomEvent('andromeda:select-model', { detail: next }))
+                    }}
                     title="Modelo LLM Global para la Suite Autónoma de Poder (FreeLLMAPI, Groq, Cerebras, DeepSeek, OpenRouter, Ollama)"
                     className="max-w-[240px] rounded-md border border-cyan-500/35 bg-[#090d16] px-2 py-1 text-[11px] text-cyan-200 outline-none focus:border-emerald-400"
                   >
@@ -835,6 +863,7 @@ export function FreefallWindowsButton({
               <div className="flex flex-wrap gap-1 border-b border-white/10 bg-[#090d16] px-4 py-2 text-[11px]">
                 {[
                   { id: 'guide' as const, label: '🧭 Guía Maestro', icon: Compass },
+                  { id: 'openmodel-ollama' as const, label: '🦙 OpenModel & Ollama', icon: Cpu },
                   { id: 'freefall' as const, label: 'Freefall + HITL', icon: Monitor },
                   { id: 'council' as const, label: 'Consejo Multi-LLM', icon: Brain },
                   { id: 'org' as const, label: 'Org & Swarm', icon: Building2 },
@@ -3648,6 +3677,13 @@ export function FreefallWindowsButton({
                       </pre>
                     ) : null}
                   </div>
+                ) : null}
+
+                {tab === 'openmodel-ollama' ? (
+                  <AndromedaOpenModelOllamaTab
+                    selectedModel={globalModel}
+                    onSelectModel={(modelId) => setGlobalModel(modelId)}
+                  />
                 ) : null}
               </div>
             </div>

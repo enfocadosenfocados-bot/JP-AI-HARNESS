@@ -184,11 +184,11 @@ SEED_MARKETPLACE_ITEMS = [
 ]
 
 DEFAULT_CONFIG = {
-    "latest_version": "2.0.1",
-    "release_notes": "Lanzamiento ANDROMEDA OS v2.0.1: Hub unificado de Plugins & Skills (/ y @), verificación real de licencias, Cloud 24/7 aislado y acceso Móvil PWA.",
-    "win_url": f"{GITHUB_RELEASES}/latest/download/ANDROMEDA-OS-Setup-2.0.1.exe",
-    "linux_url": f"{GITHUB_RELEASES}/latest/download/ANDROMEDA-OS-2.0.1.AppImage",
-    "mac_url": f"{GITHUB_RELEASES}/latest/download/ANDROMEDA-OS-2.0.1.dmg",
+    "latest_version": "2.0.2",
+    "release_notes": "ANDROMEDA OS v2.0.2: Nueva pestaña OpenModel & Ollama con router freellmapi/auto-free (0 MB), detector de compatibilidad de PC, descarga 1-clic de modelos locales/uncensored e integración en el selector global.",
+    "win_url": f"{GITHUB_RELEASES}/latest/download/ANDROMEDA-OS-Setup-2.0.2.exe",
+    "linux_url": f"{GITHUB_RELEASES}/latest/download/ANDROMEDA-OS-2.0.2.AppImage",
+    "mac_url": f"{GITHUB_RELEASES}/latest/download/ANDROMEDA-OS-2.0.2.dmg",
     "stripe_secret_key": os.environ.get("STRIPE_SECRET_KEY", ""),
     "stripe_webhook_secret": os.environ.get("STRIPE_WEBHOOK_SECRET", ""),
     "stripe_price_pro": os.environ.get("STRIPE_PRICE_PRO", ""),
