@@ -92,6 +92,30 @@ from freefall.skill_learner import (
     learn_skills_from_sources,
     list_learned_skills,
 )
+from freefall.blood_browser_engine import (
+    ensure_blood_browser_skill,
+    get_blood_browser_status,
+    run_blood_action,
+    start_blood_cdp_server,
+    stop_blood_cdp_server,
+)
+from freefall.research_investigation_lab import (
+    deploy_research_lab,
+    evolve_research_lab_job,
+    get_research_lab_job,
+    get_research_lab_presets,
+    list_research_labs,
+    set_research_auto_refresh,
+    start_research_lab_job,
+)
+from freefall.cybersecurity_lab import (
+    deploy_cyber_team,
+    get_cyber_engine_status,
+    get_cyber_job,
+    ingest_github_cyber_repo,
+    search_github_security_repos,
+    start_cyber_team_job,
+)
 from freefall.web_skill_researcher import (
     get_ecosystem_status,
     research_topic_to_skills,
@@ -987,6 +1011,26 @@ class FreefallWinHandler(BaseHTTPRequestHandler):
                 return
             self._send_json(404, {"ok": False, "error": "No screenshot yet"})
             return
+        if self.path == "/blood-browser/status":
+            self._send_json(200, get_blood_browser_status())
+            return
+        if self.path == "/research-lab/presets":
+            self._send_json(200, get_research_lab_presets())
+            return
+        if self.path == "/research-lab/labs":
+            self._send_json(200, list_research_labs())
+            return
+        if self.path.startswith("/research-lab/status/"):
+            jid = self.path.split("/research-lab/status/", 1)[1].split("?", 1)[0]
+            self._send_json(200, get_research_lab_job(jid))
+            return
+        if self.path == "/cybersecurity-lab/status":
+            self._send_json(200, get_cyber_engine_status())
+            return
+        if self.path.startswith("/cybersecurity-lab/status/"):
+            jid = self.path.split("/cybersecurity-lab/status/", 1)[1].split("?", 1)[0]
+            self._send_json(200, get_cyber_job(jid))
+            return
         self._send_json(404, {"ok": False, "error": "Not found"})
 
     def do_POST(self):  # noqa: N802
@@ -1286,6 +1330,10 @@ class FreefallWinHandler(BaseHTTPRequestHandler):
                     skill_name_hint=str(body.get("skillNameHint", "")),
                     target_bots=body.get("targetBots") or [],
                     target_group=str(body.get("targetGroup", "")),
+                    target_language=str(body.get("targetLanguage", "es")),
+                    search_languages=body.get("searchLanguages"),
+                    include_baidu=bool(body.get("includeBaidu", True)),
+                    use_browser=bool(body.get("useBrowser", True)),
                 ),
             )
             return
@@ -1381,6 +1429,10 @@ class FreefallWinHandler(BaseHTTPRequestHandler):
                     include_pdfs=bool(body.get("includePdfs", True)),
                     research_pillars=int(body.get("researchPillars", 3) or 3),
                     refresh_hours=int(body.get("refreshHours", 72) or 0),
+                    target_language=str(body.get("targetLanguage", "es")),
+                    search_languages=body.get("searchLanguages"),
+                    include_baidu=bool(body.get("includeBaidu", True)),
+                    use_browser=bool(body.get("useBrowser", True)),
                 ),
             )
             return
@@ -1707,6 +1759,99 @@ class FreefallWinHandler(BaseHTTPRequestHandler):
                     pass
                 return
             self._send_json(200, openai_chat_completions(body))
+            return
+        if self.path == "/blood-browser/run":
+            self._send_json(
+                200,
+                run_blood_action(
+                    action=str(body.get("action", "markdown")),
+                    url=str(body.get("url", "")),
+                    spec=str(body.get("spec", "")),
+                    script=str(body.get("script", "")),
+                    full_page=bool(body.get("fullPage", False)),
+                    main_only=bool(body.get("mainOnly", True)),
+                    timeout=int(body.get("timeout", 25) or 25),
+                ),
+            )
+            return
+        if self.path == "/blood-browser/daemon":
+            act = str(body.get("action", "start")).lower()
+            if act == "stop":
+                self._send_json(200, stop_blood_cdp_server())
+            else:
+                self._send_json(200, start_blood_cdp_server(port=int(body.get("port", 9222) or 9222), mode=str(body.get("mode", "cdp"))))
+            return
+        if self.path == "/blood-browser/register-mcp":
+            from freefall.mcp_api_connectors import ensure_blood_browser_connector
+
+            self._send_json(200, ensure_blood_browser_connector())
+            return
+        if self.path == "/research-lab/start":
+            self._send_json(
+                200,
+                start_research_lab_job(
+                    topic=str(body.get("topic", "")),
+                    domain_id=str(body.get("domainId", "oncology-medicine")),
+                    lab_name=str(body.get("labName", "")),
+                    team_size=int(body.get("teamSize", 6) or 6),
+                    target_language=str(body.get("targetLanguage", "es")),
+                    regions=body.get("regions"),
+                    sources=body.get("sources"),
+                    search_languages=body.get("searchLanguages"),
+                    include_baidu=bool(body.get("includeBaidu", True)),
+                    use_browser=bool(body.get("useBrowser", True)),
+                ),
+            )
+            return
+        if self.path == "/research-lab/evolve":
+            self._send_json(
+                200,
+                evolve_research_lab_job(
+                    lab_id=str(body.get("labId", "")),
+                    focus_prompt=str(body.get("focusPrompt", "")),
+                    target_language=str(body.get("targetLanguage", "")),
+                    include_baidu=bool(body.get("includeBaidu", True)),
+                    use_browser=bool(body.get("useBrowser", True)),
+                ),
+            )
+            return
+        if self.path == "/research-lab/deploy":
+            self._send_json(200, deploy_research_lab(str(body.get("labId") or body.get("jobId") or "")))
+            return
+        if self.path == "/research-lab/auto-refresh":
+            self._send_json(200, set_research_auto_refresh(str(body.get("labId", "")), int(body.get("intervalHours", 24) or 0)))
+            return
+        if self.path == "/cybersecurity-lab/search-repos":
+            self._send_json(200, search_github_security_repos(str(body.get("query", "")), int(body.get("limit", 10) or 10)))
+            return
+        if self.path == "/cybersecurity-lab/ingest-repo":
+            res = ingest_github_cyber_repo(
+                repo_url_or_slug=str(body.get("repo", "")),
+                target_language=str(body.get("targetLanguage", "es")),
+                uncensored_model=str(body.get("uncensoredModel", "")),
+                authorized_scope=bool(body.get("authorizedScope", False)),
+                max_files=int(body.get("maxFiles", 14) or 14),
+            )
+            code = 400 if res.get("requiresAuthorization") else 200
+            self._send_json(code, res)
+            return
+        if self.path == "/cybersecurity-lab/start":
+            res = start_cyber_team_job(
+                goal=str(body.get("goal", "")),
+                preset_id=str(body.get("presetId", "appsec-audit")),
+                team_name=str(body.get("teamName", "")),
+                team_size=int(body.get("teamSize", 6) or 6),
+                repos=body.get("repos"),
+                target_language=str(body.get("targetLanguage", "es")),
+                uncensored_model=str(body.get("uncensoredModel", "")),
+                include_web_research=bool(body.get("includeWebResearch", False)),
+                authorized_scope=bool(body.get("authorizedScope", False)),
+            )
+            code = 400 if res.get("requiresAuthorization") else 200
+            self._send_json(code, res)
+            return
+        if self.path == "/cybersecurity-lab/deploy":
+            self._send_json(200, deploy_cyber_team(str(body.get("teamId") or body.get("jobId") or "")))
             return
         self._send_json(404, {"ok": False, "error": "Not found"})
 

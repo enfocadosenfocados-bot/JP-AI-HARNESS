@@ -70,7 +70,28 @@ def research_topic_to_skills(
     max_sources: int = 6,
     target_bots: list[str] | None = None,
     target_group: str = "",
+    target_language: str = "es",
+    search_languages: list[str] | None = None,
+    include_baidu: bool = True,
+    use_browser: bool = True,
 ) -> dict[str, Any]:
+    """Autonomously research a topic across multiple languages (Web, Baidu, Blood Browser, Wikipedia, YouTube, PDFs), translate to user language, synthesize SKILL.md, and wipe temp."""
+    if search_languages is not None or include_baidu or use_browser or target_language != "es":
+        from freefall.multilingual_researcher import run_multilingual_research
+
+        return run_multilingual_research(
+            topic=topic,
+            target_language=target_language,
+            search_languages=search_languages,
+            include_web=include_web,
+            include_baidu=include_baidu,
+            include_youtube=include_youtube,
+            include_pdfs=include_pdfs,
+            use_browser=use_browser,
+            max_per_lang=max(2, min(4, int(max_sources or 3))),
+            target_bots=target_bots,
+            target_group=target_group,
+        )
     """Autonomously research a topic across Web, YouTube, and PDFs, synthesize SKILL.md, auto-clean temp downloads, and optionally inject to bots/group."""
     clean_topic = (topic or "").strip()
     if not clean_topic:

@@ -184,11 +184,11 @@ SEED_MARKETPLACE_ITEMS = [
 ]
 
 DEFAULT_CONFIG = {
-    "latest_version": "2.0.5",
-    "release_notes": "ANDROMEDA OS v2.0.5: 0% branding Orca en menús nativos/tray/i18n, auto-actualizador real conectado a GitHub Releases (app-update.yml + delta .blockmap) y auditoría E2E completa de todos los módulos.",
-    "win_url": f"{GITHUB_RELEASES}/latest/download/ANDROMEDA-OS-Setup-2.0.5.exe",
-    "linux_url": f"{GITHUB_RELEASES}/latest/download/ANDROMEDA-OS-2.0.5.AppImage",
-    "mac_url": f"{GITHUB_RELEASES}/latest/download/ANDROMEDA-OS-2.0.5.dmg",
+    "latest_version": "2.0.6",
+    "release_notes": "ANDROMEDA OS v2.0.6: Blood Browser (v0.1.2, 26 MB sin Chromium, 34x menos RAM, MCP + menú +), investigación exhaustiva multilingüe (ES/EN/ZH-Baidu/FR/DE/JA/PT) con traducción y auto-limpieza, pestaña Research & Investigation multi-país (PubMed, ClinicalTrials, OpenAlex CN/EU/US, Europe PMC, arXiv, Crossref + evolución v1→v2→v3) y pestaña Cybersecurity & Hacking (repos GitHub + Ollama local uncensored).",
+    "win_url": f"{GITHUB_RELEASES}/latest/download/ANDROMEDA-OS-Setup-2.0.6.exe",
+    "linux_url": f"{GITHUB_RELEASES}/latest/download/ANDROMEDA-OS-2.0.6.AppImage",
+    "mac_url": f"{GITHUB_RELEASES}/latest/download/ANDROMEDA-OS-2.0.6.dmg",
     "stripe_secret_key": os.environ.get("STRIPE_SECRET_KEY", ""),
     "stripe_webhook_secret": os.environ.get("STRIPE_WEBHOOK_SECRET", ""),
     "stripe_price_pro": os.environ.get("STRIPE_PRICE_PRO", ""),

@@ -15,6 +15,7 @@ import {
   Film,
   Globe,
   Loader2,
+  Microscope,
   Mic,
   Monitor,
   Package,
@@ -28,17 +29,23 @@ import {
   Rocket,
   Send,
   Settings2,
+  ShieldAlert,
   ShieldCheck,
   Sparkles,
   Square,
   Trash2,
   Video,
-  X
+  X,
+  Zap
 } from 'lucide-react'
 import { createPortal } from 'react-dom'
 import { AndromedaLogo } from '@/components/brand/AndromedaBrand'
 import { AndromedaOpenModelOllamaTab } from '@/components/brand/AndromedaOpenModelOllamaTab'
+import { useTranslation } from 'react-i18next'
 import { AndromedaMcpConnectorsHub } from '@/components/brand/AndromedaMcpConnectorsHub'
+import { AndromedaBloodBrowserTab } from '@/components/brand/AndromedaBloodBrowserTab'
+import { AndromedaResearchInvestigationTab } from '@/components/brand/AndromedaResearchInvestigationTab'
+import { AndromedaCybersecurityTab } from '@/components/brand/AndromedaCybersecurityTab'
 import { Button } from '@/components/ui/button'
 import { createBot, useBots } from '@/lib/bot-catalog'
 import { callBotGroupRpc } from '@/lib/bot-group-rpc'
@@ -70,6 +77,9 @@ type TabId =
   | 'video-studio'
   | 'openmodel-ollama'
   | 'mcp-connectors'
+  | 'blood-browser'
+  | 'research-lab'
+  | 'cybersecurity-lab'
 
 type FreefallTaskResponse = {
   ok?: boolean
@@ -394,6 +404,13 @@ export function FreefallWindowsButton({
   const [wrPdf, setWrPdf] = useState(true)
   const [wrTargetGroup, setWrTargetGroup] = useState('')
   const [wrBusy, setWrBusy] = useState(false)
+  const { i18n } = useTranslation()
+  const detectedUiLang = (i18n.language || 'es').split('-')[0].toLowerCase()
+  const defaultTargetLang = ['es', 'en', 'pt', 'fr', 'de', 'zh', 'ja'].includes(detectedUiLang) ? detectedUiLang : 'es'
+  const [wrTargetLang, setWrTargetLang] = useState(defaultTargetLang)
+  const [wrSearchLangs, setWrSearchLangs] = useState<string[]>(['es', 'en', 'zh', 'fr', 'de'])
+  const [wrBaidu, setWrBaidu] = useState(true)
+  const [wrUseBrowser, setWrUseBrowser] = useState(true)
   const [wrOutput, setWrOutput] = useState('')
   const [ecoStatus, setEcoStatus] = useState<Record<string, unknown> | null>(null)
 
@@ -933,6 +950,9 @@ export function FreefallWindowsButton({
                   { id: 'guide' as const, label: '🧭 Guía Maestro', icon: Compass },
                   { id: 'openmodel-ollama' as const, label: '🦙 OpenModel & Ollama', icon: Cpu },
                   { id: 'mcp-connectors' as const, label: '🔌 MCP & APIs', icon: Plug },
+                  { id: 'blood-browser' as const, label: '⚡ Blood Browser', icon: Zap },
+                  { id: 'research-lab' as const, label: '🔬 Research & Investigation', icon: Microscope },
+                  { id: 'cybersecurity-lab' as const, label: '🛡️ Cybersecurity & Hacking', icon: ShieldAlert },
                   { id: 'freefall' as const, label: 'Freefall + HITL', icon: Monitor },
                   { id: 'council' as const, label: 'Consejo Multi-LLM', icon: Brain },
                   { id: 'org' as const, label: 'Org & Swarm', icon: Building2 },
@@ -2234,6 +2254,49 @@ export function FreefallWindowsButton({
                           <input type="checkbox" checked={wrPdf} onChange={(e) => setWrPdf(e.target.checked)} className="accent-emerald-400" />
                           PDFs / Slides
                         </label>
+                        <label className="flex items-center gap-1">
+                          <input type="checkbox" checked={wrBaidu} onChange={(e) => setWrBaidu(e.target.checked)} className="accent-cyan-400" />
+                          Baidu (CN)
+                        </label>
+                        <label className="flex items-center gap-1">
+                          <input type="checkbox" checked={wrUseBrowser} onChange={(e) => setWrUseBrowser(e.target.checked)} className="accent-rose-400" />
+                          Blood Browser JS
+                        </label>
+                        <select
+                          value={wrTargetLang}
+                          onChange={(e) => setWrTargetLang(e.target.value)}
+                          className="rounded border border-white/15 bg-[#0f131c] px-1.5 py-0.5 text-[11px] text-white"
+                          title="Idioma destino de traducción"
+                        >
+                          <option value="es">🇪🇸 Traducir a ES</option>
+                          <option value="en">🇺🇸 EN</option>
+                          <option value="pt">🇧🇷 PT</option>
+                          <option value="fr">🇫🇷 FR</option>
+                          <option value="de">🇩🇪 DE</option>
+                          <option value="zh">🇨🇳 ZH</option>
+                          <option value="ja">🇯🇵 JA</option>
+                        </select>
+                        <div className="flex w-full flex-wrap items-center gap-1 pt-1 text-[10px]">
+                          <span className="text-slate-400">Idiomas de búsqueda:</span>
+                          {['es', 'en', 'zh', 'fr', 'de', 'ja', 'pt'].map((lg) => (
+                            <button
+                              key={lg}
+                              type="button"
+                              onClick={() =>
+                                setWrSearchLangs((prev) =>
+                                  prev.includes(lg) ? prev.filter((x) => x !== lg) : [...prev, lg]
+                                )
+                              }
+                              className={`rounded border px-1.5 py-0.5 uppercase ${
+                                wrSearchLangs.includes(lg)
+                                  ? 'border-cyan-400/60 bg-cyan-500/20 text-cyan-200'
+                                  : 'border-white/10 bg-white/5 text-slate-400'
+                              }`}
+                            >
+                              {lg === 'zh' ? 'ZH/Baidu' : lg}
+                            </button>
+                          ))}
+                        </div>
                         <input
                           value={wrTargetGroup}
                           onChange={(e) => setWrTargetGroup(e.target.value)}
@@ -2257,7 +2320,11 @@ export function FreefallWindowsButton({
                                 includeWeb: wrWeb,
                                 includeYoutube: wrYt,
                                 includePdfs: wrPdf,
-                                targetGroup: wrTargetGroup.trim()
+                                targetGroup: wrTargetGroup.trim(),
+                                targetLanguage: wrTargetLang,
+                                searchLanguages: wrSearchLangs,
+                                includeBaidu: wrBaidu,
+                                useBrowser: wrUseBrowser
                               })
                             })
                             const d = (await res.json()) as {
@@ -3756,6 +3823,11 @@ export function FreefallWindowsButton({
                 ) : null}
 
                 {tab === 'mcp-connectors' ? <AndromedaMcpConnectorsHub /> : null}
+                {tab === 'blood-browser' ? <AndromedaBloodBrowserTab /> : null}
+                {tab === 'research-lab' ? <AndromedaResearchInvestigationTab /> : null}
+                {tab === 'cybersecurity-lab' ? (
+                  <AndromedaCybersecurityTab onOpenTab={(t) => void onTabSelect(t as TabId)} />
+                ) : null}
               </div>
             </div>
           </div>,

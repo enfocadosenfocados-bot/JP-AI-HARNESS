@@ -130,16 +130,32 @@ def _extract_pdf_text(path: Path, max_chars: int = 24000) -> str:
         return f"[PDF {path.name}: no se pudo extraer texto: {exc}]"
 
 
+
+def _resolve_ytdlp_bin() -> str:
+    """Resolve yt-dlp from active Python venv first, then system PATH."""
+    import shutil
+    import sys
+
+    names = ["yt-dlp.exe", "yt-dlp"] if os.name == "nt" else ["yt-dlp"]
+    vbin = Path(sys.executable).resolve().parent
+    for nm in names:
+        cand = vbin / nm
+        if cand.is_file():
+            return str(cand)
+    found = shutil.which("yt-dlp")
+    return found or ""
+
+
 def _extract_youtube_text(url: str, temp_dir: Path) -> str:
     try:
         out_tmpl = str(temp_dir / "yt_%(id)s.%(ext)s")
         cmd = [
-            "yt-dlp",
+            (_resolve_ytdlp_bin() or "yt-dlp"),
             "--skip-download",
             "--write-auto-sub",
             "--write-sub",
             "--sub-lang",
-            "es,en",
+            "es,en,zh-Hans,zh-Hant,zh,fr,de,ja,pt",
             "--sub-format",
             "vtt",
             "--print",
@@ -170,25 +186,50 @@ def _extract_youtube_text(url: str, temp_dir: Path) -> str:
         return f"[YouTube {url}: {exc}]"
 
 
+_LANG_NAMES = {
+    "es": "Español",
+    "en": "English",
+    "pt": "Português",
+    "fr": "Français",
+    "de": "Deutsch",
+    "zh": "中文 (Simplified Chinese)",
+    "ja": "日本語",
+    "ko": "한국어",
+    "ru": "Русский",
+    "tr": "Türkçe",
+}
+
+
 def synthesize_skill_with_llm(
     combined_text: str,
     topic_hint: str = "",
     sources_summary: list[str] | None = None,
+    target_language: str = "es",
+    preferred_provider: str | None = None,
+    preferred_model: str | None = None,
+    category: str = "general",
+    extra_instructions: str = "",
 ) -> dict[str, Any]:
-    """Synthesize a production-ready SKILL.md using DeepSeek, OpenRouter, or local Ollama."""
+    """Synthesize a production-ready SKILL.md using DeepSeek, OpenRouter, or local Ollama (incl. uncensored)."""
     trimmed = combined_text[:28000]
     hint = topic_hint.strip() or "Conocimiento Aprendido"
     slug = _slugify(f"skill-{hint}")
+    t_code = (target_language or "es").strip().lower().split("-")[0]
+    lang_name = _LANG_NAMES.get(t_code, "Español")
 
     sys_prompt = (
-        "Eres un Arquitecto Senior de Skills para agentes IA (JP AI HARNESS). "
-        "A partir del material fuente entregado, extrae TODO el conocimiento accionable, "
-        "frameworks, pasos exactos, fórmulas, reglas, errores a evitar y checklists, "
-        "y redacta un archivo SKILL.md profesional en español listo para inyectar a bots autónomos. "
-        "Incluye frontmatter YAML con `name` y `description`."
+        "Eres un Arquitecto Senior de Skills para agentes IA (ANDROMEDA OS). "
+        "A partir del material fuente entregado (que puede estar en múltiples idiomas), traduce y extrae "
+        "TODO el conocimiento accionable, frameworks, pasos exactos, fórmulas, reglas, errores a evitar y checklists, "
+        f"y redacta un archivo SKILL.md profesional íntegramente en **{lang_name}** listo para inyectar a bots autónomos. "
+        "Incluye frontmatter YAML con `name`, `description`, `category` y `language`."
     )
+    if extra_instructions:
+        sys_prompt += f"\nInstrucciones adicionales: {extra_instructions}"
     user_prompt = (
         f"Tema / Nombre sugerido: {hint}\n"
+        f"Categoría: {category}\n"
+        f"Idioma destino obligatorio: {lang_name} ({t_code})\n"
         f"Fuentes procesadas: {', '.join(sources_summary or [])}\n\n"
         f"MATERIAL FUENTE:\n{trimmed}\n\n"
         f"Devuelve SOLO el contenido completo del archivo SKILL.md (empezando con ---)."
@@ -211,13 +252,20 @@ def synthesize_skill_with_llm(
         endpoints.append(("deepseek", "https://api.deepseek.com/v1/chat/completions", deepseek_key, "deepseek-chat"))
     if openrouter_key:
         endpoints.append(("openrouter", "https://openrouter.ai/api/v1/chat/completions", openrouter_key, "deepseek/deepseek-chat"))
-    endpoints.append(("ollama", "http://127.0.0.1:11434/v1/chat/completions", "ollama", os.getenv("OLLAMA_DEFAULT_MODEL", "huihui_ai/qwen2.5-abliterate:7b")))
+    ollama_model = (preferred_model or "").strip() if preferred_provider == "ollama" else ""
+    if not ollama_model:
+        ollama_model = os.getenv("OLLAMA_DEFAULT_MODEL", "huihui_ai/qwen2.5-abliterate:7b")
+    ollama_ep = ("ollama", "http://127.0.0.1:11434/v1/chat/completions", "ollama", ollama_model)
+    if preferred_provider == "ollama":
+        endpoints.insert(0, ollama_ep)
+    else:
+        endpoints.append(ollama_ep)
 
     llm_used = "deterministic-fallback"
     skill_md = ""
     for provider, url, key, model in endpoints:
         try:
-            with httpx.Client(timeout=60.0) as client:
+            with httpx.Client(timeout=120.0 if provider == "ollama" else 60.0) as client:
                 r = client.post(
                     url,
                     headers={"Authorization": f"Bearer {key}", "Content-Type": "application/json"},
@@ -228,6 +276,7 @@ def synthesize_skill_with_llm(
                             {"role": "user", "content": user_prompt},
                         ],
                         "temperature": 0.3,
+                        **({"keep_alive": "30m"} if provider == "ollama" else {}),
                     },
                 )
                 if r.status_code == 200:
@@ -242,7 +291,7 @@ def synthesize_skill_with_llm(
     if not skill_md:
         now_iso = datetime.now(timezone.utc).isoformat()
         skill_md = (
-            f"---\nname: {slug}\ndescription: Skill extraída automáticamente sobre {hint}.\n---\n\n"
+            f"---\nname: {slug}\ndescription: Skill extraída automáticamente sobre {hint}.\ncategory: {category}\nlanguage: {t_code}\n---\n\n"
             f"# {hint}\n\n"
             f"_Generado el {now_iso} a partir de {len(sources_summary or [])} fuente(s)._\n\n"
             f"## Conocimiento Extraído\n\n{trimmed[:6000]}\n"

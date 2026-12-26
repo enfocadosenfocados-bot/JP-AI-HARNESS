@@ -118,6 +118,10 @@ def _run_super_company_pipeline(
     include_pdfs: bool,
     research_pillars: int,
     refresh_hours: int,
+    target_language: str = "es",
+    search_languages: list[str] | None = None,
+    include_baidu: bool = True,
+    use_browser: bool = True,
 ) -> None:
     rust_bin = find_rust_engine()
     engine_label = "jp-rust-engine" if rust_bin else "python-fallback"
@@ -148,7 +152,11 @@ def _run_super_company_pipeline(
                 include_web=include_web,
                 include_youtube=include_youtube,
                 include_pdfs=include_pdfs,
-                max_sources=4,
+                max_sources=3,
+                target_language=target_language,
+                search_languages=search_languages or ["es", "en", "zh", "fr", "de"],
+                include_baidu=include_baidu,
+                use_browser=use_browser,
             )
 
         swarm_out = run_parallel_tasks(
@@ -296,6 +304,10 @@ def start_super_company_job(
     include_pdfs: bool = True,
     research_pillars: int = 3,
     refresh_hours: int = 72,
+    target_language: str = "es",
+    search_languages: list[str] | None = None,
+    include_baidu: bool = True,
+    use_browser: bool = True,
 ) -> dict[str, Any]:
     clean_goal = (goal or "").strip()
     if not clean_goal:
@@ -336,6 +348,10 @@ def start_super_company_job(
             bool(include_pdfs),
             pillars_clamped,
             int(refresh_hours or 0),
+            str(target_language or "es"),
+            search_languages or ["es", "en", "zh", "fr", "de"],
+            bool(include_baidu),
+            bool(use_browser),
         ),
         daemon=True,
     )

@@ -166,6 +166,53 @@ def _ensure_seeded() -> None:
         _SEEDED = True
 
 
+
+
+def ensure_blood_browser_connector() -> dict[str, Any]:
+    """Ensure the ultra-light Blood Browser MCP stdio connector exists in SQLite (idempotent)."""
+    from freefall.blood_browser_engine import ensure_blood_browser_skill, find_blood_browser
+
+    binary = find_blood_browser() or "blood-browser"
+    now = _now_iso()
+    with _LOCK:
+        with _conn() as conn:
+            conn.execute(
+                """
+                INSERT INTO connectors
+                (slug, name, kind, description, config_json, tools_json, enabled, last_status, last_error, last_checked_at, created_at, updated_at)
+                VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                ON CONFLICT(slug) DO UPDATE SET
+                    config_json=excluded.config_json,
+                    enabled=1,
+                    last_status='ready',
+                    updated_at=excluded.updated_at
+                """,
+                (
+                    "blood-browser",
+                    "Blood Browser (Agent Headless Browser)",
+                    "mcp-stdio",
+                    "Navegador headless ultra-ligero (~26 MB sin Chromium, 34x menos RAM): Markdown, HTML, links, extract, eval, screenshot, PDF y MCP nativo para todos los bots.",
+                    json.dumps({"command": binary, "args": ["mcp"], "env": {}}),
+                    json.dumps([
+                        {"name": "blood_browser_markdown", "description": "Extrae Markdown limpio tras ejecutar JavaScript"},
+                        {"name": "blood_browser_html", "description": "Extrae HTML renderizado"},
+                        {"name": "blood_browser_links", "description": "Extrae links JSON"},
+                        {"name": "blood_browser_screenshot", "description": "Captura PNG/JPEG"},
+                        {"name": "blood_browser_pdf", "description": "Exporta página a PDF"},
+                    ]),
+                    1,
+                    "ready",
+                    "",
+                    now,
+                    now,
+                    now,
+                ),
+            )
+            conn.commit()
+    sk = ensure_blood_browser_skill()
+    return {"ok": True, "slug": "blood-browser", "command": binary, "skill": sk}
+
+
 def _log_call(slug: str, tool_name: str, ok: bool, latency_ms: int, summary: str) -> None:
     with _LOCK:
         try:
@@ -815,6 +862,20 @@ ANDROMEDA_MCP_TOOLS: list[dict[str, Any]] = [
         },
     },
     {
+        "name": "andromeda_blood_browse",
+        "description": "Navega y extrae contenido (markdown, html, links, tables, extract) con Blood Browser (~29 MB RAM, ejecuta JS sin Chromium).",
+        "inputSchema": {
+            "type": "object",
+            "properties": {
+                "url": {"type": "string", "description": "URL https:// a consultar"},
+                "action": {"type": "string", "enum": ["markdown", "html", "text", "links", "metadata", "tables", "extract"], "default": "markdown"},
+                "spec": {"type": "string", "description": "JSON selector spec cuando action='extract'"},
+                "mainOnly": {"type": "boolean", "default": True},
+            },
+            "required": ["url"],
+        },
+    },
+    {
         "name": "andromeda_swarm_status",
         "description": "Consulta el estado de la cola paralela persistente multi-agente (SQLite WAL).",
         "inputSchema": {"type": "object", "properties": {}},
@@ -855,6 +916,15 @@ def _execute_andromeda_mcp_tool(name: str, args: dict[str, Any]) -> Any:
             str(args.get("slug") or ""),
             str(args.get("tool") or ""),
             args.get("arguments") if isinstance(args.get("arguments"), dict) else {},
+        )
+    if name == "andromeda_blood_browse":
+        from freefall.blood_browser_engine import run_blood_action
+
+        return run_blood_action(
+            action=str(args.get("action") or "markdown"),
+            url=str(args.get("url") or ""),
+            spec=str(args.get("spec") or ""),
+            main_only=bool(args.get("mainOnly", True)),
         )
     if name == "andromeda_swarm_status":
         from freefall.persistent_swarm_queue import get_swarm_queue_status

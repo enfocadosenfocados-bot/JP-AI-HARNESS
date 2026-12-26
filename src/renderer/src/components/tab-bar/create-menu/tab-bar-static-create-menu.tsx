@@ -1,5 +1,5 @@
 import React from 'react'
-import { FilePlus, FileText, Globe, Smartphone, TerminalSquare } from 'lucide-react'
+import { FilePlus, FileText, Globe, Smartphone, TerminalSquare, Zap } from 'lucide-react'
 import { useTranslate } from '@/i18n/use-translate'
 import { MobileEmulatorTabIntroCallout } from '../../emulator-pane/tab-intro/MobileEmulatorTabIntroCallout'
 import { NewTabMenuTipSlot } from '../menu-fit/NewTabMenuTipSlot'
@@ -113,6 +113,14 @@ export function TabBarStaticCreateMenu({
             icon: <Globe className={ICON_CLASS} />,
             actionId: 'tab.newBrowser',
             run: onNewBrowserTab
+          },
+          {
+            id: 'blood-browser',
+            label: 'Blood Browser (Agent)',
+            icon: <Zap className={ICON_CLASS} />,
+            run: () => {
+              window.dispatchEvent(new CustomEvent('andromeda:open-tab', { detail: 'blood-browser' }))
+            }
           }
         ]
       : []

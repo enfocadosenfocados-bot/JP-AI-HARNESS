@@ -1,5 +1,5 @@
 import React from 'react'
-import { Building2, Compass, Cpu, KeyRound, Plug, Rocket, Settings2, ShieldCheck } from 'lucide-react'
+import { Building2, Compass, Cpu, KeyRound, Microscope, Plug, Rocket, Settings2, ShieldAlert, ShieldCheck } from 'lucide-react'
 import { FreefallWindowsButton } from '../native-chat/composer/controls/FreefallWindowsButton'
 import { AndromedaLogo } from './AndromedaBrand'
 
@@ -40,7 +40,7 @@ export function AndromedaTopBar(): React.JSX.Element {
           title="OpenModel & Ollama — Router freellmapi/auto-free (0 MB) y descarga de modelos locales compatibles con tu PC"
         >
           <Cpu className="size-3.5 text-teal-300" />
-          <span>OpenModel &amp; Ollama</span>
+          <span className="hidden md:inline">OpenModel</span>
         </button>
         <button
           type="button"
@@ -49,7 +49,7 @@ export function AndromedaTopBar(): React.JSX.Element {
           title="Conectores MCP & APIs — Estilo Claude Desktop + Servidor MCP HTTP + API OpenAI-compatible"
         >
           <Plug className="size-3.5 text-indigo-300" />
-          <span>MCP &amp; APIs</span>
+          <span className="hidden md:inline">MCP &amp; APIs</span>
         </button>
         <button
           type="button"
@@ -61,11 +61,29 @@ export function AndromedaTopBar(): React.JSX.Element {
         </button>
         <button
           type="button"
+          onClick={() => openTab('research-lab')}
+          className="flex items-center gap-1 rounded-md border border-cyan-500/35 bg-cyan-500/15 px-2 py-1 text-[11px] font-medium text-cyan-200 transition hover:bg-cyan-500/25"
+          title="Research & Investigation — Ciencia global multi-país (PubMed, ClinicalTrials, OpenAlex CN/EU/US, arXiv, Baidu, Blood Browser)"
+        >
+          <Microscope className="size-3 text-cyan-300" />
+          <span className="hidden xl:inline">Research</span>
+        </button>
+        <button
+          type="button"
+          onClick={() => openTab('cybersecurity-lab')}
+          className="flex items-center gap-1 rounded-md border border-amber-500/35 bg-amber-500/15 px-2 py-1 text-[11px] font-medium text-amber-200 transition hover:bg-amber-500/25"
+          title="Cybersecurity & Hacking — Equipos defensivos, repos GitHub y Ollama local uncensored"
+        >
+          <ShieldAlert className="size-3 text-amber-300" />
+          <span className="hidden xl:inline">Cyber Lab</span>
+        </button>
+        <button
+          type="button"
           onClick={() => openTab('setup-auto')}
           className="flex items-center gap-1 rounded-md border border-sky-500/30 bg-sky-500/10 px-2 py-1 text-[11px] font-medium text-sky-200 transition hover:bg-sky-500/20"
         >
           <Settings2 className="size-3" />
-          <span className="hidden sm:inline">Setup Auto</span>
+          <span className="hidden lg:inline">Setup Auto</span>
         </button>
         <button
           type="button"
@@ -73,7 +91,7 @@ export function AndromedaTopBar(): React.JSX.Element {
           className="flex items-center gap-1 rounded-md border border-violet-500/30 bg-violet-500/10 px-2 py-1 text-[11px] font-medium text-violet-200 transition hover:bg-violet-500/20"
         >
           <Building2 className="size-3" />
-          <span className="hidden sm:inline">Enterprise</span>
+          <span className="hidden lg:inline">Enterprise</span>
         </button>
         <button
           type="button"
@@ -81,7 +99,7 @@ export function AndromedaTopBar(): React.JSX.Element {
           className="flex items-center gap-1 rounded-md border border-white/15 bg-white/5 px-2 py-1 text-[11px] font-medium text-slate-200 transition hover:bg-white/10"
         >
           <ShieldCheck className="size-3 text-emerald-300" />
-          <span className="hidden md:inline">AppSec</span>
+          <span className="hidden 2xl:inline">AppSec</span>
         </button>
         <button
           type="button"
