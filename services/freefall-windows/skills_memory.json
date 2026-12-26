@@ -1,0 +1,213 @@
+[
+  {
+    "name": "csv_a_tabla_markdown_tabulate",
+    "version": 1,
+    "category": "data",
+    "trigger_keywords": [
+      "tabulate",
+      "tabla markdown",
+      "csv a markdown",
+      "formatear tabla",
+      "reporte csv",
+      "tabla profesional"
+    ],
+    "procedure": "1) install_python_package('tabulate'). 2) read_write_file(action=read) sobre el CSV para ver columnas reales y detectar BOM. 3) Escribir un script .py con read_write_file (evita problemas de escape de PowerShell) que: lea el CSV con encoding='utf-8-sig' y csv.DictReader; mapee nombres de columna a encabezados legibles; formatee numeros (miles con coma via f'{int(float(v)):,}', porcentajes con f'{float(v):.1f}%'); agregue fila de TOTAL/PROMEDIO en negrita Markdown; renderice con tabulate(rows, headers=..., tablefmt='github', stralign='left', numalign='right', disable_numparse=True) — disable_numparse es CLAVE para que respete el formato ya aplicado; envuelva la tabla en un .md con titulo, fuente, resumen ejecutivo y hallazgos (max/max%). 4) run_powershell: python downloads\\<script>.py. 5) Verificar con read_write_file(action=read) el .md generado. Notas: tablefmt='github' produce pipe tables Markdown validas; 'pipe' tambien sirve pero 'github' alinea mejor. Si el CSV trae BOM (utf-8-sig) y no se usa utf-8-sig, la primera columna sale con caracter invisible y rompe el mapeo de headers.",
+    "code_snippet": "import csv, io\nfrom tabulate import tabulate\nwith io.open(CSV_PATH, 'r', encoding='utf-8-sig', newline='') as f:\n    rows = list(csv.DictReader(f))\ntabla = tabulate(data, headers=hdrs, tablefmt='github', stralign='left', numalign='right', disable_numparse=True)",
+    "created_at": "2026-12-18 17:53:41",
+    "updated_at": "2026-12-18 17:53:41",
+    "history": [
+      {
+        "version": 1,
+        "at": "2026-12-18 17:53:41",
+        "note": "v1: patron completo CSV -> tabla Markdown profesional con tabulate (tablefmt github), formateo de miles/porcentajes, fila de totales y resumen ejecutivo. Incluye el detalle critico de disable_numparse=True y utf-8-sig para BOM."
+      }
+    ]
+  },
+  {
+    "name": "auditoria_escritorio_windows_uia_mas_ram",
+    "version": 2,
+    "category": "computer-use",
+    "trigger_keywords": [
+      "windows_uia_inspect",
+      "auditoria escritorio",
+      "top procesos ram",
+      "consumo memoria windows",
+      "diagnostico escritorio",
+      "procesos pesados",
+      "top 8 procesos ram",
+      "estado del escritorio",
+      "recomendaciones tecnicas windows",
+      "diagnostico memoria"
+    ],
+    "procedure": "1) Lanzar EN PARALELO: windows_uia_inspect(max_controls=30) y run_powershell con el top 8 por RAM.\n2) Top 8 RAM: Get-Process | Sort-Object WorkingSet64 -Descending | Select-Object -First 8 ProcessName, Id, @{N='RAM_MB';E={[math]::Round($_.WorkingSet64/1MB,1)}}, @{N='Private_MB';E={[math]::Round($_.PrivateMemorySize64/1MB,1)}}, @{N='CPU_s';E={[math]::Round($_.CPU,1)}}, @{N='Threads';E={$_.Threads.Count}}, @{N='Handles';E={$_.HandleCount}} | Format-Table -AutoSize\n3) CRITICO - si windows_uia_inspect devuelve window_count=0 NO asumir \"escritorio limpio\". Verificar con: (a) Get-Process | Where MainWindowHandle -ne 0 (contar), (b) query session, (c) Get-Process -Id $PID | Select SessionId, (d) nombre del escritorio con GetThreadDesktop + GetUserObjectInformationW(idx=2) y GetProcessWindowStation.\n4) Si el desktop devuelto es tipo \"exebox-XXXX\" (no \"Default\"), el harness corre en un escritorio AISLADO: UIA/EnumWindows solo ve ventanas de ese escritorio, por eso da 0 aunque el usuario tenga apps abiertas. Confirmar con prueba positiva: crear un System.Windows.Forms.Form, Show(), DoEvents() y re-enumerar con EnumWindows -> si aparece la ventana propia, la herramienta SI funciona y el escritorio esta realmente vacio.\n5) IMPORTANTE: cada run_powershell es un PROCESO NUEVO, los tipos Add-Type NO persisten entre llamadas. Todo el P/Invoke + la prueba deben ir en UN solo comando.\n6) Contexto obligatorio para recomendaciones: RAM total/libre/% uso (Win32_OperatingSystem), uptime, pagefile (Win32_PageFileUsage), agrupado por nombre (Group-Object ProcessName con suma de WorkingSet64) para detectar apps con muchos procesos hijos, top CPU acumulada, y Get-AuthenticodeSignature de los .exe top (detecta ejecutables sin firmar).\n7) Entregar: checklist verificado + tabla top 8 + veredicto honesto del estado del escritorio + recomendaciones tecnicas priorizadas.",
+    "code_snippet": "Get-Process | Sort-Object WorkingSet64 -Descending | Select-Object -First 8 @{N='Name';E={$_.ProcessName}}, Id, @{N='RAM_MB';E={[math]::Round($_.WorkingSet64/1MB,1)}}, @{N='Private_MB';E={[math]::Round($_.PrivateMemorySize64/1MB,1)}}, @{N='CPU_s';E={[math]::Round($_.CPU,1)}}, @{N='Threads';E={$_.Threads.Count}} | Format-Table -AutoSize\n# Detectar sesion no interactiva:\n(Get-Process | Where-Object { $_.MainWindowHandle -ne 0 }).Count   # 0 => UIA ciego\nquery session",
+    "created_at": "2026-12-18 17:54:47",
+    "updated_at": "2026-12-18 17:58:12",
+    "history": [
+      {
+        "version": 1,
+        "at": "2026-12-18 17:54:47",
+        "note": "v1: metodo combinado UIA + auditoria RAM, con la clave de detectar que UIA devuelve 0 ventanas por aislamiento de sesion (no porque el escritorio este vacio) y verificarlo con EnumWindows/CopyFromScreen/query session."
+      },
+      {
+        "version": 2,
+        "at": "2026-12-18 17:58:12",
+        "note": "Aprendido que window_count=0 en windows_uia_inspect puede significar escritorio aislado (exebox-*) y no escritorio limpio; se agrega verificacion obligatoria con GetThreadDesktop/GetProcessWindowStation + prueba positiva con WinForms, y la advertencia de que Add-Type no persiste entre llamadas de run_powershell."
+      }
+    ]
+  },
+  {
+    "name": "unittest_python_modulo_y_pruebas_windows",
+    "version": 1,
+    "category": "devops",
+    "trigger_keywords": [
+      "unittest",
+      "pruebas unitarias",
+      "python -m unittest",
+      "test unitario",
+      "calc_roi",
+      "pytest"
+    ],
+    "procedure": "1) Crear el modulo con read_write_file en downloads/<modulo>.py (usar `from __future__ import annotations` y type hints; validar con ValueError y docstrings).\n2) Crear downloads/test_<modulo>.py con `import os, sys, unittest` y `sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))` ANTES del import del modulo, para que funcione sin __init__.py ni PYTHONPATH.\n3) Ejecutar: cd \"<workspace>\\downloads\"; $out = & python -m unittest test_<modulo> -v 2>&1 | Out-String; \"EXITCODE=$LASTEXITCODE\"; $out\n4) IMPORTANTE: NO usar `2>&1 |` directo en run_powershell porque PowerShell convierte el stderr de unittest (progreso de tests) en NativeCommandError y devuelve returncode=1 aunque los tests pasen. Capturar en variable con `& python ... 2>&1 | Out-String` y leer $LASTEXITCODE (0 = todo OK).\n5) Verificar en la salida: \"Ran N tests\" + \"OK\". Si hay FAILED, leer el traceback y corregir el modulo o el test.\n6) Alternativa sin ruido de stderr: `python -m unittest test_<modulo> 2>$null` o usar `python -m unittest discover -s downloads -p \"test_*.py\"`.",
+    "code_snippet": "cd \"C:\\...\\JP AI HARNESS\\downloads\"; $out = & python -m unittest test_calc_roi -v 2>&1 | Out-String; \"EXITCODE=$LASTEXITCODE\"; $out",
+    "created_at": "2026-12-18 17:57:38",
+    "updated_at": "2026-12-18 17:57:38",
+    "history": [
+      {
+        "version": 1,
+        "at": "2026-12-18 17:57:38",
+        "note": "Nueva skill: crear modulo + tests unittest en downloads/ y ejecutarlos en PowerShell evitando el falso returncode=1 por NativeCommandError al redirigir stderr."
+      }
+    ]
+  },
+  {
+    "id": "hub-motionsites-web-builder",
+    "slug": "motionsites-web-builder",
+    "name": "MotionSites Cinematic Web Builder",
+    "kind": "skill",
+    "category": "web-design",
+    "description": "16 diseños web de clase mundial, efectos liquid-glass, video loops y autoverificación visual para crear landings cinematográficas de alta conversión.",
+    "triggers": [
+      "/motionsites-web-builder",
+      "@motionsites-web-builder",
+      "/web-builder",
+      "@web-builder",
+      "/landing-builder",
+      "@landing-builder",
+      "/motionsites",
+      "@motionsites"
+    ],
+    "instructions": "---\nname: motionsites-web-builder\ndescription: Construye landing pages y sitios web cinematográficos de alta conversión con gusto visual real, tipografía editorial, micro-animaciones y autoverificación.\ncategory: web-design\ntriggers: [\"/motionsites-web-builder\", \"/web-builder\", \"@web-builder\", \"@motionsites\"]\nsource: https://github.com/Motionsites-AI/claude-skill\n---\n\n# MotionSites Cinematic Web Builder\n\n## Objetivo\nEliminar diseños genéricos de plantilla y construir landing pages modernas de alto impacto visual y alta conversión.\n\n## Reglas de Diseño Obligatorias\n1. **Jerarquía Editorial & Contraste**: Usa escalas tipográficas marcadas (Hero `clamp(2.5rem, 5vw, 4.5rem)`), fondos profundos con gradientes radiales sutiles (`#050814` -> `#0c1328`) o superficies claras limpias con glassmorphism controlado.\n2. **Hero Cinematográfico**:\n   - Titular orientado a resultado concreto en 1 línea + subtítulo de propuesta de valor + CTA primario y secundario encima del fold.\n   - Incluye métricas de prueba social, badge de arquitectura/versión y vista previa interactiva o video loop limpio.\n3. **Secciones de Conversión**:\n   - **Problema → Solución** con tarjetas asimétricas (Bento Grid).\n   - **Arquitectura / Módulos interactivos** con pestañas o badges claros.\n   - **Pricing Transparente** con plan recomendado resaltado (`PRO`), anclaje de valor y botones funcionales de checkout.\n   - **Marketplace / Ecosistema** en vivo conectado a la API.\n   - **FAQ y CTA final** sin fricción.\n4. **Rendimiento y Responsive**:\n   - CSS moderno (`grid`, `clamp()`, `backdrop-filter`, transiciones `cubic-bezier(0.16, 1, 0.3, 1)`), 100% responsive en móvil y escritorio.\n5. **Bucle de Autoverificación**:\n   - Tras construir la página, verifica HTTP 200, ausencia de errores en consola y legibilidad en móvil/desktop antes de entregar.\n",
+    "updatedAt": "2026-12-25T22:54:37.603350+00:00"
+  },
+  {
+    "id": "hub-hormozi-marketing-team",
+    "slug": "hormozi-marketing-team",
+    "name": "Hormozi Marketing Team & Council (50+ Frameworks)",
+    "kind": "skill",
+    "category": "marketing-sales",
+    "description": "Convierte cualquier bot o empresa en un equipo completo de marketing: Grand Slam Offers, pricing, hooks, anuncios, retención y consejo de estrategia.",
+    "triggers": [
+      "/hormozi-marketing-team",
+      "@hormozi-marketing-team",
+      "/marketing-team",
+      "@marketing-team",
+      "/hormozi",
+      "@hormozi",
+      "/offer",
+      "@offer"
+    ],
+    "instructions": "---\nname: hormozi-marketing-team\ndescription: Equipo completo de marketing con frameworks de $100M Offers, $100M Leads, pricing, hooks, anuncios y debate de consejo estratégico.\ncategory: marketing-sales\ntriggers: [\"/hormozi-marketing-team\", \"/marketing-team\", \"/offer\", \"@hormozi\", \"@marketing-team\"]\nsource: https://github.com/elkadrinaoufal1996/hormozi-marketing-ultimate\n---\n\n# Hormozi Marketing Team & Council\n\n## Ecuación de Valor\n`Valor = (Resultado Soñado × Probabilidad Percibida) / (Demora de Tiempo × Esfuerzo y Sacrificio)`\n\n## Modos de Ejecución\n1. **Grand Slam Offer (`/offer`)**:\n   - Define nicho hambriento, promesa medible, stack de bonos que matan objeciones, garantía de reversión de riesgo y escasez real.\n2. **Hooks & Ads (`/hook`)**:\n   - Genera 10 hooks de 3 segundos (curiosidad, contraintuitivo, prueba de resultado) + guión AIDA/PAS + CTA directo.\n3. **Auditoría de Landing & Pricing**:\n   - Evalúa claridad en 5 segundos, jerarquía de planes (Free / Pro / Cloud / Agency), anclaje de precios y fricción en el checkout.\n4. **Consejo de Marketing (Council Debate)**:\n   - Simula 3 perfiles: **Estratega de Oferta** (Hormozi), **Director de Performance Ads** y **CRO / Copywriter**, entregando un veredicto accionable con pasos numerados.\n",
+    "updatedAt": "2026-12-25T22:54:37.605649+00:00"
+  },
+  {
+    "id": "hub-skills-directory-installer",
+    "slug": "skills-directory-installer",
+    "name": "Skills Directory Searcher & Auto-Installer",
+    "kind": "skill",
+    "category": "productivity-system",
+    "description": "Busca en el directorio de skills de Andromeda y google/skills para recomendar e instalar automáticamente la mejor skill para cualquier tarea.",
+    "triggers": [
+      "/skills-directory-installer",
+      "@skills-directory-installer",
+      "/find-skills",
+      "@find-skills",
+      "/skills-dir",
+      "@skills-dir"
+    ],
+    "instructions": "---\nname: skills-directory-installer\ndescription: Busca, evalúa e instala automáticamente skills desde el catálogo de Andromeda Hub y google/skills según la tarea actual.\ncategory: productivity-system\ntriggers: [\"/skills-directory-installer\", \"/find-skills\", \"@find-skills\"]\n---\n\n# Skills Directory Searcher & Auto-Installer\n\n## Instrucciones\n1. Analiza la intención del usuario o proyecto actual.\n2. Consulta `GET http://127.0.0.1:4849/hub/items` y `GET http://127.0.0.1:4849/skills/google` para localizar skills compatibles.\n3. Propone e instala con `POST http://127.0.0.1:4849/hub/install` las skills más relevantes y confirma su comando `/slug` y `@slug` listo para usar en los bots.\n",
+    "updatedAt": "2026-12-25T22:54:37.607449+00:00"
+  },
+  {
+    "id": "hub-reverse-api-engineer",
+    "slug": "reverse-api-engineer",
+    "name": "Reverse API Engineer (Web → Typed API)",
+    "kind": "plugin",
+    "category": "automation-apis",
+    "description": "Captura tráfico HTTP/XHR de cualquier sitio web y genera automáticamente clientes API tipados en Python o TypeScript (inspirado en kalil0321/reverse-api-engineer).",
+    "triggers": [
+      "/reverse-api-engineer",
+      "@reverse-api-engineer",
+      "/reverse-api",
+      "@reverse-api",
+      "/rae",
+      "@rae"
+    ],
+    "instructions": "Plugin instalado: Reverse API Engineer (Web → Typed API) (reverse-api-engineer). Descripción: Captura tráfico HTTP/XHR de cualquier sitio web y genera automáticamente clientes API tipados en Python o TypeScript (inspirado en kalil0321/reverse-api-engineer).. Comandos: /reverse-api-engineer, @reverse-api-engineer, /reverse-api, @reverse-api, /rae, @rae. Repo: https://github.com/kalil0321/reverse-api-engineer",
+    "updatedAt": "2026-12-25T22:54:37.609358+00:00"
+  },
+  {
+    "id": "hub-sellbird-b2b-outreach",
+    "slug": "sellbird-b2b-outreach",
+    "name": "Sellbird B2B Lead Finder & Outreach",
+    "kind": "plugin",
+    "category": "marketing-sales",
+    "description": "Encuentra prospectos B2B por ciudad e industria, analiza sus sitios web y prepara correos personalizados con aprobación humana (inspirado en ethanplusai/sellbird).",
+    "triggers": [
+      "/sellbird-b2b-outreach",
+      "@sellbird-b2b-outreach",
+      "/sellbird",
+      "@sellbird",
+      "/leads",
+      "@leads"
+    ],
+    "instructions": "Plugin instalado: Sellbird B2B Lead Finder & Outreach (sellbird-b2b-outreach). Descripción: Encuentra prospectos B2B por ciudad e industria, analiza sus sitios web y prepara correos personalizados con aprobación humana (inspirado en ethanplusai/sellbird).. Comandos: /sellbird-b2b-outreach, @sellbird-b2b-outreach, /sellbird, @sellbird, /leads, @leads. Repo: https://github.com/ethanplusai/sellbird",
+    "updatedAt": "2026-12-25T22:54:37.610880+00:00"
+  },
+  {
+    "id": "hub-andromeda-commerce-licenses",
+    "slug": "andromeda-commerce-licenses",
+    "name": "Andromeda Commerce & Licenses Cockpit",
+    "kind": "plugin",
+    "category": "finance-ops",
+    "description": "Conecta el Harness con andromeda-web (:4880) para gestionar planes, consultar MRR y emitir licencias criptográficas ANDR-... en 1 clic.",
+    "triggers": [
+      "/andromeda-commerce-licenses",
+      "@andromeda-commerce-licenses",
+      "/commerce",
+      "@commerce",
+      "/licenses",
+      "@licenses"
+    ],
+    "instructions": "Plugin instalado: Andromeda Commerce & Licenses Cockpit (andromeda-commerce-licenses). Descripción: Conecta el Harness con andromeda-web (:4880) para gestionar planes, consultar MRR y emitir licencias criptográficas ANDR-... en 1 clic.. Comandos: /andromeda-commerce-licenses, @andromeda-commerce-licenses, /commerce, @commerce, /licenses, @licenses. Repo: https://github.com/enfocadosenfocados-bot/JP-AI-HARNESS",
+    "updatedAt": "2026-12-25T22:54:37.612613+00:00"
+  },
+  {
+    "id": "hub-growth-100k-users",
+    "slug": "growth-100k-users",
+    "name": "Growth 100K Users Engine",
+    "kind": "skill",
+    "category": "marketing-sales",
+    "description": "Playbook de adquisición viral, loops de referidos, contenido orgánico de alto alcance y retención para escalar de 0 a 100,000 usuarios.",
+    "triggers": [
+      "/growth-100k-users",
+      "@growth-100k-users",
+      "/growth-100k",
+      "@growth-100k",
+      "/growth",
+      "@growth"
+    ],
+    "instructions": "---\nname: growth-100k-users\ndescription: Estrategia estructurada de adquisición de 0 a 100,000 usuarios combinando loops virales, distribución orgánica en redes y activación rápida.\ncategory: marketing-sales\ntriggers: [\"/growth-100k-users\", \"/growth\", \"@growth\"]\n---\n\n# Growth 100K Users Engine\n\n## Pilares de Crecimiento\n1. **Distribución en Video Corto (Reels / TikTok / Shorts)**:\n   - Formato: Problema impactante (0-3s) → Demo real del producto (3-20s) → Comentario palabra clave para entregar recurso/lead magnet (20-30s).\n2. **Product-Led Growth (PLG)**:\n   - Onboarding en menos de 60 segundos con resultado tangible (\"Aha! Moment\") usando versión Community gratuita.\n3. **Loops Virales & Marketplace**:\n   - Cada Skill o Plugin publicado genera un enlace compartible con atribución del creador (modelo 80/20 rev-share).\n4. **Métricas Semanales**:\n   - CAC, Activación Día 1, Retención Día 7, Conversión Free→Pro y K-factor viral.\n",
+    "updatedAt": "2026-12-25T22:58:29.847980+00:00"
+  }
+]

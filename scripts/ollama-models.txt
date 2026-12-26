@@ -1,0 +1,6 @@
+# ANDROMEDA OS — Official Local Ollama Models (Zero-Cost Local AI Stack)
+# Pulled automatically by scripts/install-andromeda-vps.sh and scripts/install-andromeda-windows.ps1
+qwen2.5-coder:7b
+huihui_ai/qwen2.5-abliterate:3b
+huihui_ai/qwen2.5-abliterate:7b
+dolphin-llama3:8b

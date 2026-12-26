@@ -1,0 +1,23 @@
+services:
+  jp-ai-harness:
+    build:
+      context: ../..
+      dockerfile: deploy/vps-contabo-ubuntu/Dockerfile
+    container_name: jp-ai-harness-bridge
+    restart: unless-stopped
+    ports:
+      - "127.0.0.1:4849:4849"
+    environment:
+      - DEEPSEEK_API_KEY=${DEEPSEEK_API_KEY:-}
+      - OPENROUTER_API_KEY=${OPENROUTER_API_KEY:-}
+      - FREEFALL_PROVIDER=deepseek:deepseek-flash
+      - FREEFALL_WIN_HOST=0.0.0.0
+      - FREEFALL_WIN_PORT=4849
+      - PYTHONPATH=/app/services/freefall-windows/src
+    volumes:
+      - ../../downloads:/app/downloads
+      - ~/.orca/bots:/root/.orca/bots
+      - jp_harness_data:/app/services/freefall-windows
+
+volumes:
+  jp_harness_data:

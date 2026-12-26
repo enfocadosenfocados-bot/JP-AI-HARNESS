@@ -1,0 +1,75 @@
+/* ANDROMEDA OS — Deep-Space Cosmic Visual Identity, Typography & Reorganized Layout */
+
+:root {
+  --font-sans: 'Plus Jakarta Sans', 'Space Grotesk', system-ui, -apple-system, sans-serif;
+  --font-display: 'Space Grotesk', 'Plus Jakarta Sans', system-ui, sans-serif;
+  --font-mono: 'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, monospace;
+}
+
+html, body, #root, button, input, textarea, select {
+  font-family: 'Plus Jakarta Sans', 'Space Grotesk', system-ui, -apple-system, sans-serif !important;
+  letter-spacing: -0.01em;
+}
+
+h1, h2, h3, h4, .andromeda-display {
+  font-family: var(--font-display) !important;
+  letter-spacing: -0.025em;
+}
+
+code, pre, kbd, .font-mono {
+  font-family: var(--font-mono) !important;
+}
+
+/* Deep-Space Andromeda Dark Theme Palette */
+.dark {
+  --background: #060913;
+  --foreground: #e6eefc;
+  --card: #0c1324;
+  --card-foreground: #e6eefc;
+  --popover: #0e1629;
+  --popover-foreground: #e6eefc;
+  --primary: #34d399;
+  --primary-foreground: #031317;
+  --secondary: #121c33;
+  --secondary-foreground: #cbd5e1;
+  --muted: #0f172a;
+  --muted-foreground: #8fa3c4;
+  --accent: #16223d;
+  --accent-foreground: #f0f9ff;
+  --border: rgba(56, 189, 248, 0.16);
+  --input: rgba(56, 189, 248, 0.22);
+  --ring: #38bdf8;
+  --chat-canvas: #070b16;
+  --chat-pane: #0a1020;
+  --chat-sheet: #0e162a;
+}
+
+/* Light mode Andromeda Crisp Nebula */
+:root:not(.dark) {
+  --background: #f4f7fc;
+  --card: #ffffff;
+  --secondary: #eaf0fa;
+  --border: rgba(30, 64, 175, 0.14);
+  --primary: #0ea5e9;
+  --primary-foreground: #ffffff;
+  --ring: #0ea5e9;
+}
+
+/* Andromeda Global Top Command Bar */
+.andromeda-topbar {
+  background: linear-gradient(90deg, #050811 0%, #0b1428 50%, #07131e 100%);
+  border-bottom: 1px solid rgba(56, 189, 248, 0.22);
+  box-shadow: 0 2px 18px rgba(0, 0, 0, 0.35);
+  padding-right: 148px !important;
+}
+
+/* Distinctive Andromeda Reorganized Layout: Move primary nav/bots sidebar to the right side */
+[data-andromeda-shell-row='true'] {
+  flex-direction: row-reverse !important;
+}
+
+/* Distinctive Andromeda Settings Styling */
+[data-shell-card-settings] {
+  background: radial-gradient(circle at top right, rgba(56, 189, 248, 0.08), transparent 42%),
+    radial-gradient(circle at bottom left, rgba(52, 211, 153, 0.06), transparent 40%) !important;
+}

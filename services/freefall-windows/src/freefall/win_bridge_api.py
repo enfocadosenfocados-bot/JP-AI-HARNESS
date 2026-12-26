@@ -1,0 +1,1571 @@
+"""JP AI HARNESS — Freefall Windows Computer Use Bridge.
+
+Provides a resilient, CORS-enabled Win32 + Freefall HTTP/JSON bridge on 127.0.0.1:4849
+so Orca's UI and bots can inspect Windows desktop state, capture screenshots, list windows,
+click/type, and execute real `freefall run "<task>"` Computer Use tasks on Windows 10/11.
+"""
+
+from __future__ import annotations
+from urllib.parse import parse_qs, urlparse
+
+import base64
+import ctypes
+import io
+import json
+import os
+import platform
+import re
+import subprocess
+import sys
+import time
+import urllib.error
+import urllib.request
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from pathlib import Path
+
+if sys.platform == "win32":
+    import ctypes.wintypes as wt  # type: ignore
+else:
+    wt = None  # type: ignore
+
+from freefall._win32 import OUR_TAG, ensure_dpi_aware
+from freefall.advanced_harness_suite import (
+    SANDBOX,
+    WATCHDOG,
+    create_org_group,
+    get_karpathy_history,
+    get_remote_config,
+    get_telemetry_summary,
+    handle_remote_webhook,
+    list_org_groups,
+    list_playbooks,
+    query_rag_memory,
+    reindex_rag_memory,
+    run_karpathy_loop,
+    run_org_group_project,
+    run_playbook,
+    save_remote_config,
+    smart_route_prompt,
+)
+from freefall.autonomous_executor import run_autonomous_task, tool_list_learned_skills
+from freefall.harness_ecosystem_v2 import (
+    TELEGRAM_DAEMON,
+    detect_local_llms,
+    get_deskdive_and_mcp_status,
+    install_google_skill,
+    list_google_skills_catalog,
+    query_rag_by_department,
+    reindex_rag_with_departments,
+    render_mobile_dashboard_html,
+    sync_brain_to_git,
+)
+from freefall.harness_power_modules import (
+    BOT_WATCHER,
+    COUNCIL_PRESETS,
+    HITL,
+    MACRO_RECORDER,
+    SCHEDULER,
+    run_multi_llm_council,
+)
+from freefall.orca_migrator import (
+    connect_remote_orca,
+    export_bots_bundle,
+    import_bots_bundle,
+    inspect_orca_sources,
+    migrate_local_orca,
+)
+from freefall.reverse_api_and_clipy import (
+    clipy_youtube_timestamp_qa,
+    get_clipy_and_reverse_api_status,
+    reverse_api_capture,
+)
+from freefall.bot_factory import (
+    architect_company_from_goal,
+    list_local_orca_bots,
+    parse_bots_spec,
+    save_bot_group_manifest,
+    write_bot_files,
+)
+from freefall.browser_use_runner import get_browser_use_status, run_browser_use_task
+from freefall.skill_learner import (
+    inject_skill_to_bots,
+    learn_skills_from_sources,
+    list_learned_skills,
+)
+from freefall.web_skill_researcher import (
+    get_ecosystem_status,
+    research_topic_to_skills,
+)
+from freefall.security_auditor import audit_project_security
+from freefall.plugins_skills_hub import (
+    get_hub_download_payload,
+    install_hub_item,
+    list_hub_items,
+    publish_hub_item,
+    resolve_prompt_skills_and_plugins,
+    uninstall_hub_item,
+)
+from freefall.andromeda_openclaw_dsh import (
+    creator_mode_build_plugin,
+    gateway_ingest,
+    gateway_status,
+    generate_slides_deck,
+    get_andromeda_hub_catalog,
+    list_andromeda_plugins,
+)
+from freefall.super_company_builder import (
+    SUPER_REFRESH_DAEMON,
+    get_super_company_job,
+    list_company_refresh_schedules,
+    register_company_refresh_schedule,
+    run_company_refresh_now,
+    start_super_company_job,
+)
+from freefall.setup_automator import (
+    generate_setup_plan,
+    get_setup_catalog,
+    get_setup_session,
+    resume_setup_session,
+    start_setup_session,
+    stop_setup_session,
+)
+from freefall.model_router_catalog import get_models_catalog
+from freefall.video_youtube_studio import (
+    VIDEO_OUT_DIR,
+    generate_voiceover_mp3,
+    generate_youtube_package,
+    get_video_studio_status,
+    render_quick_mp4,
+    run_fal_ai_generation,
+)
+from freefall.voice_engine import (
+    get_voice_status,
+    run_voice_command,
+    synthesize_speech_base64,
+    transcribe_audio_base64,
+)
+from freefall.andromeda_openclaw_dsh import PLUGINS_DIR
+from freefall.andromeda_enterprise import (
+    check_app_updates,
+    activate_license,
+    audit_list,
+    audit_record,
+    finance_log_entry,
+    finance_summary,
+    get_license_status,
+    get_token_saver_status,
+    kg_add_node,
+    kg_query,
+    vault_delete_secret,
+    vault_list_secrets,
+    vault_set_secret,
+)
+from freefall.andromeda_guide import (
+    guide_chat,
+    guide_execute_all_pending,
+    guide_execute_step,
+    load_guide_state,
+    reset_guide_state,
+)
+
+SERVICE_ROOT = Path(__file__).resolve().parents[2]
+
+
+def get_screen_metrics() -> dict:
+    if sys.platform != "win32":
+        return {"platform": sys.platform, "width": 0, "height": 0}
+    ensure_dpi_aware()
+    user32 = ctypes.WinDLL("user32", use_last_error=True)
+    return {
+        "platform": "windows",
+        "os": platform.platform(),
+        "width": int(user32.GetSystemMetrics(0)),
+        "height": int(user32.GetSystemMetrics(1)),
+        "virtualWidth": int(user32.GetSystemMetrics(78)),
+        "virtualHeight": int(user32.GetSystemMetrics(79)),
+        "dpiAware": True,
+        "tag": hex(OUR_TAG),
+    }
+
+
+def list_visible_windows(limit: int = 30) -> list[dict]:
+    if sys.platform != "win32":
+        return []
+    user32 = ctypes.WinDLL("user32", use_last_error=True)
+    windows: list[dict] = []
+
+    WNDENUMPROC = ctypes.WINFUNCTYPE(wt.BOOL, wt.HWND, wt.LPARAM)
+
+    def _callback(hwnd, _lparam):
+        if not user32.IsWindowVisible(hwnd):
+            return True
+        length = user32.GetWindowTextLengthW(hwnd)
+        if length <= 0:
+            return True
+        buf = ctypes.create_unicode_buffer(length + 1)
+        user32.GetWindowTextW(hwnd, buf, length + 1)
+        title = buf.value.strip()
+        if not title:
+            return True
+        rect = wt.RECT()
+        user32.GetWindowRect(hwnd, ctypes.byref(rect))
+        windows.append(
+            {
+                "hwnd": int(hwnd),
+                "title": title,
+                "bounds": {
+                    "x": rect.left,
+                    "y": rect.top,
+                    "width": rect.right - rect.left,
+                    "height": rect.bottom - rect.top,
+                },
+            }
+        )
+        return len(windows) < limit
+
+    user32.EnumWindows(WNDENUMPROC(_callback), 0)
+    return windows
+
+
+def get_active_window_title() -> str:
+    if sys.platform != "win32":
+        return ""
+    user32 = ctypes.WinDLL("user32", use_last_error=True)
+    hwnd = user32.GetForegroundWindow()
+    if not hwnd:
+        return ""
+    length = user32.GetWindowTextLengthW(hwnd)
+    if length <= 0:
+        return ""
+    buf = ctypes.create_unicode_buffer(length + 1)
+    user32.GetWindowTextW(hwnd, buf, length + 1)
+    return buf.value.strip()
+
+
+def win32_click(x: int, y: int, button: str = "left") -> dict:
+    if sys.platform != "win32":
+        raise RuntimeError("win32_click only runs on Windows")
+    ensure_dpi_aware()
+    user32 = ctypes.WinDLL("user32", use_last_error=True)
+    user32.SetCursorPos(int(x), int(y))
+    down, up = (0x0002, 0x0004) if button == "left" else (0x0008, 0x0010)
+    user32.mouse_event(down, 0, 0, 0, OUR_TAG)
+    user32.mouse_event(up, 0, 0, 0, OUR_TAG)
+    return {"ok": True, "action": "click", "x": int(x), "y": int(y), "button": button}
+
+
+def capture_screenshot(output_path: str) -> dict:
+    ensure_dpi_aware()
+    out = Path(output_path)
+    out.parent.mkdir(parents=True, exist_ok=True)
+    try:
+        import mss  # type: ignore
+
+        with mss.mss() as sct:
+            sct.shot(output=str(out))
+        return {"ok": True, "backend": "mss", "path": str(out), "bytes": out.stat().st_size}
+    except Exception:
+        try:
+            from PIL import ImageGrab  # type: ignore
+
+            img = ImageGrab.grab(all_screens=True)
+            img.save(str(out))
+            return {"ok": True, "backend": "PIL.ImageGrab", "path": str(out), "bytes": out.stat().st_size}
+        except Exception as exc:
+            return {"ok": False, "error": f"No screenshot backend available: {exc}"}
+
+
+def _load_synced_deepseek_key() -> str | None:
+    if os.environ.get("DEEPSEEK_API_KEY", "").strip():
+        return os.environ["DEEPSEEK_API_KEY"].strip()
+    auth_path = Path.home() / ".local" / "share" / "opencode" / "auth.json"
+    if auth_path.exists():
+        try:
+            data = json.loads(auth_path.read_text(encoding="utf-8"))
+            key = (data.get("deepseek") or {}).get("key")
+            if isinstance(key, str) and key.strip():
+                return key.strip()
+        except Exception:
+            pass
+    return None
+
+
+BROWSER_KEYWORDS = ("chrome", "edge", "brave", "firefox", "opera", "vivaldi", "youtube")
+WEB_TASK_KEYWORDS = (
+    "youtube",
+    "http",
+    "www.",
+    ".com",
+    "chrome",
+    "edge",
+    "brave",
+    "firefox",
+    "navegador",
+    "browser",
+    "google",
+    "busca",
+    "video",
+    "página",
+    "pagina",
+    "web",
+)
+
+
+def _is_browser_title(title: str) -> bool:
+    lower = (title or "").lower()
+    if any(ide in lower for ide in ("antigravity", "orca", "visual studio code", "powershell", "cmd.exe")):
+        return False
+    return any(b in lower for b in BROWSER_KEYWORDS)
+
+
+def _force_foreground_window(hwnd: int) -> bool:
+    if sys.platform != "win32" or not hwnd:
+        return False
+    user32 = ctypes.WinDLL("user32", use_last_error=True)
+    kernel32 = ctypes.WinDLL("kernel32", use_last_error=True)
+    fg_hwnd = user32.GetForegroundWindow()
+    fg_tid = user32.GetWindowThreadProcessId(fg_hwnd, None) if fg_hwnd else 0
+    target_tid = user32.GetWindowThreadProcessId(hwnd, None)
+    cur_tid = kernel32.GetCurrentThreadId()
+    attached_fg = False
+    attached_target = False
+    try:
+        if fg_tid and fg_tid != cur_tid:
+            attached_fg = bool(user32.AttachThreadInput(cur_tid, fg_tid, True))
+        if target_tid and target_tid != cur_tid:
+            attached_target = bool(user32.AttachThreadInput(cur_tid, target_tid, True))
+        # Tap ALT briefly to satisfy Windows foreground lock rules
+        user32.keybd_event(0x12, 0, 0, 0)
+        user32.keybd_event(0x12, 0, 0x0002, 0)
+        if user32.IsIconic(hwnd):
+            user32.ShowWindow(hwnd, 9)  # SW_RESTORE
+        else:
+            user32.ShowWindow(hwnd, 5)  # SW_SHOW
+        user32.BringWindowToTop(hwnd)
+        user32.SetForegroundWindow(hwnd)
+        return True
+    except Exception:
+        return False
+    finally:
+        if attached_target:
+            user32.AttachThreadInput(cur_tid, target_tid, False)
+        if attached_fg:
+            user32.AttachThreadInput(cur_tid, fg_tid, False)
+
+
+def _focus_browser_if_needed(prompt: str) -> str:
+    """Ensure a real web browser is focused before running web/YouTube tasks.
+
+    Returns the active window title after focusing so Freefall never leaks keystrokes
+    into Orca or Antigravity chat inputs.
+    """
+    if sys.platform != "win32":
+        return ""
+    lower = prompt.lower()
+    if not any(k in lower for k in WEB_TASK_KEYWORDS):
+        return get_active_window_title()
+    active = get_active_window_title()
+    if _is_browser_title(active):
+        return active
+
+    # Find an existing visible browser window (skipping IDEs / Orca / terminals)
+    target_hwnd = 0
+    for win in list_visible_windows(60):
+        if _is_browser_title(win["title"]):
+            target_hwnd = int(win["hwnd"])
+            break
+
+    if target_hwnd:
+        _force_foreground_window(target_hwnd)
+    else:
+        try:
+            os.startfile("https://www.google.com")
+        except Exception:
+            pass
+
+    # Wait up to 2.5s for the browser to actually take foreground focus
+    deadline = time.monotonic() + 2.5
+    while time.monotonic() < deadline:
+        active = get_active_window_title()
+        if _is_browser_title(active):
+            time.sleep(0.25)
+            return active
+        if target_hwnd:
+            _force_foreground_window(target_hwnd)
+        time.sleep(0.2)
+    return get_active_window_title()
+
+
+def _parse_freefall_actions(stdout: str) -> tuple[list[str], str]:
+    actions: list[str] = []
+    done_msg = ""
+    for line in (stdout or "").splitlines():
+        m_cmd = re.search(r"cmd\s+\d+\.\d+\s+(.+)$", line)
+        if m_cmd:
+            actions.append(m_cmd.group(1).strip())
+        m_done = re.search(r"result:\s+done\s+after\s+[^:]+:\s*(.+)$", line)
+        if m_done:
+            done_msg = m_done.group(1).strip()
+    return actions, done_msg
+
+
+def _encode_screenshot_jpeg_b64(path: Path, max_width: int = 1280) -> str | None:
+    if not path.exists():
+        return None
+    try:
+        from PIL import Image  # type: ignore
+
+        with Image.open(path) as img:
+            rgb = img.convert("RGB")
+            if rgb.width > max_width:
+                ratio = max_width / float(rgb.width)
+                rgb = rgb.resize((max_width, max(1, int(rgb.height * ratio))))
+            buf = io.BytesIO()
+            rgb.save(buf, format="JPEG", quality=78)
+            return base64.b64encode(buf.getvalue()).decode("ascii")
+    except Exception:
+        try:
+            return base64.b64encode(path.read_bytes()).decode("ascii")
+        except Exception:
+            return None
+
+
+def _synthesize_report(
+    prompt: str,
+    actions: list[str],
+    done_msg: str,
+    active_window: str,
+    screenshot_path: Path | None,
+    ds_key: str | None,
+) -> str:
+    """Use DeepSeek Flash vision on the final screenshot + executed actions to write
+    a complete, step-by-step Spanish report for the user's bot chat."""
+    actions_text = "\n".join(f"- {a}" for a in actions[:30]) if actions else "- (Sin comandos registrados)"
+    fallback_report = (
+        f"### Resultado de Freefall Windows\n"
+        f"**Instrucción:** {prompt}\n"
+        f"**Ventana final:** {active_window or 'Escritorio'}\n\n"
+        f"**Acciones ejecutadas ({len(actions)}):**\n{actions_text}\n"
+        + (f"\n**Estado reportado por Freefall:** {done_msg}\n" if done_msg else "")
+    )
+    if not ds_key:
+        return fallback_report
+
+    b64_img = _encode_screenshot_jpeg_b64(screenshot_path) if screenshot_path else None
+    user_text = (
+        f"Instrucción original del usuario:\n{prompt}\n\n"
+        f"Ventana activa al terminar:\n{active_window or 'Desconocida'}\n\n"
+        f"Acciones ejecutadas por Freefall en Windows:\n{actions_text}\n\n"
+        f"Mensaje final de Freefall:\n{done_msg or 'Completado'}\n\n"
+        "Con base en la captura final de la pantalla y lo que ejecutó Freefall, escribe una respuesta "
+        "CLARA, COMPLETA y en ESPAÑOL para pegar directamente en el chat del usuario:\n"
+        "1) **Qué hice en Windows** (resumen breve y real de los pasos ejecutados y qué se ve en pantalla).\n"
+        "2) **Resultado completo paso a paso** respondiendo a fondo lo que pidió el usuario "
+        "(si pidió investigar o buscar algo en YouTube/web, describe exactamente lo encontrado en pantalla y "
+        "explícalo paso a paso de forma práctica y accionable)."
+    )
+    content: list[dict] | str
+    if b64_img:
+        content = [
+            {"type": "text", "text": user_text},
+            {"type": "image_url", "image_url": {"url": f"data:image/jpeg;base64,{b64_img}"}},
+        ]
+    else:
+        content = user_text
+
+    payload = json.dumps(
+        {
+            "model": "deepseek-flash",
+            "messages": [
+                {
+                    "role": "system",
+                    "content": (
+                        "Eres el módulo de reporte de Freefall Windows (Computer Use) dentro de JP AI HARNESS. "
+                        "Respondes en español claro, directo y estructurado en Markdown, sin inventar acciones "
+                        "que no se ejecutaron, pero dando siempre una explicación completa y paso a paso de la "
+                        "información que el usuario pidió traer al chat."
+                    ),
+                },
+                {"role": "user", "content": content},
+            ],
+            "temperature": 0.3,
+            "max_tokens": 1200,
+        }
+    ).encode("utf-8")
+
+    req = urllib.request.Request(
+        "https://api.deepseek.com/v1/chat/completions",
+        data=payload,
+        headers={
+            "Content-Type": "application/json",
+            "Authorization": f"Bearer {ds_key}",
+        },
+        method="POST",
+    )
+    try:
+        with urllib.request.urlopen(req, timeout=35) as resp:
+            data = json.loads(resp.read().decode("utf-8"))
+            text = (
+                (((data.get("choices") or [{}])[0]).get("message") or {}).get("content") or ""
+            ).strip()
+            if text:
+                return text
+    except Exception:
+        pass
+    return fallback_report
+
+
+def _run_gui_freefall(
+    prompt: str,
+    live: bool = True,
+    provider_override: str | None = None,
+    max_turns: int = 15,
+) -> dict:
+    clean = str(prompt or "").strip()
+    if not clean:
+        return {"ok": False, "error": "Escribe una instrucción para Freefall."}
+    clamped_turns = max(4, min(25, int(max_turns or 15)))
+    focused_window = _focus_browser_if_needed(clean) if live else get_active_window_title()
+    python_exe = sys.executable
+    provider = (
+        str(provider_override).strip()
+        if provider_override and str(provider_override).strip()
+        else os.environ.get("FREEFALL_PROVIDER", "deepseek:deepseek-flash")
+    )
+    run_env = {**os.environ, "PYTHONPATH": str(SERVICE_ROOT / "src")}
+    ds_key = _load_synced_deepseek_key()
+    if ds_key:
+        run_env["DEEPSEEK_API_KEY"] = ds_key
+    enriched_task = (
+        f"{clean}\n"
+        f"(Contexto Windows: ventana activa actual='{focused_window}'. "
+        "REGLAS ESTRICTAS: "
+        "1) NUNCA escribas URLs ni presiones Enter dentro de Orca, Antigravity, VS Code o terminales. "
+        "2) NUNCA uses press win+r (puede fallar y escribir en el chat activo). "
+        "3) Si ya ves Chrome/Edge/Brave/Firefox en pantalla, haz clic en su barra de direcciones o usa press ctrl+l para navegar. "
+        "4) Si todavía ves Orca o Antigravity en pantalla en vez del navegador, haz clic primero en el ícono de Chrome/Edge/Brave/Firefox en la barra de tareas inferior antes de teclear nada. "
+        "5) Completa TODOS los pasos pedidos y en done escribe un resumen detallado en español de lo que encontraste en pantalla.)"
+    )
+    cmd = [
+        python_exe,
+        "-m",
+        "freefall",
+        "run",
+        "--text",
+        enriched_task,
+        "--provider",
+        provider,
+        "--capture-backend",
+        "mss",
+        "--decider",
+        "local",
+        "--no-confirm",
+        "--max-turns",
+        str(clamped_turns),
+    ]
+    if live:
+        cmd.extend(["--live", "--yes-live"])
+    try:
+        proc = subprocess.run(
+            cmd,
+            cwd=str(SERVICE_ROOT),
+            stdin=subprocess.DEVNULL,
+            capture_output=True,
+            text=True,
+            timeout=150,
+            env=run_env,
+        )
+        stdout = (proc.stdout or "")[-4000:]
+        stderr = (proc.stderr or "")[-1500:]
+        actions, done_msg = _parse_freefall_actions(stdout)
+        final_shot = SERVICE_ROOT / "captures" / "freefall_latest.png"
+        shot_res = capture_screenshot(str(final_shot))
+        end_window = get_active_window_title()
+        report = _synthesize_report(
+            prompt=clean,
+            actions=actions,
+            done_msg=done_msg,
+            active_window=end_window,
+            screenshot_path=final_shot if shot_res.get("ok") else None,
+            ds_key=ds_key,
+        )
+        return {
+            "ok": proc.returncode == 0,
+            "returncode": proc.returncode,
+            "actions": actions,
+            "doneSummary": done_msg,
+            "activeWindow": end_window,
+            "screenshotPath": str(final_shot) if shot_res.get("ok") else None,
+            "report": report,
+            "stdout": stdout,
+            "stderr": stderr,
+        }
+    except subprocess.TimeoutExpired:
+        return {"ok": False, "error": "La tarea excedió 150 segundos (timeout)."}
+    except Exception as exc:
+        return {"ok": False, "error": str(exc)}
+
+
+def run_freefall_task(
+    prompt: str,
+    live: bool = True,
+    provider_override: str | None = None,
+    max_turns: int = 15,
+    mode: str = "autonomous",
+) -> dict:
+    clean = str(prompt or "").strip()
+    if not clean:
+        return {"ok": False, "error": "Escribe una instrucción para Freefall."}
+    if str(mode or "autonomous").strip().lower() == "gui":
+        return _run_gui_freefall(clean, live=live, provider_override=provider_override, max_turns=max_turns)
+    res = run_autonomous_task(
+        prompt=clean,
+        live=live,
+        provider_override=provider_override,
+        max_turns=max_turns,
+        gui_runner=_run_gui_freefall,
+    )
+    final_shot = SERVICE_ROOT / "captures" / "freefall_latest.png"
+    shot_res = capture_screenshot(str(final_shot))
+    if shot_res.get("ok"):
+        res["screenshotPath"] = str(final_shot)
+    res["activeWindow"] = get_active_window_title()
+    res["stdout"] = "\n".join(res.get("actions") or [])
+    return res
+
+
+class FreefallWinHandler(BaseHTTPRequestHandler):
+    def _cors_headers(self) -> None:
+        self.send_header("Access-Control-Allow-Origin", "*")
+        self.send_header("Access-Control-Allow-Methods", "GET, POST, OPTIONS")
+        self.send_header("Access-Control-Allow-Headers", "Content-Type")
+
+    def _send_json(self, code: int, payload: dict) -> None:
+        raw = json.dumps(payload).encode("utf-8")
+        self.send_response(code)
+        self._cors_headers()
+        self.send_header("Content-Type", "application/json; charset=utf-8")
+        self.send_header("Content-Length", str(len(raw)))
+        self.end_headers()
+        self.wfile.write(raw)
+
+    def do_OPTIONS(self):  # noqa: N802
+        self.send_response(204)
+        self._cors_headers()
+        self.end_headers()
+
+    def do_GET(self):  # noqa: N802
+        if self.path == "/health":
+            self._send_json(
+                200,
+                {
+                    "ok": True,
+                    "service": "freefall-windows-bridge",
+                    "metrics": get_screen_metrics(),
+                    "activeWindow": get_active_window_title(),
+                },
+            )
+            return
+        if self.path == "/windows":
+            self._send_json(200, {"ok": True, "windows": list_visible_windows()})
+            return
+        if self.path == "/council/presets":
+            self._send_json(
+                200,
+                {
+                    "ok": True,
+                    "presets": [
+                        {"id": k, "label": v["label"], "description": v["description"], "roles": [r[0] for r in v["roles"]]}
+                        for k, v in COUNCIL_PRESETS.items()
+                    ],
+                },
+            )
+            return
+        if self.path == "/hitl/status":
+            self._send_json(200, HITL.status())
+            return
+        if self.path == "/orca/inspect":
+            self._send_json(200, inspect_orca_sources())
+            return
+        if self.path == "/schedules":
+            self._send_json(200, SCHEDULER.list_schedules())
+            return
+        if self.path == "/macro/status":
+            self._send_json(200, MACRO_RECORDER.status())
+            return
+        if self.path == "/skills":
+            self._send_json(200, tool_list_learned_skills(""))
+            return
+        if self.path == "/org/groups":
+            self._send_json(200, list_org_groups())
+            return
+        if self.path == "/karpathy/history":
+            self._send_json(200, get_karpathy_history())
+            return
+        if self.path == "/telemetry/summary":
+            self._send_json(200, get_telemetry_summary())
+            return
+        if self.path == "/watchdog/status":
+            self._send_json(200, WATCHDOG.status())
+            return
+        if self.path == "/playbooks":
+            self._send_json(200, list_playbooks())
+            return
+        if self.path == "/sandbox/list":
+            self._send_json(200, SANDBOX.list_previews())
+            return
+        if self.path == "/remote/config":
+            self._send_json(200, get_remote_config())
+            return
+        if self.path == "/skills/google" or self.path.startswith("/skills/google?"):
+            q = ""
+            if "q=" in self.path:
+                q = self.path.split("q=", 1)[1].split("&", 1)[0]
+            self._send_json(200, list_google_skills_catalog(q))
+            return
+        if self.path == "/local-llms":
+            self._send_json(200, detect_local_llms())
+            return
+        if self.path == "/deskdive/status":
+            self._send_json(200, get_deskdive_and_mcp_status())
+            return
+        if self.path == "/telegram/status":
+            self._send_json(200, TELEGRAM_DAEMON.status())
+            return
+        if self.path == "/bot-watch/list":
+            self._send_json(200, BOT_WATCHER.list_watches())
+            return
+        if self.path == "/clipy/status":
+            self._send_json(200, get_clipy_and_reverse_api_status())
+            return
+        if self.path == "/bots/list":
+            self._send_json(200, {"ok": True, "bots": list_local_orca_bots()})
+            return
+        if self.path == "/browser-use/status":
+            self._send_json(200, get_browser_use_status())
+            return
+        if self.path == "/ecosystem/status":
+            self._send_json(200, get_ecosystem_status())
+            return
+        if self.path == "/skills/learned":
+            self._send_json(200, {"ok": True, "skills": list_learned_skills()})
+            return
+        if self.path == "/gateway/status":
+            self._send_json(200, gateway_status())
+            return
+        if self.path == "/plugins/list":
+            self._send_json(200, {"ok": True, "plugins": list_andromeda_plugins()})
+            return
+        if self.path == "/hub/catalog":
+            self._send_json(200, get_andromeda_hub_catalog())
+            return
+        if self.path == "/hub/items" or self.path.startswith("/hub/items?"):
+            qs = parse_qs(urlparse(self.path).query)
+            self._send_json(
+                200,
+                list_hub_items(
+                    kind=(qs.get("kind") or [""])[0],
+                    category=(qs.get("category") or [""])[0],
+                    installed=(qs.get("installed") or [""])[0],
+                    query=(qs.get("q") or [""])[0],
+                ),
+            )
+            return
+        if self.path.startswith("/hub/download/"):
+            slug = self.path.split("/hub/download/", 1)[1].split("?", 1)[0]
+            payload = get_hub_download_payload(slug)
+            if not payload:
+                self._send_json(404, {"ok": False, "error": f"Item {slug} not found"})
+                return
+            fname, raw_bytes, ctype = payload
+            self.send_response(200)
+            self.send_header("Content-Type", ctype)
+            self.send_header("Content-Disposition", f'attachment; filename="{fname}"')
+            self.send_header("Content-Length", str(len(raw_bytes)))
+            self.send_header("Access-Control-Allow-Origin", "*")
+            self.end_headers()
+            self.wfile.write(raw_bytes)
+            return
+        if self.path.startswith("/super-company/status/"):
+            job_id = self.path.split("/super-company/status/", 1)[1].split("?", 1)[0]
+            self._send_json(200, get_super_company_job(job_id))
+            return
+        if self.path == "/super-company/schedules":
+            self._send_json(200, {"ok": True, "schedules": list_company_refresh_schedules()})
+            return
+        if self.path == "/setup/catalog":
+            self._send_json(200, get_setup_catalog())
+            return
+        if self.path.startswith("/setup/status/"):
+            sid = self.path.split("/setup/status/", 1)[1].split("?", 1)[0]
+            self._send_json(200, get_setup_session(sid))
+            return
+        if self.path == "/vault/list" or self.path.startswith("/vault/list?"):
+            ws = self.path.split("workspace=", 1)[1].split("&", 1)[0] if "workspace=" in self.path else ""
+            self._send_json(200, vault_list_secrets(ws))
+            return
+        if self.path == "/finance/summary" or self.path.startswith("/finance/summary?"):
+            ws = self.path.split("workspace=", 1)[1].split("&", 1)[0] if "workspace=" in self.path else ""
+            self._send_json(200, finance_summary(ws))
+            return
+        if self.path == "/kg/graph" or self.path.startswith("/kg/graph?"):
+            ws = self.path.split("workspace=", 1)[1].split("&", 1)[0] if "workspace=" in self.path else ""
+            self._send_json(200, kg_query("", ws, 40))
+            return
+        if self.path == "/audit/events" or self.path.startswith("/audit/events?"):
+            ws = self.path.split("workspace=", 1)[1].split("&", 1)[0] if "workspace=" in self.path else ""
+            self._send_json(200, audit_list(ws, 60))
+            return
+        if self.path == "/license/status":
+            self._send_json(200, get_license_status())
+            return
+        if self.path == "/updates/check":
+            self._send_json(200, check_app_updates())
+            return
+        if self.path == "/token-saver/status" or self.path == "/enterprise/token-saver":
+            self._send_json(200, get_token_saver_status())
+            return
+        if self.path == "/guide/state":
+            self._send_json(200, {"ok": True, "state": load_guide_state()})
+            return
+        if self.path == "/models/catalog":
+            self._send_json(200, get_models_catalog())
+            return
+        if self.path == "/video/status":
+            self._send_json(200, get_video_studio_status())
+            return
+        if self.path.startswith("/video/download/"):
+            fname = Path(self.path.split("/video/download/", 1)[1].split("?", 1)[0]).name
+            fpath = VIDEO_OUT_DIR / fname
+            if fpath.exists() and fpath.is_file():
+                raw = fpath.read_bytes()
+                ctype = "video/mp4" if fname.endswith(".mp4") else ("audio/mpeg" if fname.endswith(".mp3") else "application/octet-stream")
+                self.send_response(200)
+                self._cors_headers()
+                self.send_header("Content-Type", ctype)
+                self.send_header("Content-Disposition", f'attachment; filename="{fname}"')
+                self.send_header("Content-Length", str(len(raw)))
+                self.end_headers()
+                self.wfile.write(raw)
+                return
+            self._send_json(404, {"ok": False, "error": f"Archivo no encontrado: {fname}"})
+            return
+        if self.path.startswith("/plugins/download/"):
+            slug = Path(self.path.split("/plugins/download/", 1)[1].split("?", 1)[0]).name
+            p_html = PLUGINS_DIR / slug / "index.html"
+            if p_html.exists():
+                raw = p_html.read_bytes()
+                self.send_response(200)
+                self._cors_headers()
+                self.send_header("Content-Type", "text/html; charset=utf-8")
+                self.send_header("Content-Disposition", f'attachment; filename="andromeda-plugin-{slug}.html"')
+                self.send_header("Content-Length", str(len(raw)))
+                self.end_headers()
+                self.wfile.write(raw)
+                return
+            self._send_json(404, {"ok": False, "error": f"Plugin no encontrado: {slug}"})
+            return
+        if self.path == "/voice/status":
+            self._send_json(200, get_voice_status())
+            return
+        if self.path.startswith("/super-company/jobs/"):
+            job_id = self.path.split("/super-company/jobs/", 1)[1].split("?", 1)[0]
+            self._send_json(200, get_super_company_job(job_id))
+            return
+        if self.path == "/mobile":
+            html = render_mobile_dashboard_html().encode("utf-8")
+            self.send_response(200)
+            self._cors_headers()
+            self.send_header("Content-Type", "text/html; charset=utf-8")
+            self.send_header("Content-Length", str(len(html)))
+            self.end_headers()
+            self.wfile.write(html)
+            return
+        if self.path.startswith("/screenshot-latest"):
+            latest = SERVICE_ROOT / "captures" / "freefall_latest.png"
+            if not latest.exists():
+                latest = SERVICE_ROOT / "captures" / "freefall_screen.png"
+            if latest.exists():
+                raw = latest.read_bytes()
+                self.send_response(200)
+                self._cors_headers()
+                self.send_header("Content-Type", "image/png")
+                self.send_header("Cache-Control", "no-store")
+                self.send_header("Content-Length", str(len(raw)))
+                self.end_headers()
+                self.wfile.write(raw)
+                return
+            self._send_json(404, {"ok": False, "error": "No screenshot yet"})
+            return
+        self._send_json(404, {"ok": False, "error": "Not found"})
+
+    def do_POST(self):  # noqa: N802
+        length = int(self.headers.get("Content-Length", "0") or 0)
+        body = json.loads(self.rfile.read(length).decode("utf-8") or "{}") if length else {}
+        if self.path == "/click":
+            res = win32_click(int(body.get("x", 0)), int(body.get("y", 0)), str(body.get("button", "left")))
+            self._send_json(200, res)
+            return
+        if self.path == "/screenshot":
+            out = body.get("path") or str(SERVICE_ROOT / "captures" / "freefall_latest.png")
+            self._send_json(200, capture_screenshot(out))
+            return
+        if self.path == "/run-task":
+            _res_rt = resolve_prompt_skills_and_plugins(str(body.get("prompt", "")))
+            self._send_json(
+                200,
+                run_freefall_task(
+                    _res_rt.get("enrichedPrompt", str(body.get("prompt", ""))),
+                    bool(body.get("live", True)),
+                    body.get("provider"),
+                    int(body.get("maxTurns", 15) or 15),
+                    str(body.get("mode", "autonomous") or "autonomous"),
+                ),
+            )
+            return
+        if self.path == "/council/run":
+            self._send_json(
+                200,
+                run_multi_llm_council(
+                    str(body.get("topic", "")),
+                    str(body.get("preset", "monetizacion") or "monetizacion"),
+                    models=body.get("models") if isinstance(body.get("models"), list) else None,
+                    judge_model=str(body.get("judgeModel", "auto") or "auto"),
+                ),
+            )
+            return
+        if self.path == "/hitl/resume":
+            self._send_json(200, HITL.resume(str(body.get("note", ""))))
+            return
+        if self.path == "/orca/migrate-local":
+            self._send_json(
+                200,
+                migrate_local_orca(
+                    body.get("sourceDir"),
+                    body.get("targetDir"),
+                    bool(body.get("dryRun", False)),
+                ),
+            )
+            return
+        if self.path == "/orca/export-bundle":
+            self._send_json(
+                200,
+                export_bots_bundle(
+                    str(body.get("outputName", "")),
+                    bool(body.get("includeSessionsDb", True)),
+                ),
+            )
+            return
+        if self.path == "/orca/import-bundle":
+            self._send_json(
+                200,
+                import_bots_bundle(
+                    str(body.get("zipPath", "")),
+                    str(body.get("remapOldPrefix", "")),
+                    str(body.get("remapNewPrefix", "")),
+                    bool(body.get("importDbs", False)),
+                ),
+            )
+            return
+        if self.path == "/orca/connect-remote":
+            self._send_json(200, connect_remote_orca(str(body.get("pairingCode", ""))))
+            return
+        if self.path == "/schedules":
+            self._send_json(
+                200,
+                SCHEDULER.add_schedule(
+                    str(body.get("name", "")),
+                    str(body.get("prompt", "")),
+                    str(body.get("scheduleType", "interval")),
+                    int(body.get("intervalMinutes", 60) or 60),
+                    str(body.get("dailyTime", "08:00")),
+                ),
+            )
+            return
+        if self.path == "/schedules/delete":
+            self._send_json(200, SCHEDULER.delete_schedule(str(body.get("id", ""))))
+            return
+        if self.path == "/schedules/run-now":
+            self._send_json(200, SCHEDULER.run_now(str(body.get("id", ""))))
+            return
+        if self.path == "/macro/start":
+            self._send_json(200, MACRO_RECORDER.start(str(body.get("name", ""))))
+            return
+        if self.path == "/macro/stop":
+            self._send_json(200, MACRO_RECORDER.stop_and_save_skill(str(body.get("description", ""))))
+            return
+        if self.path == "/org/groups":
+            self._send_json(
+                200,
+                create_org_group(
+                    str(body.get("name", "")),
+                    str(body.get("projectPath", "")),
+                    body.get("roles"),
+                ),
+            )
+            return
+        if self.path == "/org/run-project":
+            _res_org = resolve_prompt_skills_and_plugins(str(body.get("objective", "")))
+            self._send_json(
+                200,
+                run_org_group_project(
+                    str(body.get("groupId", "")),
+                    _res_org.get("enrichedPrompt", str(body.get("objective", ""))),
+                    body.get("selectedRoles"),
+                ),
+            )
+            return
+        if self.path == "/karpathy/run":
+            self._send_json(
+                200,
+                run_karpathy_loop(
+                    str(body.get("targetPath", "")),
+                    str(body.get("evalCommand", "")),
+                    str(body.get("goal", "")),
+                    int(body.get("iterations", 2) or 2),
+                ),
+            )
+            return
+        if self.path == "/rag/index":
+            self._send_json(200, reindex_rag_memory())
+            return
+        if self.path == "/rag/query":
+            self._send_json(
+                200,
+                query_rag_memory(str(body.get("query", "")), int(body.get("limit", 5) or 5)),
+            )
+            return
+        if self.path == "/router/classify":
+            self._send_json(200, smart_route_prompt(str(body.get("prompt", ""))))
+            return
+        if self.path == "/watchdog/check":
+            self._send_json(200, WATCHDOG.run_check())
+            return
+        if self.path == "/playbooks/run":
+            self._send_json(
+                200,
+                run_playbook(str(body.get("playbookId", "")), str(body.get("input", ""))),
+            )
+            return
+        if self.path == "/sandbox/launch":
+            self._send_json(
+                200,
+                SANDBOX.launch_static_preview(
+                    str(body.get("directory", "downloads")),
+                    str(body.get("name", "Preview App")),
+                ),
+            )
+            return
+        if self.path == "/sandbox/stop":
+            self._send_json(200, SANDBOX.stop_preview(int(body.get("port", 0) or 0)))
+            return
+        if self.path == "/remote/config":
+            self._send_json(
+                200,
+                save_remote_config(
+                    str(body.get("telegramBotToken", "")),
+                    body.get("allowedChatIds"),
+                    str(body.get("webhookSecret", "")),
+                ),
+            )
+            return
+        if self.path == "/remote/webhook":
+            self._send_json(
+                200,
+                handle_remote_webhook(
+                    body,
+                    lambda task_prompt: run_freefall_task(task_prompt, live=True, mode="autonomous"),
+                ),
+            )
+            return
+        if self.path == "/skills/install-google":
+            self._send_json(200, install_google_skill(str(body.get("name", ""))))
+            return
+        if self.path == "/rag/index-rbac":
+            self._send_json(200, reindex_rag_with_departments())
+            return
+        if self.path == "/rag/query-rbac":
+            self._send_json(
+                200,
+                query_rag_by_department(
+                    str(body.get("query", "")),
+                    str(body.get("department", "all") or "all"),
+                    str(body.get("role", "ceo") or "ceo"),
+                    int(body.get("limit", 5) or 5),
+                ),
+            )
+            return
+        if self.path == "/brain/git-sync":
+            self._send_json(
+                200,
+                sync_brain_to_git(
+                    str(body.get("remoteUrl", "")),
+                    bool(body.get("push", False)),
+                ),
+            )
+            return
+        if self.path == "/bot-watch/register":
+            self._send_json(
+                200,
+                BOT_WATCHER.register(
+                    str(body.get("watcherBot", "")),
+                    str(body.get("targetBot", "")),
+                    str(body.get("itemRef", "")),
+                    str(body.get("note", "")),
+                ),
+            )
+            return
+        if self.path == "/bot-watch/resolve":
+            self._send_json(
+                200,
+                BOT_WATCHER.resolve(
+                    str(body.get("id", "")),
+                    str(body.get("replySummary", "")),
+                ),
+            )
+            return
+        if self.path == "/bot-watch/delete":
+            self._send_json(200, BOT_WATCHER.delete(str(body.get("id", ""))))
+            return
+        if self.path == "/reverse-api/capture":
+            self._send_json(
+                200,
+                reverse_api_capture(
+                    str(body.get("url", "")),
+                    str(body.get("goal", "Extraer endpoints principales")),
+                    int(body.get("waitSeconds", 4) or 4),
+                ),
+            )
+            return
+        if self.path == "/clipy/youtube-qa":
+            self._send_json(
+                200,
+                clipy_youtube_timestamp_qa(
+                    str(body.get("url", "")),
+                    str(body.get("question", "")),
+                ),
+            )
+            return
+        if self.path == "/bots/parse-spec":
+            bots = parse_bots_spec(str(body.get("text", "")))
+            self._send_json(200, {"ok": True, "count": len(bots), "bots": bots})
+            return
+        if self.path == "/bots/write-files":
+            self._send_json(
+                200,
+                write_bot_files(
+                    folder=str(body.get("folder", "")),
+                    name=str(body.get("name", "")),
+                    nickname=str(body.get("nickname", "")),
+                    prompt=str(body.get("prompt", "")),
+                    skills=body.get("skills") or [],
+                    avatar=str(body.get("avatar", "mascot:M1")),
+                    agent=str(body.get("agent", "opencode2")),
+                ),
+            )
+            return
+        if self.path == "/bots/save-group-manifest":
+            self._send_json(
+                200,
+                save_bot_group_manifest(
+                    group_name=str(body.get("groupName", "TEAM-GROUP")),
+                    members=body.get("members") or [],
+                    orchestrator_note=str(body.get("orchestratorNote", "")),
+                ),
+            )
+            return
+        if self.path == "/browser-use/run":
+            self._send_json(
+                200,
+                run_browser_use_task(
+                    task=str(body.get("task", "")),
+                    start_url=str(body.get("startUrl", "")),
+                    max_steps=int(body.get("maxSteps", 12) or 12),
+                    headless=bool(body.get("headless", True)),
+                ),
+            )
+            return
+        if self.path == "/skills/learn":
+            self._send_json(
+                200,
+                learn_skills_from_sources(
+                    files=body.get("files") or [],
+                    file_paths=body.get("filePaths") or [],
+                    urls=body.get("urls") or [],
+                    raw_text=str(body.get("rawText", "")),
+                    skill_name_hint=str(body.get("skillNameHint", "")),
+                    target_bots=body.get("targetBots") or [],
+                    target_group=str(body.get("targetGroup", "")),
+                ),
+            )
+            return
+        if self.path == "/skills/inject":
+            self._send_json(
+                200,
+                inject_skill_to_bots(
+                    skill_slug=str(body.get("skillSlug", "")),
+                    skill_markdown=str(body.get("skillMarkdown", "")),
+                    bot_folders=body.get("botFolders") or [],
+                    group_slug=str(body.get("groupSlug", "")),
+                ),
+            )
+            return
+        if self.path == "/research/to-skills":
+            self._send_json(
+                200,
+                research_topic_to_skills(
+                    topic=str(body.get("topic", "")),
+                    include_web=bool(body.get("includeWeb", True)),
+                    include_youtube=bool(body.get("includeYoutube", True)),
+                    include_pdfs=bool(body.get("includePdfs", True)),
+                    max_sources=int(body.get("maxSources", 6) or 6),
+                    target_bots=body.get("targetBots") or [],
+                    target_group=str(body.get("targetGroup", "")),
+                ),
+            )
+            return
+        if self.path == "/security/audit":
+            self._send_json(
+                200,
+                audit_project_security(
+                    target_path=str(body.get("targetPath", "")),
+                    send_to_group=str(body.get("sendToGroup", "")),
+                    max_files=int(body.get("maxFiles", 300) or 300),
+                ),
+            )
+            return
+        if self.path == "/bots/architect-company":
+            self._send_json(
+                200,
+                architect_company_from_goal(
+                    goal=str(body.get("goal", "")),
+                    company_name=str(body.get("companyName", "")),
+                    bot_count=int(body.get("botCount", 10) or 10),
+                ),
+            )
+            return
+        if self.path == "/gateway/inbound":
+            idem = str(body.get("idempotencyKey") or self.headers.get("Idempotency-Key") or "")
+            _res_gw = resolve_prompt_skills_and_plugins(str(body.get("text", "")))
+            self._send_json(
+                200,
+                gateway_ingest(
+                    channel=str(body.get("channel", "webchat")),
+                    sender=str(body.get("sender", "user")),
+                    text=_res_gw.get("enrichedPrompt", str(body.get("text", ""))),
+                    idempotency_key=idem,
+                    target_bot=str(body.get("targetBot", "")),
+                ),
+            )
+            return
+        if self.path == "/creator/build-plugin":
+            self._send_json(
+                200,
+                creator_mode_build_plugin(
+                    prompt=str(body.get("prompt", "")),
+                    plugin_name=str(body.get("pluginName", "")),
+                    model_id=str(body.get("modelId", "auto") or "auto"),
+                ),
+            )
+            return
+        if self.path == "/slides/generate":
+            self._send_json(
+                200,
+                generate_slides_deck(
+                    topic=str(body.get("topic", "")),
+                    notes=str(body.get("notes", "")),
+                    slides_count=int(body.get("slidesCount", 7) or 7),
+                    model_id=str(body.get("modelId", "auto") or "auto"),
+                ),
+            )
+            return
+        if self.path == "/super-company/start":
+            self._send_json(
+                200,
+                start_super_company_job(
+                    goal=str(body.get("goal", "")),
+                    company_name=str(body.get("companyName", "")),
+                    bot_count=int(body.get("botCount", 8) or 8),
+                    include_web=bool(body.get("includeWeb", True)),
+                    include_youtube=bool(body.get("includeYoutube", True)),
+                    include_pdfs=bool(body.get("includePdfs", True)),
+                    research_pillars=int(body.get("researchPillars", 3) or 3),
+                    refresh_hours=int(body.get("refreshHours", 72) or 0),
+                ),
+            )
+            return
+        if self.path == "/super-company/auto-refresh":
+            self._send_json(
+                200,
+                {
+                    "ok": True,
+                    "schedule": register_company_refresh_schedule(
+                        group_name=str(body.get("groupName", "")),
+                        goal=str(body.get("goal", "")),
+                        pillars=body.get("pillars"),
+                        interval_hours=int(body.get("intervalHours", 72) or 72),
+                    ),
+                },
+            )
+            return
+        if self.path == "/super-company/refresh-now":
+            self._send_json(200, run_company_refresh_now(str(body.get("scheduleId", ""))))
+            return
+        if self.path == "/setup/plan":
+            self._send_json(
+                200,
+                generate_setup_plan(
+                    goal=str(body.get("goal", "")),
+                    company_name=str(body.get("companyName", "")),
+                    selected_platforms=body.get("selectedPlatforms"),
+                ),
+            )
+            return
+        if self.path == "/setup/start":
+            self._send_json(
+                200,
+                start_setup_session(
+                    steps=body.get("steps") or [],
+                    headless=bool(body.get("headless", False)),
+                ),
+            )
+            return
+        if self.path == "/setup/resume":
+            self._send_json(
+                200,
+                resume_setup_session(
+                    session_id=str(body.get("sessionId", "")),
+                    skip=bool(body.get("skip", False)),
+                ),
+            )
+            return
+        if self.path == "/setup/stop":
+            self._send_json(200, stop_setup_session(str(body.get("sessionId", ""))))
+            return
+        if self.path == "/vault/set":
+            self._send_json(
+                200,
+                vault_set_secret(
+                    str(body.get("workspace", "default")),
+                    str(body.get("service", "custom")),
+                    str(body.get("keyName", "API_KEY")),
+                    str(body.get("value", "")),
+                ),
+            )
+            return
+        if self.path == "/vault/delete":
+            self._send_json(200, vault_delete_secret(int(body.get("id", 0) or 0)))
+            return
+        if self.path == "/finance/entry":
+            self._send_json(
+                200,
+                finance_log_entry(
+                    str(body.get("workspace", "default")),
+                    str(body.get("category", "revenue")),
+                    float(body.get("amountUsd", 0) or 0),
+                    str(body.get("actor", "user")),
+                    str(body.get("note", "")),
+                ),
+            )
+            return
+        if self.path == "/kg/add":
+            self._send_json(
+                200,
+                kg_add_node(
+                    str(body.get("workspace", "default")),
+                    str(body.get("authorBot", "user")),
+                    str(body.get("kind", "lesson")),
+                    str(body.get("title", "")),
+                    str(body.get("content", "")),
+                    body.get("tags") or [],
+                ),
+            )
+            return
+        if self.path == "/kg/query":
+            self._send_json(
+                200,
+                kg_query(
+                    str(body.get("query", "")),
+                    str(body.get("workspace", "")),
+                    int(body.get("limit", 25) or 25),
+                ),
+            )
+            return
+        if self.path == "/audit/record":
+            self._send_json(
+                200,
+                audit_record(
+                    str(body.get("workspace", "default")),
+                    str(body.get("actor", "user")),
+                    str(body.get("action", "event")),
+                    str(body.get("status", "ok")),
+                    str(body.get("summary", "")),
+                    str(body.get("evidencePath", "")),
+                ),
+            )
+            return
+        if self.path == "/license/activate":
+            self._send_json(200, activate_license(str(body.get("licenseKey", ""))))
+            return
+        if self.path == "/hub/publish":
+            self._send_json(
+                200,
+                publish_hub_item(
+                    name=str(body.get("name", "")),
+                    kind=str(body.get("kind", "skill")),
+                    category=str(body.get("category", "productivity-system")),
+                    description=str(body.get("description", "")),
+                    content=str(body.get("content", "")),
+                    slug=str(body.get("slug", "")),
+                    author=str(body.get("author", "Community")),
+                    source_repo=str(body.get("sourceRepo", "")),
+                    aliases=body.get("aliases") or [],
+                    price_usd=float(body.get("priceUsd", 0) or 0),
+                    install_now=bool(body.get("installNow", True)),
+                ),
+            )
+            return
+        if self.path == "/hub/install":
+            self._send_json(200, install_hub_item(str(body.get("slug", ""))))
+            return
+        if self.path == "/hub/uninstall":
+            self._send_json(200, uninstall_hub_item(str(body.get("slug", ""))))
+            return
+        if self.path == "/hub/resolve-command":
+            self._send_json(200, resolve_prompt_skills_and_plugins(str(body.get("text", ""))))
+            return
+        if self.path == "/guide/chat":
+            _res_gc = resolve_prompt_skills_and_plugins(str(body.get("message", "")))
+            self._send_json(
+                200,
+                guide_chat(
+                    _res_gc.get("enrichedPrompt", str(body.get("message", ""))),
+                    model_id=str(body.get("modelId", "auto") or "auto"),
+                ),
+            )
+            return
+        if self.path == "/guide/execute-step":
+            self._send_json(
+                200,
+                guide_execute_step(
+                    step_id=str(body.get("stepId", "")),
+                    tool=str(body.get("tool", "")),
+                    params=body.get("params") or {},
+                ),
+            )
+            return
+        if self.path == "/guide/execute-plan" or self.path == "/guide/execute-all":
+            self._send_json(200, guide_execute_all_pending())
+            return
+        if self.path == "/guide/reset":
+            self._send_json(200, reset_guide_state())
+            return
+        if self.path == "/video/youtube-script":
+            self._send_json(
+                200,
+                generate_youtube_package(
+                    topic=str(body.get("topic", "")),
+                    video_format=str(body.get("format", "16:9") or "16:9"),
+                    style=str(body.get("style", "explainer") or "explainer"),
+                    model_id=str(body.get("modelId", "auto") or "auto"),
+                ),
+            )
+            return
+        if self.path == "/video/voiceover":
+            self._send_json(
+                200,
+                generate_voiceover_mp3(
+                    text=str(body.get("text", "")),
+                    voice=str(body.get("voice", "es-CO-SalomeNeural") or "es-CO-SalomeNeural"),
+                ),
+            )
+            return
+        if self.path == "/video/render-quick":
+            self._send_json(
+                200,
+                render_quick_mp4(
+                    title=str(body.get("title", "Andromeda Video")),
+                    script_text=str(body.get("scriptText", "")),
+                    aspect_ratio=str(body.get("aspectRatio", "16:9") or "16:9"),
+                    voice=str(body.get("voice", "es-CO-SalomeNeural") or "es-CO-SalomeNeural"),
+                    bg_color=str(body.get("bgColor", "#0b1120") or "#0b1120"),
+                ),
+            )
+            return
+        if self.path == "/video/fal-generate":
+            self._send_json(
+                200,
+                run_fal_ai_generation(
+                    model_endpoint=str(body.get("modelEndpoint", "fal-ai/flux/schnell")),
+                    prompt=str(body.get("prompt", "")),
+                    extra_input=body.get("extraInput") if isinstance(body.get("extraInput"), dict) else None,
+                    workspace=str(body.get("workspace", "default") or "default"),
+                ),
+            )
+            return
+        if self.path == "/voice/transcribe":
+            self._send_json(
+                200,
+                transcribe_audio_base64(
+                    audio_b64=str(body.get("audioBase64", "")),
+                    filename=str(body.get("filename", "audio.webm")),
+                    language=str(body.get("language", "es") or "es"),
+                ),
+            )
+            return
+        if self.path == "/voice/speak":
+            self._send_json(
+                200,
+                synthesize_speech_base64(
+                    text=str(body.get("text", "")),
+                    voice=str(body.get("voice", "es-CO-SalomeNeural") or "es-CO-SalomeNeural"),
+                ),
+            )
+            return
+        if self.path == "/voice/command":
+            self._send_json(
+                200,
+                run_voice_command(
+                    audio_b64=str(body.get("audioBase64", "")),
+                    filename=str(body.get("filename", "audio.webm")),
+                    language=str(body.get("language", "es") or "es"),
+                    model_id=str(body.get("modelId", "auto") or "auto"),
+                    speak_reply=bool(body.get("speakReply", True)),
+                    voice=str(body.get("voice", "es-CO-SalomeNeural") or "es-CO-SalomeNeural"),
+                ),
+            )
+            return
+        self._send_json(404, {"ok": False, "error": "Not found"})
+
+    def log_message(self, _format, *_args):
+        return
+
+
+def main() -> None:
+    if "--selftest" in sys.argv:
+        print(
+            json.dumps(
+                {
+                    "ok": True,
+                    "metrics": get_screen_metrics(),
+                    "activeWindow": get_active_window_title(),
+                    "visibleWindowCount": len(list_visible_windows(10)),
+                },
+                indent=2,
+            )
+        )
+        return
+    cron_runner = lambda task_prompt: run_freefall_task(task_prompt, live=True, mode="autonomous")
+    SCHEDULER.start(cron_runner)
+    WATCHDOG.start(cron_runner)
+    TELEGRAM_DAEMON.start(cron_runner)
+    SUPER_REFRESH_DAEMON.start()
+    host = os.environ.get("FREEFALL_WIN_HOST", "127.0.0.1")
+    port = int(os.environ.get("FREEFALL_WIN_PORT", "4849"))
+    server = ThreadingHTTPServer((host, port), FreefallWinHandler)
+    print(f"JP AI HARNESS Bridge listening on http://{host}:{port}", flush=True)
+    server.serve_forever()
+
+
+if __name__ == "__main__":
+    main()

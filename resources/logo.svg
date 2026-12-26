@@ -1,0 +1,16 @@
+<svg viewBox="0 0 64 64" fill="none" xmlns="http://www.w3.org/2000/svg">
+  <defs>
+    <linearGradient id="andromeda-main" x1="6" y1="6" x2="58" y2="58" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#38BDF8"/>
+      <stop offset="50%" stop-color="#818CF8"/>
+      <stop offset="100%" stop-color="#34D399"/>
+    </linearGradient>
+  </defs>
+  <rect x="4" y="4" width="56" height="56" rx="16" fill="#0B1020" stroke="url(#andromeda-main)" stroke-width="3"/>
+  <ellipse cx="32" cy="32" rx="22" ry="9.5" transform="rotate(-28 32 32)" stroke="url(#andromeda-main)" stroke-width="3.4"/>
+  <ellipse cx="32" cy="32" rx="16" ry="6.2" transform="rotate(32 32 32)" stroke="#A78BFA" stroke-width="2.2" stroke-opacity="0.9"/>
+  <circle cx="32" cy="32" r="6" fill="url(#andromeda-main)"/>
+  <circle cx="47" cy="21" r="2.4" fill="#34D399"/>
+  <circle cx="17" cy="43" r="2.1" fill="#38BDF8"/>
+  <circle cx="44" cy="44" r="1.5" fill="#F0ABFC"/>
+</svg>
