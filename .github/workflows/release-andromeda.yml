@@ -16,11 +16,11 @@ jobs:
       matrix:
         include:
           - os: windows-latest
-            cmd: pnpm run build:electron-vite && pnpm exec electron-builder --config config/electron-builder.config.cjs --win nsis --publish never
+            cmd: pnpm exec electron-vite build --outDir out && pnpm exec electron-builder --config config/electron-builder-andromeda.config.cjs --win nsis --publish never
           - os: ubuntu-latest
-            cmd: pnpm run build:electron-vite && pnpm exec electron-builder --config config/electron-builder.config.cjs --linux AppImage --publish never
+            cmd: pnpm exec electron-vite build --outDir out && pnpm exec electron-builder --config config/electron-builder-andromeda.config.cjs --linux AppImage --publish never
           - os: macos-latest
-            cmd: pnpm run build:electron-vite && pnpm exec electron-builder --config config/electron-builder.config.cjs --mac dmg --publish never
+            cmd: pnpm exec electron-vite build --outDir out && pnpm exec electron-builder --config config/electron-builder-andromeda.config.cjs --mac dmg --publish never
 
     runs-on: ${{ matrix.os }}
     steps:
