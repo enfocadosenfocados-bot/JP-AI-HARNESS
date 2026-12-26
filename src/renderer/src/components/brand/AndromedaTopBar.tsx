@@ -1,5 +1,5 @@
 import React from 'react'
-import { Building2, Compass, Cpu, KeyRound, Rocket, Settings2, ShieldCheck } from 'lucide-react'
+import { Building2, Compass, Cpu, KeyRound, Plug, Rocket, Settings2, ShieldCheck } from 'lucide-react'
 import { FreefallWindowsButton } from '../native-chat/composer/controls/FreefallWindowsButton'
 import { AndromedaLogo } from './AndromedaBrand'
 
@@ -41,6 +41,15 @@ export function AndromedaTopBar(): React.JSX.Element {
         >
           <Cpu className="size-3.5 text-teal-300" />
           <span>OpenModel &amp; Ollama</span>
+        </button>
+        <button
+          type="button"
+          onClick={() => openTab('mcp-connectors')}
+          className="flex items-center gap-1 rounded-md border border-indigo-400/45 bg-indigo-500/15 px-2.5 py-1 text-[11px] font-bold text-indigo-200 transition hover:bg-indigo-500/25"
+          title="Conectores MCP & APIs — Estilo Claude Desktop + Servidor MCP HTTP + API OpenAI-compatible"
+        >
+          <Plug className="size-3.5 text-indigo-300" />
+          <span>MCP &amp; APIs</span>
         </button>
         <button
           type="button"

@@ -21,6 +21,7 @@ import {
   Palette,
   PauseCircle,
   Play,
+  Plug,
   Presentation,
   Radio,
   RefreshCw,
@@ -37,6 +38,7 @@ import {
 import { createPortal } from 'react-dom'
 import { AndromedaLogo } from '@/components/brand/AndromedaBrand'
 import { AndromedaOpenModelOllamaTab } from '@/components/brand/AndromedaOpenModelOllamaTab'
+import { AndromedaMcpConnectorsHub } from '@/components/brand/AndromedaMcpConnectorsHub'
 import { Button } from '@/components/ui/button'
 import { createBot, useBots } from '@/lib/bot-catalog'
 import { callBotGroupRpc } from '@/lib/bot-group-rpc'
@@ -67,6 +69,7 @@ type TabId =
   | 'enterprise'
   | 'video-studio'
   | 'openmodel-ollama'
+  | 'mcp-connectors'
 
 type FreefallTaskResponse = {
   ok?: boolean
@@ -929,6 +932,7 @@ export function FreefallWindowsButton({
                 {[
                   { id: 'guide' as const, label: '🧭 Guía Maestro', icon: Compass },
                   { id: 'openmodel-ollama' as const, label: '🦙 OpenModel & Ollama', icon: Cpu },
+                  { id: 'mcp-connectors' as const, label: '🔌 MCP & APIs', icon: Plug },
                   { id: 'freefall' as const, label: 'Freefall + HITL', icon: Monitor },
                   { id: 'council' as const, label: 'Consejo Multi-LLM', icon: Brain },
                   { id: 'org' as const, label: 'Org & Swarm', icon: Building2 },
@@ -3750,6 +3754,8 @@ export function FreefallWindowsButton({
                     onSelectModel={(modelId) => setGlobalModel(modelId)}
                   />
                 ) : null}
+
+                {tab === 'mcp-connectors' ? <AndromedaMcpConnectorsHub /> : null}
               </div>
             </div>
           </div>,

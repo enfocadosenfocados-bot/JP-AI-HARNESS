@@ -1,5 +1,5 @@
 import { execFileSync, spawn } from 'node:child_process'
-import { createHmac } from 'node:crypto'
+import { createHash, createHmac, randomBytes } from 'node:crypto'
 import { existsSync, mkdirSync, readdirSync, readFileSync, rmSync, statfsSync, writeFileSync } from 'node:fs'
 import { createServer, request as httpRequest, type IncomingMessage, type ServerResponse } from 'node:http'
 import { cpus, freemem, homedir, totalmem } from 'node:os'
@@ -11,7 +11,7 @@ const OLLAMA_BASE = (process.env.OLLAMA_HOST || 'http://127.0.0.1:11434').replac
 const FREELMMAPI_BASE = (process.env.FREELMMAPI_BASE_URL || 'http://127.0.0.1:3001/v1').replace(/\/+$/, '')
 const REMOTE_WEB_URL = process.env.ANDROMEDA_WEB_URL || 'http://77.216.162.95:4880'
 const LICENSE_SECRET = process.env.ANDROMEDA_LICENSE_SECRET || 'andromeda-os-hmac-v1-signing-secret'
-const APP_VERSION = '2.0.4'
+const APP_VERSION = '2.0.5'
 
 const HOME_DIR = homedir()
 const ANDROMEDA_DIR = join(HOME_DIR, '.andromeda')
@@ -20,6 +20,7 @@ const REGISTRY_PATH = join(ANDROMEDA_DIR, 'hub_registry.json')
 const LICENSE_PATH = join(ANDROMEDA_DIR, 'license.json')
 const ACTIVE_MODEL_PATH = join(ANDROMEDA_DIR, 'active_model.json')
 const CACHE_PATH = join(ANDROMEDA_DIR, 'semantic_cache_node.json')
+const CONNECTORS_PATH = join(ANDROMEDA_DIR, 'connectors_node.json')
 const OLLAMA_KEEP_ALIVE = process.env.OLLAMA_KEEP_ALIVE || '30m'
 const SAFE_MODEL_RE = /^[a-zA-Z0-9._:/-]+$/
 
@@ -1016,7 +1017,7 @@ async function streamChatToSse(
     'Cache-Control': 'no-cache',
     Connection: 'keep-alive',
     'Access-Control-Allow-Origin': '*',
-    'Access-Control-Allow-Headers': 'Content-Type',
+    'Access-Control-Allow-Headers': 'Content-Type, Authorization',
     'Access-Control-Allow-Methods': 'GET, POST, OPTIONS'
   })
   const t0 = Date.now()
@@ -1134,6 +1135,118 @@ async function streamChatToSse(
   writeSse(res, { type: 'error', error: 'No se pudo obtener respuesta en streaming de ningún proveedor.' })
   res.end()
 }
+
+
+type NodeConnector = {
+  slug: string
+  name: string
+  kind: 'mcp-stdio' | 'mcp-http' | 'rest-api'
+  description: string
+  config: Record<string, unknown>
+  tools: Array<{ name: string; description?: string }>
+  lastStatus: string
+  lastError: string
+  createdAt: string
+}
+
+type NodeApiKey = {
+  keyId: string
+  label: string
+  keyPrefix: string
+  keyHash: string
+  revoked: boolean
+  createdAt: string
+  lastUsedAt: string
+}
+
+type ConnectorsStore = {
+  connectors: NodeConnector[]
+  apiKeys: NodeApiKey[]
+  logs: Array<{ id: number; slug: string; tool_name: string; ok: number; latency_ms: number; summary: string; created_at: string }>
+}
+
+function loadConnectorsStore(): ConnectorsStore {
+  mkdirSync(ANDROMEDA_DIR, { recursive: true })
+  if (existsSync(CONNECTORS_PATH)) {
+    try {
+      const p = JSON.parse(readFileSync(CONNECTORS_PATH, 'utf8')) as Partial<ConnectorsStore>
+      if (Array.isArray(p.connectors)) {
+        return { connectors: p.connectors, apiKeys: Array.isArray(p.apiKeys) ? p.apiKeys : [], logs: Array.isArray(p.logs) ? p.logs : [] }
+      }
+    } catch {
+      // reset
+    }
+  }
+  const now = new Date().toISOString()
+  const seeded: ConnectorsStore = {
+    connectors: [
+      {
+        slug: 'andromeda-self-mcp',
+        name: 'ANDROMEDA OS Native MCP Server',
+        kind: 'mcp-http',
+        description: 'Servidor HTTP MCP nativo de ANDROMEDA OS (tools/list, tools/call).',
+        config: { url: `http://${BRIDGE_HOST}:${BRIDGE_PORT}/mcp`, headers: {} },
+        tools: [],
+        lastStatus: 'ready',
+        lastError: '',
+        createdAt: now
+      },
+      {
+        slug: 'github-public-api',
+        name: 'GitHub REST API Pública',
+        kind: 'rest-api',
+        description: 'Consulta repositorios y releases reales de GitHub.',
+        config: {
+          baseUrl: 'https://api.github.com',
+          authType: 'none',
+          headers: { Accept: 'application/vnd.github+json', 'User-Agent': 'andromeda-os' },
+          endpoints: [
+            { name: 'get_repo', method: 'GET', path: '/repos/{owner}/{repo}' },
+            { name: 'list_releases', method: 'GET', path: '/repos/{owner}/{repo}/releases' }
+          ]
+        },
+        tools: [
+          { name: 'get_repo', description: 'GET /repos/{owner}/{repo}' },
+          { name: 'list_releases', description: 'GET /repos/{owner}/{repo}/releases' }
+        ],
+        lastStatus: 'ready',
+        lastError: '',
+        createdAt: now
+      }
+    ],
+    apiKeys: [],
+    logs: []
+  }
+  writeFileSync(CONNECTORS_PATH, JSON.stringify(seeded, null, 2), 'utf8')
+  return seeded
+}
+
+function saveConnectorsStore(s: ConnectorsStore): void {
+  mkdirSync(ANDROMEDA_DIR, { recursive: true })
+  writeFileSync(CONNECTORS_PATH, JSON.stringify(s, null, 2), 'utf8')
+}
+
+function verifyNodeBearer(authHeader: string): { ok: boolean; error?: string } {
+  const hdr = (authHeader || '').trim()
+  if (!hdr) return { ok: true }
+  if (!hdr.toLowerCase().startsWith('bearer ')) return { ok: false, error: 'Usa Authorization: Bearer <ANDR-API-...>' }
+  const token = hdr.slice(7).trim()
+  if (!token) return { ok: false, error: 'Token vacío' }
+  const hash = createHash('sha256').update(token).digest('hex')
+  const st = loadConnectorsStore()
+  const found = st.apiKeys.find((k) => k.keyHash === hash && !k.revoked)
+  if (!found) return { ok: false, error: 'API Key inválida o revocada.' }
+  found.lastUsedAt = new Date().toISOString()
+  saveConnectorsStore(st)
+  return { ok: true }
+}
+
+const NODE_MCP_TOOLS = [
+  { name: 'andromeda_list_skills', description: 'Lista skills y plugins del Hub local.', inputSchema: { type: 'object', properties: {} } },
+  { name: 'andromeda_list_models', description: 'Lista modelos gratuitos y Ollama instalados.', inputSchema: { type: 'object', properties: {} } },
+  { name: 'andromeda_list_connectors', description: 'Lista conectores MCP y REST API.', inputSchema: { type: 'object', properties: {} } },
+  { name: 'andromeda_chat', description: 'Envía un prompt al router de ANDROMEDA OS.', inputSchema: { type: 'object', properties: { prompt: { type: 'string' }, model: { type: 'string' } }, required: ['prompt'] } }
+]
 
 function loadRegistry(): Record<string, HubRecord> {
   mkdirSync(ANDROMEDA_DIR, { recursive: true })
@@ -1302,7 +1415,7 @@ function sendJson(res: ServerResponse, code: number, payload: unknown): void {
     'Content-Type': 'application/json; charset=utf-8',
     'Content-Length': String(body.length),
     'Access-Control-Allow-Origin': '*',
-    'Access-Control-Allow-Headers': 'Content-Type',
+    'Access-Control-Allow-Headers': 'Content-Type, Authorization',
     'Access-Control-Allow-Methods': 'GET, POST, OPTIONS'
   })
   res.end(body)
@@ -1338,7 +1451,7 @@ export function startEmbeddedAndromedaBridge(): void {
       if (req.method === 'OPTIONS') {
         res.writeHead(204, {
           'Access-Control-Allow-Origin': '*',
-          'Access-Control-Allow-Headers': 'Content-Type',
+          'Access-Control-Allow-Headers': 'Content-Type, Authorization',
           'Access-Control-Allow-Methods': 'GET, POST, OPTIONS'
         })
         res.end()
@@ -1515,6 +1628,234 @@ export function startEmbeddedAndromedaBridge(): void {
             macos: 'brew install ollama',
             windows: 'winget install Ollama.Ollama'
           }
+        })
+        return
+      }
+
+
+      // --- MCP & REST API Connectors + Native MCP Server + OpenAI /v1/* ---
+      if (path === '/connectors') {
+        const st = loadConnectorsStore()
+        sendJson(res, 200, {
+          ok: true,
+          count: st.connectors.length,
+          connectors: st.connectors.map((c) => ({ ...c, toolsCount: c.tools.length, mentionTag: `@${c.slug}` }))
+        })
+        return
+      }
+      if (path === '/connectors/logs') {
+        sendJson(res, 200, { ok: true, logs: loadConnectorsStore().logs })
+        return
+      }
+      if (path === '/connectors/register' && req.method === 'POST') {
+        const body = await readBody(req)
+        const name = String(body.name || body.slug || '').trim()
+        if (!name) {
+          sendJson(res, 400, { ok: false, error: 'Nombre obligatorio.' })
+          return
+        }
+        const slug = slugify(String(body.slug || name))
+        const kind = (String(body.kind || 'mcp-http') as 'mcp-stdio' | 'mcp-http' | 'rest-api')
+        const st = loadConnectorsStore()
+        const cfg = (typeof body.config === 'object' && body.config) ? (body.config as Record<string, unknown>) : { url: body.url, baseUrl: body.baseUrl, command: body.command, args: body.args, endpoints: body.endpoints }
+        const rec: NodeConnector = { slug, name, kind, description: String(body.description || ''), config: cfg, tools: [], lastStatus: 'untested', lastError: '', createdAt: new Date().toISOString() }
+        st.connectors = [rec, ...st.connectors.filter((c) => c.slug !== slug)]
+        saveConnectorsStore(st)
+        sendJson(res, 200, { ok: true, connector: { ...rec, toolsCount: 0, mentionTag: `@${slug}` } })
+        return
+      }
+      if (path === '/connectors/import-claude' && req.method === 'POST') {
+        const body = await readBody(req)
+        try {
+          const parsed = typeof body.json === 'string' ? JSON.parse(body.json) : (body.mcpServers ? body : body.json)
+          const servers = (parsed?.mcpServers || parsed) as Record<string, Record<string, unknown>>
+          const st = loadConnectorsStore()
+          let count = 0
+          for (const [k, spec] of Object.entries(servers || {})) {
+            if (!spec || typeof spec !== 'object') continue
+            const slug = slugify(k)
+            const kind = spec.url ? 'mcp-http' : 'mcp-stdio'
+            st.connectors = [{ slug, name: k, kind, description: 'Importado de JSON Claude', config: spec, tools: [], lastStatus: 'untested', lastError: '', createdAt: new Date().toISOString() }, ...st.connectors.filter((c) => c.slug !== slug)]
+            count += 1
+          }
+          saveConnectorsStore(st)
+          sendJson(res, 200, { ok: true, importedCount: count })
+        } catch (err) {
+          sendJson(res, 400, { ok: false, error: (err as Error).message })
+        }
+        return
+      }
+      if (path === '/connectors/delete' && req.method === 'POST') {
+        const body = await readBody(req)
+        const slug = slugify(String(body.slug || ''))
+        const st = loadConnectorsStore()
+        st.connectors = st.connectors.filter((c) => c.slug !== slug)
+        saveConnectorsStore(st)
+        sendJson(res, 200, { ok: true, slug, deleted: true })
+        return
+      }
+      if (path === '/connectors/test' && req.method === 'POST') {
+        const body = await readBody(req)
+        const slug = slugify(String(body.slug || ''))
+        const st = loadConnectorsStore()
+        const c = st.connectors.find((x) => x.slug === slug)
+        if (!c) {
+          sendJson(res, 404, { ok: false, error: 'Conector no encontrado' })
+          return
+        }
+        const t0 = Date.now()
+        try {
+          if (c.kind === 'mcp-http' && c.config.url) {
+            const r = await fetch(String(c.config.url), { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ jsonrpc: '2.0', id: 1, method: 'tools/list', params: {} }) })
+            const j = (await r.json()) as { result?: { tools?: Array<{ name: string; description?: string }> } }
+            c.tools = j.result?.tools || []
+            c.lastStatus = r.ok ? 'online' : 'error'
+          } else if (c.kind === 'rest-api' && c.config.baseUrl) {
+            const r = await fetch(String(c.config.baseUrl), { headers: { 'User-Agent': 'andromeda-os' } })
+            c.lastStatus = r.status < 500 ? 'online' : 'error'
+          } else {
+            c.lastStatus = 'ready'
+          }
+          saveConnectorsStore(st)
+          sendJson(res, 200, { ok: c.lastStatus !== 'error', slug, tools: c.tools, toolsCount: c.tools.length, latencyMs: Date.now() - t0 })
+        } catch (err) {
+          c.lastStatus = 'error'
+          c.lastError = (err as Error).message
+          saveConnectorsStore(st)
+          sendJson(res, 200, { ok: false, slug, error: c.lastError, latencyMs: Date.now() - t0 })
+        }
+        return
+      }
+      if (path === '/api-keys') {
+        const st = loadConnectorsStore()
+        sendJson(res, 200, { ok: true, keys: st.apiKeys.map(({ keyHash: _h, ...rest }) => rest) })
+        return
+      }
+      if (path === '/api-keys/create' && req.method === 'POST') {
+        const body = await readBody(req)
+        const rawKey = `ANDR-API-${randomBytes(18).toString('base64url')}`
+        const rec: NodeApiKey = {
+          keyId: `k_${randomBytes(6).toString('hex')}`,
+          label: String(body.label || 'External Client').slice(0, 80),
+          keyPrefix: rawKey.slice(0, 15) + '...',
+          keyHash: createHash('sha256').update(rawKey).digest('hex'),
+          revoked: false,
+          createdAt: new Date().toISOString(),
+          lastUsedAt: ''
+        }
+        const st = loadConnectorsStore()
+        st.apiKeys.unshift(rec)
+        saveConnectorsStore(st)
+        sendJson(res, 200, { ok: true, keyId: rec.keyId, label: rec.label, apiKey: rawKey, keyPrefix: rec.keyPrefix })
+        return
+      }
+      if (path === '/api-keys/revoke' && req.method === 'POST') {
+        const body = await readBody(req)
+        const st = loadConnectorsStore()
+        const k = st.apiKeys.find((x) => x.keyId === String(body.keyId || ''))
+        if (k) k.revoked = true
+        saveConnectorsStore(st)
+        sendJson(res, 200, { ok: true, revoked: Boolean(k) })
+        return
+      }
+      if (path === '/mcp/config') {
+        const base = `http://${BRIDGE_HOST}:${BRIDGE_PORT}`
+        const cfg = { mcpServers: { 'andromeda-os': { url: `${base}/mcp`, headers: { Authorization: 'Bearer TU_API_KEY_ANDR_API' } } } }
+        sendJson(res, 200, {
+          ok: true,
+          mcpUrl: `${base}/mcp`,
+          openApiUrl: `${base}/api/v1/openapi.json`,
+          openAiBaseUrl: `${base}/v1`,
+          toolsCount: NODE_MCP_TOOLS.length,
+          tools: NODE_MCP_TOOLS,
+          claudeDesktopConfig: JSON.stringify(cfg, null, 2),
+          cursorMcpJson: JSON.stringify(cfg, null, 2),
+          pythonOpenAiSnippet: `from openai import OpenAI\nclient = OpenAI(base_url="${base}/v1", api_key="TU_API_KEY_ANDR_API")\n`,
+          curlMcpSnippet: `curl -sS -X POST "${base}/mcp" -H "Content-Type: application/json" -d '{"jsonrpc":"2.0","id":1,"method":"tools/list","params":{}}'`
+        })
+        return
+      }
+      if (path === '/api/v1/openapi.json') {
+        const base = `http://${BRIDGE_HOST}:${BRIDGE_PORT}`
+        sendJson(res, 200, {
+          openapi: '3.0.3',
+          info: { title: 'ANDROMEDA OS MCP & External API Gateway', version: APP_VERSION },
+          servers: [{ url: base }],
+          paths: { '/mcp': { post: { summary: 'MCP HTTP Server' } }, '/v1/models': { get: { summary: 'List models' } }, '/v1/chat/completions': { post: { summary: 'Chat completions' } } }
+        })
+        return
+      }
+      if (path === '/mcp' && req.method === 'POST') {
+        const auth = verifyNodeBearer(String(req.headers.authorization || ''))
+        if (!auth.ok) {
+          sendJson(res, 401, { jsonrpc: '2.0', error: { code: -32001, message: auth.error } })
+          return
+        }
+        const body = await readBody(req)
+        const method = String(body.method || '')
+        const id = body.id ?? null
+        if (method === 'initialize') {
+          sendJson(res, 200, { jsonrpc: '2.0', id, result: { protocolVersion: '2024-11-05', capabilities: { tools: { listChanged: false } }, serverInfo: { name: 'andromeda-os', version: APP_VERSION } } })
+          return
+        }
+        if (method === 'ping' || method === 'notifications/initialized') {
+          sendJson(res, 200, { jsonrpc: '2.0', id, result: {} })
+          return
+        }
+        if (method === 'tools/list') {
+          sendJson(res, 200, { jsonrpc: '2.0', id, result: { tools: NODE_MCP_TOOLS } })
+          return
+        }
+        if (method === 'tools/call') {
+          const params = (body.params || {}) as { name?: string; arguments?: Record<string, unknown> }
+          let out: unknown = {}
+          if (params.name === 'andromeda_list_skills') out = buildHubItems(new URLSearchParams())
+          else if (params.name === 'andromeda_list_models') out = await buildOpenModelsStatus()
+          else if (params.name === 'andromeda_list_connectors') out = loadConnectorsStore().connectors
+          else if (params.name === 'andromeda_chat') out = await runChatInference(String(params.arguments?.model || 'freellmapi/auto-free'), 'Eres ANDROMEDA OS.', String(params.arguments?.prompt || 'Hola'))
+          else {
+            sendJson(res, 200, { jsonrpc: '2.0', id, result: { content: [{ type: 'text', text: 'Tool no soportada en puente embebido.' }], isError: true } })
+            return
+          }
+          sendJson(res, 200, { jsonrpc: '2.0', id, result: { content: [{ type: 'text', text: JSON.stringify(out) }], isError: false } })
+          return
+        }
+        sendJson(res, 200, { jsonrpc: '2.0', id, error: { code: -32601, message: `Method not found: ${method}` } })
+        return
+      }
+      if (path === '/v1/models') {
+        const auth = verifyNodeBearer(String(req.headers.authorization || ''))
+        if (!auth.ok) {
+          sendJson(res, 401, { error: { message: auth.error } })
+          return
+        }
+        const st = await buildOpenModelsStatus()
+        const nowTs = Math.floor(Date.now() / 1000)
+        sendJson(res, 200, { object: 'list', data: st.models.map((m) => ({ id: m.id, object: 'model', created: nowTs, owned_by: m.provider })) })
+        return
+      }
+      if (path === '/v1/chat/completions' && req.method === 'POST') {
+        const auth = verifyNodeBearer(String(req.headers.authorization || ''))
+        if (!auth.ok) {
+          sendJson(res, 401, { error: { message: auth.error } })
+          return
+        }
+        const body = await readBody(req)
+        const msgs = Array.isArray(body.messages) ? (body.messages as Array<{ role?: string; content?: string }>) : []
+        const sysP = msgs.filter((m) => m.role === 'system').map((m) => String(m.content || '')).join('\n') || 'Eres ANDROMEDA OS.'
+        const usrP = msgs.filter((m) => m.role !== 'system').map((m) => String(m.content || '')).join('\n') || 'Hola'
+        const modelId = String(body.model || 'freellmapi/auto-free')
+        if (body.stream === true) {
+          await streamChatToSse(res, modelId, sysP, usrP, Number(body.max_tokens || 400), true)
+          return
+        }
+        const out = await runChatInference(modelId, sysP, usrP, Number(body.max_tokens || 400))
+        sendJson(res, 200, {
+          id: `chatcmpl-${randomBytes(6).toString('hex')}`,
+          object: 'chat.completion',
+          created: Math.floor(Date.now() / 1000),
+          model: out.providerUsed || modelId,
+          choices: [{ index: 0, message: { role: 'assistant', content: out.reply || out.error || '' }, finish_reason: 'stop' }]
         })
         return
       }

@@ -184,11 +184,11 @@ SEED_MARKETPLACE_ITEMS = [
 ]
 
 DEFAULT_CONFIG = {
-    "latest_version": "2.0.4",
-    "release_notes": "ANDROMEDA OS v2.0.4: 0% branding Orca en menús nativos/tray/i18n, auto-actualizador real conectado a GitHub Releases (app-update.yml + delta .blockmap) y auditoría E2E completa de todos los módulos.",
-    "win_url": f"{GITHUB_RELEASES}/latest/download/ANDROMEDA-OS-Setup-2.0.4.exe",
-    "linux_url": f"{GITHUB_RELEASES}/latest/download/ANDROMEDA-OS-2.0.4.AppImage",
-    "mac_url": f"{GITHUB_RELEASES}/latest/download/ANDROMEDA-OS-2.0.4.dmg",
+    "latest_version": "2.0.5",
+    "release_notes": "ANDROMEDA OS v2.0.5: 0% branding Orca en menús nativos/tray/i18n, auto-actualizador real conectado a GitHub Releases (app-update.yml + delta .blockmap) y auditoría E2E completa de todos los módulos.",
+    "win_url": f"{GITHUB_RELEASES}/latest/download/ANDROMEDA-OS-Setup-2.0.5.exe",
+    "linux_url": f"{GITHUB_RELEASES}/latest/download/ANDROMEDA-OS-2.0.5.AppImage",
+    "mac_url": f"{GITHUB_RELEASES}/latest/download/ANDROMEDA-OS-2.0.5.dmg",
     "stripe_secret_key": os.environ.get("STRIPE_SECRET_KEY", ""),
     "stripe_webhook_secret": os.environ.get("STRIPE_WEBHOOK_SECRET", ""),
     "stripe_price_pro": os.environ.get("STRIPE_PRICE_PRO", ""),

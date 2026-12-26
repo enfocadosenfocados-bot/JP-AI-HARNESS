@@ -101,6 +101,25 @@ from freefall.andromeda_guide import guide_chat_stream
 from freefall.model_router_catalog import stream_llm_with_model
 from freefall.persistent_swarm_queue import get_swarm_queue_status
 from freefall.semantic_cache import clear_cache, get_cache_stats, prewarm_ollama_model
+from freefall.mcp_api_connectors import (
+    call_connector_tool,
+    create_api_key,
+    delete_connector,
+    get_connector_logs,
+    get_mcp_client_snippets,
+    get_openapi_spec,
+    handle_mcp_jsonrpc,
+    import_claude_mcp_json,
+    list_api_keys,
+    list_connectors,
+    openai_chat_completions,
+    openai_chat_completions_stream,
+    openai_list_models,
+    register_connector,
+    revoke_api_key,
+    test_and_discover_connector,
+    verify_bearer_token,
+)
 from freefall.openmodel_manager import (
     delete_ollama_model,
     get_install_ollama_info,
@@ -651,7 +670,7 @@ class FreefallWinHandler(BaseHTTPRequestHandler):
     def _cors_headers(self) -> None:
         self.send_header("Access-Control-Allow-Origin", "*")
         self.send_header("Access-Control-Allow-Methods", "GET, POST, OPTIONS")
-        self.send_header("Access-Control-Allow-Headers", "Content-Type")
+        self.send_header("Access-Control-Allow-Headers", "Content-Type, Authorization")
 
     def _send_json(self, code: int, payload: dict) -> None:
         raw = json.dumps(payload).encode("utf-8")
@@ -877,6 +896,30 @@ class FreefallWinHandler(BaseHTTPRequestHandler):
             return
         if self.path == "/swarm/queue":
             self._send_json(200, get_swarm_queue_status())
+            return
+        if self.path == "/connectors":
+            self._send_json(200, list_connectors())
+            return
+        if self.path == "/connectors/logs":
+            self._send_json(200, get_connector_logs())
+            return
+        if self.path == "/api-keys":
+            self._send_json(200, list_api_keys())
+            return
+        if self.path == "/mcp/config":
+            host_hdr = self.headers.get("Host") or "127.0.0.1:4849"
+            self._send_json(200, get_mcp_client_snippets(f"http://{host_hdr}"))
+            return
+        if self.path == "/api/v1/openapi.json":
+            host_hdr = self.headers.get("Host") or "127.0.0.1:4849"
+            self._send_json(200, get_openapi_spec(f"http://{host_hdr}"))
+            return
+        if self.path == "/v1/models":
+            auth = verify_bearer_token(self.headers.get("Authorization", ""))
+            if not auth.get("ok"):
+                self._send_json(401, {"error": {"message": auth.get("error"), "type": "auth_error"}})
+                return
+            self._send_json(200, openai_list_models())
             return
         if self.path == "/video/status":
             self._send_json(200, get_video_studio_status())
@@ -1618,6 +1661,52 @@ class FreefallWinHandler(BaseHTTPRequestHandler):
             return
         if self.path == "/cache/clear":
             self._send_json(200, clear_cache())
+            return
+        if self.path == "/connectors/register":
+            self._send_json(200, register_connector(body))
+            return
+        if self.path == "/connectors/import-claude":
+            self._send_json(200, import_claude_mcp_json(body.get("json", body)))
+            return
+        if self.path == "/connectors/delete":
+            self._send_json(200, delete_connector(str(body.get("slug", ""))))
+            return
+        if self.path == "/connectors/test":
+            self._send_json(200, test_and_discover_connector(str(body.get("slug", ""))))
+            return
+        if self.path == "/connectors/call":
+            self._send_json(200, call_connector_tool(str(body.get("slug", "")), str(body.get("tool", body.get("endpoint", ""))), body.get("arguments") if isinstance(body.get("arguments"), dict) else {}))
+            return
+        if self.path == "/api-keys/create":
+            self._send_json(200, create_api_key(str(body.get("label", "External Client")), body.get("scopes") if isinstance(body.get("scopes"), list) else None))
+            return
+        if self.path == "/api-keys/revoke":
+            self._send_json(200, revoke_api_key(str(body.get("keyId", ""))))
+            return
+        if self.path == "/mcp":
+            auth = verify_bearer_token(self.headers.get("Authorization", ""))
+            if not auth.get("ok"):
+                self._send_json(401, {"jsonrpc": "2.0", "id": body.get("id"), "error": {"code": -32001, "message": auth.get("error")}})
+                return
+            self._send_json(200, handle_mcp_jsonrpc(body))
+            return
+        if self.path == "/v1/chat/completions":
+            auth = verify_bearer_token(self.headers.get("Authorization", ""))
+            if not auth.get("ok"):
+                self._send_json(401, {"error": {"message": auth.get("error"), "type": "auth_error"}})
+                return
+            if body.get("stream") is True:
+                self._begin_sse()
+                for chunk in openai_chat_completions_stream(body):
+                    if not self._write_sse(chunk):
+                        break
+                try:
+                    self.wfile.write(b"data: [DONE]\n\n")
+                    self.wfile.flush()
+                except Exception:
+                    pass
+                return
+            self._send_json(200, openai_chat_completions(body))
             return
         self._send_json(404, {"ok": False, "error": "Not found"})
 
