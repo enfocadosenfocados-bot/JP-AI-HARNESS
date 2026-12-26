@@ -216,7 +216,9 @@ from freefall.andromeda_enterprise import (
     vault_list_secrets,
     vault_set_secret,
 )
+from freefall.platform_preferences import get_platform_language_info, set_platform_language
 from freefall.andromeda_guide import (
+    list_guide_tools,
     guide_chat,
     guide_execute_all_pending,
     guide_execute_step,
@@ -1031,6 +1033,12 @@ class FreefallWinHandler(BaseHTTPRequestHandler):
             jid = self.path.split("/cybersecurity-lab/status/", 1)[1].split("?", 1)[0]
             self._send_json(200, get_cyber_job(jid))
             return
+        if self.path == "/settings/language":
+            self._send_json(200, get_platform_language_info())
+            return
+        if self.path == "/guide/tools":
+            self._send_json(200, list_guide_tools())
+            return
         self._send_json(404, {"ok": False, "error": "Not found"})
 
     def do_POST(self):  # noqa: N802
@@ -1403,6 +1411,8 @@ class FreefallWinHandler(BaseHTTPRequestHandler):
                     prompt=str(body.get("prompt", "")),
                     plugin_name=str(body.get("pluginName", "")),
                     model_id=str(body.get("modelId", "auto") or "auto"),
+                    language=str(body.get("language", "") or ""),
+                    auto_execute=bool(body.get("autoExecute", False)),
                 ),
             )
             return
@@ -1600,7 +1610,7 @@ class FreefallWinHandler(BaseHTTPRequestHandler):
             self._send_json(200, guide_execute_all_pending())
             return
         if self.path == "/guide/reset":
-            self._send_json(200, reset_guide_state())
+            self._send_json(200, reset_guide_state(lang=str(body.get("language", "") or "") or None))
             return
         if self.path == "/video/youtube-script":
             self._send_json(
@@ -1694,7 +1704,7 @@ class FreefallWinHandler(BaseHTTPRequestHandler):
             return
         if self.path == "/guide/chat-stream":
             self._begin_sse()
-            for ev in guide_chat_stream(str(body.get("message", "")), model_id=str(body.get("modelId", "auto") or "auto")):
+            for ev in guide_chat_stream(str(body.get("message", "")), model_id=str(body.get("modelId", "auto") or "auto"), language=str(body.get("language", "") or "")):
                 if not self._write_sse(ev):
                     break
             return
@@ -1852,6 +1862,12 @@ class FreefallWinHandler(BaseHTTPRequestHandler):
             return
         if self.path == "/cybersecurity-lab/deploy":
             self._send_json(200, deploy_cyber_team(str(body.get("teamId") or body.get("jobId") or "")))
+            return
+        if self.path == "/settings/language":
+            res_lang = set_platform_language(str(body.get("language") or "es"))
+            if body.get("resetWelcome"):
+                reset_guide_state(lang=res_lang["language"])
+            self._send_json(200, res_lang)
             return
         self._send_json(404, {"ok": False, "error": "Not found"})
 

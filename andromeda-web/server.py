@@ -184,11 +184,11 @@ SEED_MARKETPLACE_ITEMS = [
 ]
 
 DEFAULT_CONFIG = {
-    "latest_version": "2.0.6",
-    "release_notes": "ANDROMEDA OS v2.0.6: Blood Browser (v0.1.2, 26 MB sin Chromium, 34x menos RAM, MCP + menú +), investigación exhaustiva multilingüe (ES/EN/ZH-Baidu/FR/DE/JA/PT) con traducción y auto-limpieza, pestaña Research & Investigation multi-país (PubMed, ClinicalTrials, OpenAlex CN/EU/US, Europe PMC, arXiv, Crossref + evolución v1→v2→v3) y pestaña Cybersecurity & Hacking (repos GitHub + Ollama local uncensored).",
-    "win_url": f"{GITHUB_RELEASES}/latest/download/ANDROMEDA-OS-Setup-2.0.6.exe",
-    "linux_url": f"{GITHUB_RELEASES}/latest/download/ANDROMEDA-OS-2.0.6.AppImage",
-    "mac_url": f"{GITHUB_RELEASES}/latest/download/ANDROMEDA-OS-2.0.6.dmg",
+    "latest_version": "2.0.7",
+    "release_notes": "ANDROMEDA OS v2.0.7: Guía Maestro omni-conectado (44 herramientas en 24 módulos), Mascota Flotante Virtual de Andromeda en esquina inferior derecha, selector global de idioma en 1 clic (ES/EN/PT/FR/DE/ZH/JA), íconos limpios y auditoría Loop Engineer 65/65 PASS.",
+    "win_url": f"{GITHUB_RELEASES}/latest/download/ANDROMEDA-OS-Setup-2.0.7.exe",
+    "linux_url": f"{GITHUB_RELEASES}/latest/download/ANDROMEDA-OS-2.0.7.AppImage",
+    "mac_url": f"{GITHUB_RELEASES}/latest/download/ANDROMEDA-OS-2.0.7.dmg",
     "stripe_secret_key": os.environ.get("STRIPE_SECRET_KEY", ""),
     "stripe_webhook_secret": os.environ.get("STRIPE_WEBHOOK_SECRET", ""),
     "stripe_price_pro": os.environ.get("STRIPE_PRICE_PRO", ""),

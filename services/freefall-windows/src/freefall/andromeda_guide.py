@@ -1,12 +1,14 @@
-"""ANDROMEDA OS — Guía Maestro Autónomo (Interactive Copilot Connected to All 17 Power Suite Modules).
+"""ANDROMEDA OS — Guía Maestro Autónomo v2.0.7 (Omni-Connected to ALL 44 Harness Tools).
 
-Proactively interviews the user step-by-step, advises which Andromeda Power Suite tools to use,
-builds an executable structured action plan, and executes ANY Andromeda module directly from the chat.
+Serves both the full-screen Guía Maestro tab AND the bottom-right Floating Andromeda Mascot.
+Supports multi-language responses (es, en, pt, fr, de, zh, ja), real SSE streaming,
+direct execution of every harness module, and full automated Plan Execution.
 """
 
 from __future__ import annotations
 
 import json
+import os
 import re
 import uuid
 from datetime import datetime, timezone
@@ -15,8 +17,13 @@ from typing import Any
 
 from freefall.advanced_harness_suite import (
     create_org_group,
+    list_org_groups,
+    list_playbooks,
     query_rag_memory,
+    reindex_rag_memory,
     run_karpathy_loop,
+    run_org_group_project,
+    run_playbook,
     smart_route_prompt,
 )
 from freefall.andromeda_enterprise import (
@@ -27,6 +34,7 @@ from freefall.andromeda_enterprise import (
     get_token_saver_status,
     kg_add_node,
     kg_query,
+    vault_delete_secret,
     vault_list_secrets,
     vault_set_secret,
 )
@@ -36,21 +44,194 @@ from freefall.andromeda_openclaw_dsh import (
     gateway_ingest,
     generate_slides_deck,
 )
-from freefall.bot_factory import architect_company_from_goal
-from freefall.harness_power_modules import SCHEDULER, run_multi_llm_council
+from freefall.bot_factory import architect_company_from_goal, parse_bots_spec, write_bot_files
+from freefall.harness_power_modules import HITL, MACRO_RECORDER, SCHEDULER, run_multi_llm_council
+from freefall.platform_preferences import (
+    SUPPORTED_UI_LANGS,
+    get_platform_language,
+    language_prompt_instruction,
+    normalize_platform_lang,
+    set_platform_language,
+)
 from freefall.security_auditor import audit_project_security
-from freefall.setup_automator import generate_setup_plan
+from freefall.setup_automator import (
+    generate_setup_plan,
+    get_setup_session,
+    resume_setup_session,
+    start_setup_session,
+    stop_setup_session,
+)
 from freefall.skill_learner import learn_skills_from_sources
 from freefall.super_company_builder import start_super_company_job
 from freefall.video_youtube_studio import generate_youtube_package, render_quick_mp4
 from freefall.web_skill_researcher import research_topic_to_skills
 
-
 GUIDE_STATE_PATH = ANDROMEDA_HOME / "guide_session.json"
+
+GUIDE_TOOLS_CATALOG: list[dict[str, str]] = [
+    # Navigation, Research & Science
+    {"tool": "blood_browser", "category": "Navegación & Ciencia", "desc": "Navegador headless ultra-ligero (~29 MB RAM): markdown, html, links, tables, extract, eval, screenshot, pdf, daemon start/stop, status."},
+    {"tool": "web_research", "category": "Navegación & Ciencia", "desc": "Investigación exhaustiva multilingüe (ES/EN/ZH-Baidu/FR/DE/JA/PT) con Blood Browser, Wikipedia, YouTube y PDFs + auto-limpieza."},
+    {"tool": "research_lab_start", "category": "Navegación & Ciencia", "desc": "Crea un Laboratorio Científico global multi-país (PubMed, ClinicalTrials, OpenAlex CN/EU/US, Europe PMC, arXiv, Crossref)."},
+    {"tool": "research_lab_evolve", "category": "Navegación & Ciencia", "desc": "Evoluciona un Laboratorio Científico existente a la siguiente iteración (v2, v3…)."},
+    {"tool": "research_lab_deploy", "category": "Navegación & Ciencia", "desc": "Despliega los bots especialistas de un Laboratorio Científico."},
+    # Cybersecurity & AppSec
+    {"tool": "cyber_search_repos", "category": "Ciberseguridad & AppSec", "desc": "Busca repositorios públicos de ciberseguridad en GitHub."},
+    {"tool": "cyber_ingest_repo", "category": "Ciberseguridad & AppSec", "desc": "Clona temporalmente un repo público de GitHub, sintetiza SKILL.md con Ollama local uncensored y borra el clon."},
+    {"tool": "cyber_team_start", "category": "Ciberseguridad & AppSec", "desc": "Crea un equipo defensivo/AppSec/Red-Blue autorizado."},
+    {"tool": "cyber_team_deploy", "category": "Ciberseguridad & AppSec", "desc": "Despliega los bots del equipo de ciberseguridad."},
+    {"tool": "security_audit", "category": "Ciberseguridad & AppSec", "desc": "Auditoría defensiva AppSec/SAST (OWASP Top 10, secretos, SQLi, XSS, IDOR)."},
+    # Companies, Bots & Skills
+    {"tool": "super_company", "category": "Empresas & Bots", "desc": "Construye una Super Empresa autónoma completa con investigación multilingüe, skills y auto-mejora."},
+    {"tool": "architect_company", "category": "Empresas & Bots", "desc": "Diseña organigrama de bots especialistas y prompts."},
+    {"tool": "bot_deploy", "category": "Empresas & Bots", "desc": "Escribe y despliega bots directamente en el workspace local."},
+    {"tool": "learn_skills", "category": "Empresas & Bots", "desc": "Convierte texto o URLs en una SKILL.md reutilizable."},
+    {"tool": "hub_plugins_skills", "category": "Empresas & Bots", "desc": "Lista, instala, publica o resuelve comandos / y @ del Hub de Plugins & Skills."},
+    # Models, MCP & Routing
+    {"tool": "openmodel_manage", "category": "Modelos & MCP", "desc": "Estado, selección, prewarm, test o pull de modelos Ollama y FreeLLMAPI Auto-Free (0 MB)."},
+    {"tool": "mcp_connectors", "category": "Modelos & MCP", "desc": "Lista, registra, prueba, invoca conectores MCP/REST API o crea API Keys."},
+    {"tool": "smart_router", "category": "Modelos & MCP", "desc": "Clasifica un prompt para optimizar costo y modelo."},
+    {"tool": "token_saver_status", "category": "Modelos & MCP", "desc": "Estado y ahorro real de tokens de lean-ctx (Rust)."},
+    # Automation & Execution
+    {"tool": "setup_plan", "category": "Automatización", "desc": "Genera checklist técnico dinámico de cuentas, APIs y pagos."},
+    {"tool": "setup_start_hitl", "category": "Automatización", "desc": "Inicia, consulta, reanuda o detiene una sesión Setup Auto HITL."},
+    {"tool": "freefall_automate", "category": "Automatización", "desc": "Estado Freefall y coordinador HITL (status, hitl_status, hitl_resume)."},
+    {"tool": "browser_use_run", "category": "Automatización", "desc": "Navegación autónoma con fallback instantáneo a Blood Browser."},
+    {"tool": "cron_schedule", "category": "Automatización", "desc": "Programa, lista, ejecuta ahora o elimina tareas recurrentes 24/7."},
+    {"tool": "macro_record", "category": "Automatización", "desc": "Inicia, detiene o consulta grabación de macros de flujo."},
+    {"tool": "org_create", "category": "Automatización", "desc": "Crea un grupo en Org & Swarm."},
+    {"tool": "org_run_project", "category": "Automatización", "desc": "Ejecuta un proyecto multi-agente paralelo con cola persistente SQLite."},
+    {"tool": "karpathy_loop", "category": "Automatización", "desc": "Ejecuta un loop de auto-mejora iterativo sobre una tarea."},
+    {"tool": "playbooks_sandbox", "category": "Automatización", "desc": "Lista o ejecuta playbooks y controla el sandbox local."},
+    # Knowledge, Content & Enterprise
+    {"tool": "council_debate", "category": "Estrategia & Contenido", "desc": "Debate estratégico entre 3 expertos (monetizacion, programacion, investigacion, growth, automatizacion, redteam)."},
+    {"tool": "creator_plugin", "category": "Estrategia & Contenido", "desc": "Crea e instala un micro-plugin/widget interactivo HTML/CSS/JS en el Canvas."},
+    {"tool": "generate_slides", "category": "Estrategia & Contenido", "desc": "Genera presentación ejecutiva navegable (Andromeda Slides)."},
+    {"tool": "video_youtube_script", "category": "Estrategia & Contenido", "desc": "Genera paquete viral de YouTube (títulos, guion, miniatura)."},
+    {"tool": "video_render_mp4", "category": "Estrategia & Contenido", "desc": "Renderiza video MP4 con voz neural gratuita y FFmpeg."},
+    {"tool": "gateway_send", "category": "Estrategia & Contenido", "desc": "Envía o prueba un mensaje omnicanal (WhatsApp, Telegram, Discord, Slack)."},
+    {"tool": "rag_memory", "category": "Enterprise & Memoria", "desc": "Indexa o consulta la memoria semántica RAG local."},
+    {"tool": "vault_secrets", "category": "Enterprise & Memoria", "desc": "Guarda, lista o elimina secretos cifrados AES-256 en Andromeda Vault."},
+    {"tool": "finance_entry", "category": "Enterprise & Memoria", "desc": "Registra ingresos o costos en Mission Control Financiero."},
+    {"tool": "finance_summary", "category": "Enterprise & Memoria", "desc": "Resumen financiero ROI en tiempo real."},
+    {"tool": "kg_add", "category": "Enterprise & Memoria", "desc": "Publica una decisión, lección o SOP en el Shared Knowledge Graph."},
+    {"tool": "kg_query", "category": "Enterprise & Memoria", "desc": "Consulta el Shared Knowledge Graph del equipo."},
+    {"tool": "audit_log", "category": "Enterprise & Memoria", "desc": "Registra o consulta eventos del Audit Trail."},
+    {"tool": "voice_mobile", "category": "Enterprise & Memoria", "desc": "Detecta URLs móviles PWA (LAN/Tailscale) y estado de voz."},
+    {"tool": "set_language", "category": "Enterprise & Memoria", "desc": "Cambia el idioma global del backend (es, en, pt, fr, de, zh, ja)."},
+]
+
+AVAILABLE_TOOLS_DOC = "\n".join(
+    f"{idx}. {item['tool']} [{item['category']}]: {item['desc']}"
+    for idx, item in enumerate(GUIDE_TOOLS_CATALOG, start=1)
+)
+
+_WELCOME_COPY: dict[str, dict[str, Any]] = {
+    "es": {
+        "text": (
+            "¡Hola! Soy **Andromeda**, tu **Asistente Virtual y Guía Maestro**.\n\n"
+            "Estoy conectado a **TODAS las funciones de ANDROMEDA OS (44 herramientas en 24 módulos)**: "
+            "Super Empresas, Research Científico Multi-País, Ciberseguridad + GitHub/Ollama Uncensored, "
+            "Blood Browser, OpenModel & Ollama, MCP & APIs, Automatizaciones (Cron, Setup HITL, Macros, Swarm, Karpathy), "
+            "Vault, Finanzas, Video Studio y cambio de idioma.\n\n"
+            "**¿Qué quieres construir o automatizar hoy?**"
+        ),
+        "replies": [
+            "Crear una Super Empresa autónoma",
+            "Iniciar investigación científica multi-país",
+            "Crear equipo de ciberseguridad con GitHub",
+            "Configurar automatizaciones y cron 24/7",
+        ],
+    },
+    "en": {
+        "text": (
+            "Hi! I am **Andromeda**, your **Virtual Assistant and Master Guide**.\n\n"
+            "I am connected to **ALL ANDROMEDA OS features (44 tools across 24 modules)**: "
+            "Super Companies, Multi-Country Scientific Research, Cybersecurity + GitHub/Ollama Uncensored, "
+            "Blood Browser, OpenModel & Ollama, MCP & APIs, Automations (Cron, Setup HITL, Macros, Swarm, Karpathy), "
+            "Vault, Finance, Video Studio, and instant language switching.\n\n"
+            "**What would you like to build or automate today?**"
+        ),
+        "replies": [
+            "Create an autonomous Super Company",
+            "Start multi-country scientific research",
+            "Build a cybersecurity team from GitHub",
+            "Set up 24/7 cron & HITL automations",
+        ],
+    },
+    "pt": {
+        "text": (
+            "Olá! Sou **Andromeda**, sua **Assistente Virtual e Guia Mestre**.\n\n"
+            "Estou conectada a **TODAS as funções do ANDROMEDA OS (44 ferramentas em 24 módulos)**. "
+            "Diga o que deseja criar, pesquisar ou automatizar e eu monto e executo o plano para você."
+        ),
+        "replies": [
+            "Criar uma Super Empresa autônoma",
+            "Iniciar pesquisa científica global",
+            "Criar equipe de cibersegurança",
+            "Configurar automações 24/7",
+        ],
+    },
+    "fr": {
+        "text": (
+            "Bonjour ! Je suis **Andromeda**, votre **Assistant Virtuel et Guide Maître**.\n\n"
+            "Je suis connecté à **TOUTES les fonctions d'ANDROMEDA OS (44 outils sur 24 modules)**. "
+            "Dites-moi ce que vous souhaitez construire, rechercher ou automatiser."
+        ),
+        "replies": [
+            "Créer une Super Entreprise autonome",
+            "Lancer une recherche scientifique mondiale",
+            "Créer une équipe cybersécurité",
+            "Configurer des automatisations 24/7",
+        ],
+    },
+    "de": {
+        "text": (
+            "Hallo! Ich bin **Andromeda**, dein **Virtueller Assistent und Master Guide**.\n\n"
+            "Ich bin mit **ALLEN Funktionen von ANDROMEDA OS (44 Tools in 24 Modulen)** verbunden. "
+            "Sag mir einfach, was wir heute bauen oder automatisieren sollen."
+        ),
+        "replies": [
+            "Autonomes Super-Unternehmen erstellen",
+            "Globale Forschung starten",
+            "Cybersecurity-Team erstellen",
+            "24/7-Automatisierungen einrichten",
+        ],
+    },
+    "zh": {
+        "text": (
+            "你好！我是 **Andromeda**，你的**虚拟助手与总向导**。\n\n"
+            "我已连接 **ANDROMEDA OS 的全部功能（24 个模块、44 个可执行工具）**。"
+            "告诉我你想构建、研究或自动化的任务，我将为你规划并直接执行。"
+        ),
+        "replies": [
+            "创建自动化超级公司",
+            "启动多国科学研究实验室",
+            "创建 GitHub 网络安全团队",
+            "配置 24/7 定时自动化",
+        ],
+    },
+    "ja": {
+        "text": (
+            "こんにちは！**Andromeda**（バーチャルアシスタント＆マスターガイド）です。\n\n"
+            "**ANDROMEDA OS の全機能（24 モジュール・44 ツール）**に接続されています。"
+            "構築・研究・自動化したい内容を教えてください。"
+        ),
+        "replies": [
+            "自律型スーパー企業を作成",
+            "多国間科学研究を開始",
+            "サイバーセキュリティチームを構築",
+            "24/7 自動化を設定",
+        ],
+    },
+}
+
+
+def _now_iso() -> str:
+    return datetime.now(timezone.utc).isoformat()
 
 
 def _detect_live_mobile_urls() -> dict[str, str]:
-    import os
     import shutil
     import socket
     import subprocess
@@ -64,7 +245,6 @@ def _detect_live_mobile_urls() -> dict[str, str]:
         s.close()
     except Exception:
         pass
-
     tailscale_ip = ""
     if shutil.which("tailscale"):
         try:
@@ -75,7 +255,6 @@ def _detect_live_mobile_urls() -> dict[str, str]:
                     tailscale_ip = lines[0]
         except Exception:
             pass
-
     return {
         "port": port,
         "lanUrl": f"http://{lan_ip}:{port}/mobile",
@@ -84,58 +263,37 @@ def _detect_live_mobile_urls() -> dict[str, str]:
     }
 
 
-AVAILABLE_TOOLS_DOC = """
-HERRAMIENTAS EJECUTABLES DE LA SUITE AUTÓNOMA DE PODER DE ANDROMEDA OS:
-1. super_company: Crea una Super Empresa completa (investiga Web/YouTube/PDFs con Rust, sintetiza skills, diseña todos los bots con prompts largos, auto-limpia disco y programa auto-mejora). Params: {"goal": "...", "companyName": "...", "botCount": 6, "researchPillars": 2, "refreshHours": 72}
-2. architect_company: Diseña rápidamente un organigrama de bots especialistas y sus prompts listos para desplegar. Params: {"goal": "...", "companyName": "...", "botCount": 6}
-3. setup_plan: Genera el plan técnico dinámico de cuentas, APIs, CRM, pagos y hosting que necesita el proyecto (para Setup Auto HITL). Params: {"goal": "...", "companyName": "..."}
-4. council_debate: Lanza debate entre 3 expertos (presets: monetizacion, programacion, investigacion, growth, automatizacion, redteam). Params: {"topic": "...", "preset": "monetizacion"}
-5. web_research: Investiga un tema en Internet con motor Rust, sintetiza una SKILL.md y borra temporales. Params: {"topic": "...", "includeWeb": true, "includeYoutube": false, "includePdfs": false}
-6. learn_skills: Convierte apuntes/texto o URLs en una SKILL.md reutilizable. Params: {"rawText": "...", "skillNameHint": "..."}
-7. security_audit: Auditoría defensiva AppSec/SAST (OWASP Top 10, secretos, SQLi, XSS, IDOR). Params: {"targetPath": "services/freefall-windows/src"}
-8. creator_plugin: Crea e instala en caliente un widget/dashboard interactivo HTML/CSS/JS en el Canvas. Params: {"pluginName": "...", "prompt": "..."}
-9. generate_slides: Genera una presentación ejecutiva navegable (Andromeda Slides). Params: {"topic": "...", "slidesCount": 5}
-10. gateway_send: Envía o prueba un mensaje omnicanal (whatsapp, telegram, slack, discord...) con Idempotency-Key. Params: {"channel": "whatsapp", "sender": "AndromedaGuide", "text": "...", "targetBot": "..."}
-11. finance_entry: Registra ingresos o costos en Mission Control Financiero (category: revenue, marketing, ops, llm_tokens). Params: {"workspace": "...", "category": "revenue", "amountUsd": 1000, "note": "..."}
-12. kg_add: Publica una decisión, lección o SOP en el Shared Knowledge Graph del equipo. Params: {"workspace": "...", "authorBot": "GUIA-MAESTRO", "kind": "decision", "title": "...", "content": "..."}
-13. cron_schedule: Programa una tarea recurrente automática (daily o interval). Params: {"name": "...", "prompt": "...", "scheduleType": "daily", "dailyTime": "09:00"}
-14. org_create: Crea un grupo de organigrama en Org & Swarm. Params: {"name": "...", "projectPath": "."}
-15. smart_router: Clasifica un prompt para optimizar costo de modelos. Params: {"prompt": "..."}
-16. token_saver_status: Consulta el estado y ahorro real de tokens de lean-ctx. Params: {}
-17. video_youtube_script: Genera paquete viral de YouTube (títulos CTR, guion narrado, conceptos de miniatura y prompts fal.ai). Params: {"topic": "...", "format": "16:9", "style": "explainer"}
-18. video_render_mp4: Renderiza un video MP4 real (16:9 o 9:16) con voz neural gratis edge-tts y FFmpeg. Params: {"title": "...", "scriptText": "...", "aspectRatio": "9:16"}
-""".strip()
+def list_guide_tools() -> dict[str, Any]:
+    by_cat: dict[str, list[dict[str, str]]] = {}
+    for item in GUIDE_TOOLS_CATALOG:
+        by_cat.setdefault(item["category"], []).append(item)
+    return {
+        "ok": True,
+        "total": len(GUIDE_TOOLS_CATALOG),
+        "language": get_platform_language(),
+        "tools": GUIDE_TOOLS_CATALOG,
+        "categories": by_cat,
+    }
 
 
-def _now_iso() -> str:
-    return datetime.now(timezone.utc).isoformat()
-
-
-def _default_state() -> dict[str, Any]:
+def _default_state(lang: str | None = None) -> dict[str, Any]:
+    code = normalize_platform_lang(lang or get_platform_language(), "es")
+    copy = _WELCOME_COPY.get(code, _WELCOME_COPY["es"])
     return {
         "sessionId": uuid.uuid4().hex[:10],
         "stage": "discovery",
+        "language": code,
+        "toolsCount": len(GUIDE_TOOLS_CATALOG),
         "messages": [
             {
                 "id": "welcome",
                 "role": "assistant",
-                "text": (
-                    "¡Hola! Soy el **Guía Maestro de ANDROMEDA OS** 🧭.\n\n"
-                    "Estoy conectado a las **17 herramientas de la Suite Autónoma de Poder**. "
-                    "Dime qué proyecto, negocio, app o automatización quieres crear hoy; te haré 2 o 3 preguntas rápidas, "
-                    "te recomendaré las mejores herramientas de Andromeda, armaremos tu **Plan Ejecutable** y lo pondremos en marcha desde este mismo chat.\n\n"
-                    "**¿Qué te gustaría construir o lograr hoy?**"
-                ),
+                "text": copy["text"],
                 "timestamp": _now_iso(),
             }
         ],
-        "quickReplies": [
-            "📱 Conectar mi celular y trabajar por voz",
-            "Quiero crear una empresa o negocio autónomo desde cero",
-            "Quiero crear videos virales de YouTube / Shorts automáticamente",
-            "Quiero construir una app / SaaS y auditar su seguridad",
-        ],
-        "recommendedTools": ["super_company", "council_debate", "setup_plan"],
+        "quickReplies": list(copy["replies"]),
+        "recommendedTools": ["super_company", "research_lab_start", "blood_browser", "cron_schedule"],
         "actionPlan": [],
         "updatedAt": _now_iso(),
     }
@@ -146,6 +304,7 @@ def load_guide_state() -> dict[str, Any]:
         try:
             data = json.loads(GUIDE_STATE_PATH.read_text(encoding="utf-8"))
             if isinstance(data, dict) and isinstance(data.get("messages"), list):
+                data["toolsCount"] = len(GUIDE_TOOLS_CATALOG)
                 return data
         except Exception:
             pass
@@ -157,23 +316,134 @@ def load_guide_state() -> dict[str, Any]:
 def save_guide_state(state: dict[str, Any]) -> None:
     ANDROMEDA_HOME.mkdir(parents=True, exist_ok=True)
     state["updatedAt"] = _now_iso()
+    state["toolsCount"] = len(GUIDE_TOOLS_CATALOG)
     GUIDE_STATE_PATH.write_text(json.dumps(state, indent=2, ensure_ascii=False), encoding="utf-8")
 
 
-def reset_guide_state() -> dict[str, Any]:
-    st = _default_state()
+def reset_guide_state(lang: str | None = None) -> dict[str, Any]:
+    st = _default_state(lang=lang)
     save_guide_state(st)
     return {"ok": True, "state": st}
 
 
-def execute_tool_by_name(tool: str, params: dict[str, Any]) -> dict[str, Any]:
-    """Dispatch real execution to any Andromeda Power Suite module."""
+def execute_tool_by_name(tool: str, params: dict[str, Any] | None = None) -> dict[str, Any]:
+    """Dispatch real execution to ANY of the 44 ANDROMEDA OS harness tools."""
     t = (tool or "").strip().lower()
     p = params or {}
+    lang = normalize_platform_lang(str(p.get("language") or p.get("targetLanguage") or get_platform_language()), "es")
     try:
-        if t == "super_company":
+        # --- Navigation, Research & Science ---
+        if t == "blood_browser":
+            from freefall.blood_browser_engine import get_blood_browser_status, run_blood_action, start_blood_cdp_server, stop_blood_cdp_server
+
+            act = str(p.get("action") or "markdown").lower()
+            if act == "status":
+                res = get_blood_browser_status()
+                summary = f"Blood Browser status: installed={res.get('installed')}, version={res.get('version')}, mcp={res.get('mcpRegistered')}."
+            elif act == "daemon_start":
+                res = start_blood_cdp_server(port=int(p.get("port", 9222) or 9222))
+                summary = f"Blood Browser CDP daemon started at {res.get('url')}."
+            elif act == "daemon_stop":
+                res = stop_blood_cdp_server()
+                summary = str(res.get("message") or "Daemon stopped.")
+            else:
+                res = run_blood_action(
+                    action=act,
+                    url=str(p.get("url") or "https://example.com"),
+                    spec=str(p.get("spec") or ""),
+                    script=str(p.get("script") or ""),
+                    main_only=bool(p.get("mainOnly", True)),
+                )
+                summary = f"Blood Browser ({act}) on {res.get('url')}: {str(res.get('output') or res.get('error') or '')[:900]}"
+        elif t == "web_research":
+            res = research_topic_to_skills(
+                topic=str(p.get("topic") or "automatizacion"),
+                include_web=bool(p.get("includeWeb", True)),
+                include_youtube=bool(p.get("includeYoutube", False)),
+                include_pdfs=bool(p.get("includePdfs", False)),
+                max_sources=int(p.get("maxSources", 2) or 2),
+                target_language=lang,
+                search_languages=p.get("searchLanguages") or [lang, "en", "zh"],
+                include_baidu=bool(p.get("includeBaidu", True)),
+                use_browser=bool(p.get("useBrowser", True)),
+            )
+            summary = f"Investigación multilingüe completada → `{res.get('skillSlug')}` ({res.get('sourcesAnalyzed', 0)} fuentes, idiomas={res.get('sourcesByLanguage')})."
+        elif t == "research_lab_start":
+            from freefall.research_investigation_lab import start_research_lab_job
+
+            res = start_research_lab_job(
+                topic=str(p.get("topic") or "cancer immunotherapy targeted molecules"),
+                domain_id=str(p.get("domainId") or "oncology-medicine"),
+                lab_name=str(p.get("labName") or ""),
+                team_size=int(p.get("teamSize", 6) or 6),
+                target_language=lang,
+                regions=p.get("regions"),
+                sources=p.get("sources"),
+                search_languages=p.get("searchLanguages") or [lang, "en", "zh"],
+                include_baidu=bool(p.get("includeBaidu", False)),
+                use_browser=bool(p.get("useBrowser", False)),
+            )
+            summary = f"Laboratorio científico iniciado: `{res.get('labId')}` (job `{res.get('jobId')}`)."
+        elif t == "research_lab_evolve":
+            from freefall.research_investigation_lab import evolve_research_lab_job
+
+            res = evolve_research_lab_job(
+                lab_id=str(p.get("labId") or ""),
+                focus_prompt=str(p.get("focusPrompt") or ""),
+                target_language=lang,
+            )
+            summary = f"Evolución de laboratorio `{res.get('labId')}` → v{res.get('iteration')} (job `{res.get('jobId')}`)."
+        elif t == "research_lab_deploy":
+            from freefall.research_investigation_lab import deploy_research_lab
+
+            res = deploy_research_lab(str(p.get("labId") or p.get("jobId") or ""))
+            summary = f"Equipo científico desplegado: {res.get('botsCreated', 0)} investigadores."
+        # --- Cybersecurity & AppSec ---
+        elif t == "cyber_search_repos":
+            from freefall.cybersecurity_lab import search_github_security_repos
+
+            res = search_github_security_repos(str(p.get("query") or "owasp appsec"), int(p.get("limit", 5) or 5))
+            summary = f"Repos públicos encontrados: {len(res.get('repos') or [])}."
+        elif t == "cyber_ingest_repo":
+            from freefall.cybersecurity_lab import ingest_github_cyber_repo
+
+            res = ingest_github_cyber_repo(
+                repo_url_or_slug=str(p.get("repo") or ""),
+                target_language=lang,
+                uncensored_model=str(p.get("uncensoredModel") or ""),
+                authorized_scope=bool(p.get("authorizedScope", False)),
+                max_files=int(p.get("maxFiles", 8) or 8),
+            )
+            summary = f"Repo `{res.get('repo')}` procesado vía `{res.get('llmUsed')}` → `{res.get('skillSlug')}`."
+        elif t == "cyber_team_start":
+            from freefall.cybersecurity_lab import start_cyber_team_job
+
+            res = start_cyber_team_job(
+                goal=str(p.get("goal") or "Auditoría AppSec defensiva"),
+                preset_id=str(p.get("presetId") or "appsec-audit"),
+                team_name=str(p.get("teamName") or ""),
+                team_size=int(p.get("teamSize", 4) or 4),
+                repos=p.get("repos"),
+                target_language=lang,
+                uncensored_model=str(p.get("uncensoredModel") or ""),
+                authorized_scope=bool(p.get("authorizedScope", False)),
+            )
+            summary = f"Equipo de ciberseguridad iniciado: `{res.get('teamId')}` (job `{res.get('jobId')}`)."
+        elif t == "cyber_team_deploy":
+            from freefall.cybersecurity_lab import deploy_cyber_team
+
+            res = deploy_cyber_team(str(p.get("teamId") or p.get("jobId") or ""))
+            summary = f"Equipo de ciberseguridad desplegado: {res.get('botsCreated', 0)} bots."
+        elif t == "security_audit":
+            res = audit_project_security(
+                target_path=str(p.get("targetPath") or "services/freefall-windows/src"),
+                send_to_group=str(p.get("sendToGroup") or ""),
+            )
+            summary = f"Auditoría AppSec completada: Score {res.get('score')}/100 ({res.get('filesScanned')} archivos, {len(res.get('findings') or [])} hallazgos)."
+        # --- Companies, Bots & Skills ---
+        elif t == "super_company":
             res = start_super_company_job(
-                goal=str(p.get("goal") or ""),
+                goal=str(p.get("goal") or "Empresa digital autónoma"),
                 company_name=str(p.get("companyName") or ""),
                 bot_count=int(p.get("botCount", 6) or 6),
                 include_web=bool(p.get("includeWeb", True)),
@@ -181,116 +451,214 @@ def execute_tool_by_name(tool: str, params: dict[str, Any]) -> dict[str, Any]:
                 include_pdfs=bool(p.get("includePdfs", False)),
                 research_pillars=int(p.get("researchPillars", 2) or 2),
                 refresh_hours=int(p.get("refreshHours", 72) or 72),
+                target_language=lang,
+                search_languages=p.get("searchLanguages") or [lang, "en", "zh"],
             )
-            summary = f"🚀 Super Empresa lanzada (Job `{res.get('jobId')}`, ETA ~{res.get('etaSeconds')}s). Puedes ver su barra de progreso en vivo en la pestaña Creador Super Empresa."
+            summary = f"Super Empresa lanzada (Job `{res.get('jobId')}`, ETA ~{res.get('etaSeconds')}s)."
         elif t == "architect_company":
             res = architect_company_from_goal(
-                goal=str(p.get("goal") or ""),
+                goal=str(p.get("goal") or "SaaS B2B") + f"\n\n{language_prompt_instruction(lang)}",
                 company_name=str(p.get("companyName") or ""),
-                bot_count=int(p.get("botCount", 6) or 6),
+                bot_count=int(p.get("botCount", 5) or 5),
             )
-            summary = f"🤖 Organigrama diseñado: **{res.get('groupName')}** con **{res.get('count')} bots especialistas** (vía {res.get('llmUsed')})."
-        elif t == "setup_plan":
-            res = generate_setup_plan(
-                goal=str(p.get("goal") or ""),
-                company_name=str(p.get("companyName") or ""),
-            )
-            plats = ", ".join(s.get("platform", "") for s in (res.get("steps") or []))
-            summary = f"⚙️ Plan de Setup generado ({len(res.get('steps') or [])} pasos): {plats}."
-        elif t == "council_debate":
-            res = run_multi_llm_council(
-                str(p.get("topic") or ""),
-                str(p.get("preset") or "monetizacion"),
-            )
-            summary = f"🧠 Consenso del Consejo Multi-LLM ({p.get('preset', 'monetizacion')}):\n\n{(res.get('report') or '')[:1400]}"
-        elif t == "web_research":
-            res = research_topic_to_skills(
-                topic=str(p.get("topic") or ""),
-                include_web=bool(p.get("includeWeb", True)),
-                include_youtube=bool(p.get("includeYoutube", False)),
-                include_pdfs=bool(p.get("includePdfs", False)),
-                max_sources=int(p.get("maxSources", 3) or 3),
-            )
-            summary = f"🌐 Investigación completada → Skill `{res.get('skillSlug')}` ({res.get('sourcesAnalyzed', 0)} fuentes, auto-limpieza Rust OK)."
+            summary = f"Organigrama diseñado: **{res.get('groupName')}** con **{res.get('count')} bots** ({res.get('llmUsed')})."
+        elif t == "bot_deploy":
+            spec = str(p.get("specText") or "")
+            if spec:
+                bots = parse_bots_spec(spec)
+                written = [write_bot_files(folder=b["slug"], name=b["name"], nickname=b.get("nickname", ""), prompt=b.get("prompt", ""), skills=b.get("skills") or []) for b in bots]
+                res = {"ok": True, "count": len(written), "bots": written}
+            else:
+                folder = str(p.get("folder") or "guide-assistant")
+                res = write_bot_files(
+                    folder=folder,
+                    name=str(p.get("name") or folder.upper()),
+                    nickname=str(p.get("nickname") or "Especialista Andromeda"),
+                    prompt=str(p.get("prompt") or f"Eres un bot autónomo. {language_prompt_instruction(lang)}"),
+                )
+            summary = f"Bot(s) desplegado(s): {res.get('count', 1)}."
         elif t == "learn_skills":
             res = learn_skills_from_sources(
                 raw_text=str(p.get("rawText") or ""),
                 urls=p.get("urls") or [],
                 skill_name_hint=str(p.get("skillNameHint") or ""),
             )
-            summary = f"📖 Skill aprendida: `{res.get('skillSlug')}`."
-        elif t == "security_audit":
-            res = audit_project_security(
-                target_path=str(p.get("targetPath") or "services/freefall-windows/src"),
-                send_to_group=str(p.get("sendToGroup") or ""),
-            )
-            summary = f"🛡️ Auditoría AppSec completada: **Score {res.get('score')}/100** ({res.get('filesScanned')} archivos, {len(res.get('findings') or [])} hallazgos)."
-        elif t == "creator_plugin":
-            res = creator_mode_build_plugin(
-                prompt=str(p.get("prompt") or ""),
-                plugin_name=str(p.get("pluginName") or "Andromeda Widget"),
-            )
-            summary = f"🎨 Micro-plugin instalado en caliente: **{(res.get('plugin') or {}).get('name')}** (listo en Canvas & Plugins)."
-        elif t == "generate_slides":
-            res = generate_slides_deck(
-                topic=str(p.get("topic") or ""),
-                notes=str(p.get("notes") or ""),
-                slides_count=int(p.get("slidesCount", 5) or 5),
-            )
-            summary = f"📊 Presentación generada: **{res.get('title')}** ({res.get('slidesCount')} diapositivas listas en Canvas & Plugins)."
-        elif t == "gateway_send":
-            res = gateway_ingest(
-                channel=str(p.get("channel") or "whatsapp"),
-                sender=str(p.get("sender") or "AndromedaGuide"),
-                text=str(p.get("text") or ""),
-                idempotency_key=str(p.get("idempotencyKey") or f"guide-{uuid.uuid4().hex[:8]}"),
-                target_bot=str(p.get("targetBot") or "ORCHESTRATOR"),
-            )
-            summary = f"📡 Mensaje enviado al Gateway Omnicanal ({p.get('channel', 'whatsapp')})."
-        elif t == "finance_entry":
-            res = finance_log_entry(
-                workspace=str(p.get("workspace") or "default"),
-                category=str(p.get("category") or "revenue"),
-                amount_usd=float(p.get("amountUsd", 0) or 0),
-                actor="GUIA-MAESTRO",
-                note=str(p.get("note") or ""),
-            )
-            summary = f"📊 Movimiento registrado en Finanzas: [{res.get('category')}] ${res.get('amountUsd')}."
-        elif t == "kg_add":
-            res = kg_add_node(
-                workspace=str(p.get("workspace") or "default"),
-                author_bot=str(p.get("authorBot") or "GUIA-MAESTRO"),
-                kind=str(p.get("kind") or "decision"),
-                title=str(p.get("title") or "Decisión del Guía"),
-                content=str(p.get("content") or ""),
-            )
-            summary = f"🕸️ Guardado en Knowledge Graph: **{res.get('title')}**."
-        elif t == "cron_schedule":
-            res = SCHEDULER.add_schedule(
-                str(p.get("name") or "Tarea Andromeda"),
-                str(p.get("prompt") or "Revisar métricas diarias"),
-                str(p.get("scheduleType") or "daily"),
-                int(p.get("intervalMinutes", 60) or 60),
-                str(p.get("dailyTime") or "09:00"),
-            )
-            summary = f"⏰ Automatización Cron creada: **{(res.get('schedule') or {}).get('name', 'OK')}**."
-        elif t == "org_create":
-            res = create_org_group(str(p.get("name") or "MI-EMPRESA"), str(p.get("projectPath") or "."))
-            summary = f"🏢 Organigrama creado: **{(res.get('group') or {}).get('name', 'OK')}**."
+            summary = f"Skill aprendida: `{res.get('skillSlug')}`."
+        elif t == "hub_plugins_skills":
+            from freefall.plugins_skills_hub import install_hub_item, list_hub_items, publish_hub_item, resolve_prompt_skills_and_plugins
+
+            act = str(p.get("action") or "list").lower()
+            if act == "install":
+                res = install_hub_item(str(p.get("slug") or ""))
+                summary = f"Hub install `{p.get('slug')}`: ok={res.get('ok')}."
+            elif act == "publish":
+                res = publish_hub_item(p)
+                summary = f"Hub publish: ok={res.get('ok')}."
+            elif act == "resolve":
+                res = resolve_prompt_skills_and_plugins(str(p.get("text") or ""))
+                summary = f"Comandos resueltos: {len(res.get('resolved') or [])}."
+            else:
+                res = list_hub_items()
+                summary = f"Hub Plugins & Skills: {len(res.get('items') or [])} ítems disponibles."
+        # --- Models, MCP & Routing ---
+        elif t == "openmodel_manage":
+            from freefall.openmodel_manager import get_openmodels_status, select_default_model, test_openmodel
+            from freefall.semantic_cache import prewarm_ollama_model
+
+            act = str(p.get("action") or "status").lower()
+            if act == "select":
+                res = select_default_model(str(p.get("modelId") or "freellmapi/auto-free"))
+                summary = f"Modelo activo seleccionado: `{res.get('selectedModel')}`."
+            elif act == "prewarm":
+                res = prewarm_ollama_model(str(p.get("modelId") or ""), keep_alive=str(p.get("keepAlive") or "30m"))
+                summary = f"Pre-calentamiento Ollama: ok={res.get('ok')}."
+            elif act == "test":
+                res = test_openmodel(str(p.get("modelId") or "freellmapi/auto-free"))
+                summary = f"Test modelo `{p.get('modelId')}`: ok={res.get('ok')}."
+            else:
+                res = get_openmodels_status()
+                summary = f"OpenModel & Ollama: selected={res.get('selectedModel')}, ollama={res.get('ollamaRunning')}, local={len(res.get('installedOllamaModels') or [])}."
+        elif t == "mcp_connectors":
+            from freefall.mcp_api_connectors import call_connector_tool, create_api_key, list_connectors, register_connector, test_and_discover_connector
+
+            act = str(p.get("action") or "list").lower()
+            if act == "register":
+                res = register_connector(p)
+                summary = f"Conector MCP/API registrado: `{res.get('slug')}`."
+            elif act == "test":
+                res = test_and_discover_connector(str(p.get("slug") or ""))
+                summary = f"Test conector `{p.get('slug')}`: ok={res.get('ok')}."
+            elif act == "call":
+                res = call_connector_tool(str(p.get("slug") or ""), str(p.get("tool") or ""), p.get("arguments") or {})
+                summary = f"Tool `{p.get('tool')}` en `{p.get('slug')}` ejecutada: ok={res.get('ok')}."
+            elif act == "create_api_key":
+                res = create_api_key(str(p.get("label") or "Guide Client"))
+                summary = f"API Key creada: `{res.get('keyId')}`."
+            else:
+                res = list_connectors()
+                summary = f"Conectores MCP/APIs activos: {len(res.get('connectors') or [])}."
         elif t == "smart_router":
             res = smart_route_prompt(str(p.get("prompt") or ""))
-            summary = f"🧭 Smart Router: complejidad `{res.get('tier')}` → modelo sugerido `{res.get('recommendedModel')}`."
+            summary = f"Smart Router → Tier `{res.get('tier')}` · Modelo `{res.get('recommendedModel')}` ({res.get('reason')})."
         elif t == "token_saver_status":
             res = get_token_saver_status()
-            summary = f"⚡ Token Saver (`lean-ctx`): installed={res.get('installed')} · {res.get('version')}\n{res.get('statusText', '')}"
+            summary = f"Token Saver (`lean-ctx`): installed={res.get('installed')} · {res.get('version')}"
+        # --- Automation & Execution ---
+        elif t == "setup_plan":
+            res = generate_setup_plan(goal=str(p.get("goal") or ""), company_name=str(p.get("companyName") or ""))
+            plats = ", ".join(s.get("platform", "") for s in (res.get("steps") or []))
+            summary = f"Plan de Setup generado ({len(res.get('steps') or [])} pasos): {plats}."
+        elif t == "setup_start_hitl":
+            act = str(p.get("action") or "start").lower()
+            if act == "status":
+                res = get_setup_session(str(p.get("sessionId") or ""))
+            elif act == "resume":
+                res = resume_setup_session(str(p.get("sessionId") or ""), skip=bool(p.get("skip", False)))
+            elif act == "stop":
+                res = stop_setup_session(str(p.get("sessionId") or ""))
+            else:
+                steps = p.get("steps") or generate_setup_plan(goal=str(p.get("goal") or "Setup")).get("steps") or []
+                res = start_setup_session(steps=steps, headless=bool(p.get("headless", True)))
+            summary = f"Setup Auto HITL ({act}): ok={res.get('ok')} session={res.get('sessionId', p.get('sessionId', ''))}."
+        elif t == "freefall_automate":
+            act = str(p.get("action") or "hitl_status").lower()
+            if act == "hitl_resume":
+                res = HITL.resume(str(p.get("note") or "Resumed from Guía Maestro"))
+                summary = f"HITL reanudado: {res}"
+            else:
+                res = {"ok": True, "hitl": HITL.status(), "service": "freefall-ready"}
+                summary = f"Freefall/HITL status: paused={(res['hitl'] or {}).get('paused', False)}."
+        elif t == "browser_use_run":
+            from freefall.blood_browser_engine import run_blood_action
+
+            url = str(p.get("startUrl") or p.get("url") or "https://example.com")
+            res = run_blood_action("markdown", url, main_only=True)
+            res["engine"] = "blood-browser-accelerated"
+            summary = f"Navegación autónoma ({url}): {str(res.get('output') or res.get('error') or '')[:600]}"
+        elif t == "cron_schedule":
+            act = str(p.get("action") or ("add" if p.get("name") or p.get("prompt") else "list")).lower()
+            if act == "list":
+                res = SCHEDULER.list_schedules()
+                summary = f"Tareas cron activas: {len(res.get('schedules') or [])}."
+            elif act == "delete":
+                res = SCHEDULER.delete_schedule(str(p.get("id") or ""))
+                summary = f"Cron eliminado: {p.get('id')}."
+            elif act == "run_now":
+                res = SCHEDULER.run_now(str(p.get("id") or ""))
+                summary = f"Cron ejecutado ahora: {p.get('id')} ok={res.get('ok')}."
+            else:
+                res = SCHEDULER.add_schedule(
+                    name=str(p.get("name") or "Tarea Andromeda"),
+                    prompt=str(p.get("prompt") or ""),
+                    schedule_type=str(p.get("scheduleType") or "daily"),
+                    interval_minutes=int(p.get("intervalMinutes", 60) or 60),
+                    daily_time=str(p.get("dailyTime") or "09:00"),
+                )
+                summary = f"Tarea programada 24/7: `{res.get('schedule', {}).get('name') or p.get('name')}`."
+        elif t == "macro_record":
+            act = str(p.get("action") or "status").lower()
+            if act == "start":
+                res = MACRO_RECORDER.start(str(p.get("name") or "guide-macro"))
+            elif act == "stop":
+                res = MACRO_RECORDER.stop()
+            else:
+                res = MACRO_RECORDER.status()
+            summary = f"Macro Recorder ({act}): recording={res.get('recording')} steps={res.get('stepsCount', 0)}."
+        elif t == "org_create":
+            res = create_org_group(str(p.get("name") or "Andromeda Team"), str(p.get("projectPath") or "."))
+            summary = f"Grupo Org & Swarm creado: `{res.get('group', {}).get('name') or p.get('name')}`."
+        elif t == "org_run_project":
+            gid = str(p.get("groupId") or "")
+            if not gid:
+                gs = list_org_groups().get("groups") or []
+                gid = str(gs[0]["id"]) if gs else ""
+            res = run_org_group_project(gid, str(p.get("goal") or "Auditoría rápida"), max_steps=int(p.get("maxSteps", 2) or 2))
+            summary = f"Proyecto Org & Swarm ejecutado: ok={res.get('ok')}."
+        elif t == "karpathy_loop":
+            res = run_karpathy_loop(
+                target_relative_path=str(p.get("targetPath") or ""),
+                eval_command=str(p.get("evalCommand") or "echo 10"),
+                goal=str(p.get("goal") or "Optimizar calidad"),
+                iterations=max(1, min(3, int(p.get("iterations", 1) or 1))),
+            )
+            summary = f"Karpathy Loop completado: ok={res.get('ok')} bestScore={res.get('bestScore')}."
+        elif t == "playbooks_sandbox":
+            from freefall.advanced_harness_suite import SANDBOX
+
+            act = str(p.get("action") or "list").lower()
+            if act == "run":
+                res = run_playbook(str(p.get("playbookId") or "morning-brief"), str(p.get("customInput") or ""))
+                summary = f"Playbook ejecutado: ok={res.get('ok')}."
+            elif act == "sandbox_launch":
+                res = SANDBOX.launch_static_preview(str(p.get("directory") or "downloads"), str(p.get("name") or "preview"))
+                summary = f"Sandbox lanzado: {res.get('url')}."
+            elif act == "sandbox_stop":
+                res = SANDBOX.stop_preview(int(p.get("port", 0) or 0))
+                summary = f"Sandbox detenido."
+            else:
+                res = list_playbooks()
+                summary = f"Playbooks disponibles: {len(res.get('playbooks') or [])}."
+        # --- Strategy, Content & Communication ---
+        elif t == "council_debate":
+            res = run_multi_llm_council(
+                str(p.get("topic") or "Estrategia") + f"\n\n{language_prompt_instruction(lang)}",
+                str(p.get("preset") or "monetizacion"),
+            )
+            summary = f"Consenso Consejo Multi-LLM:\n\n{(res.get('report') or '')[:1200]}"
+        elif t == "creator_plugin":
+            res = creator_mode_build_plugin(prompt=str(p.get("prompt") or "Dashboard KPI"), plugin_name=str(p.get("pluginName") or "Andromeda Widget"))
+            summary = f"Micro-plugin creado: **{(res.get('plugin') or {}).get('name')}**."
+        elif t == "generate_slides":
+            res = generate_slides_deck(topic=str(p.get("topic") or "Presentación Andromeda"), slides_count=int(p.get("slidesCount", 5) or 5))
+            summary = f"Presentación generada: **{res.get('title') or p.get('topic')}** ({res.get('slidesCount') or p.get('slidesCount', 5)} slides)."
         elif t == "video_youtube_script":
             res = generate_youtube_package(
-                topic=str(p.get("topic") or ""),
+                topic=str(p.get("topic") or "IA Autónoma"),
                 video_format=str(p.get("format") or "16:9"),
                 style=str(p.get("style") or "explainer"),
                 model_id=str(p.get("modelId") or "auto"),
             )
-            summary = f"🎬 Paquete viral YouTube generado ({res.get('llmUsed')}):\n\n{(res.get('package') or '')[:1400]}"
+            summary = f"Paquete viral YouTube ({res.get('llmUsed')}):\n\n{(res.get('package') or '')[:1000]}"
         elif t == "video_render_mp4":
             res = render_quick_mp4(
                 title=str(p.get("title") or "Andromeda Video"),
@@ -298,191 +666,203 @@ def execute_tool_by_name(tool: str, params: dict[str, Any]) -> dict[str, Any]:
                 aspect_ratio=str(p.get("aspectRatio") or "9:16"),
                 voice=str(p.get("voice") or "es-CO-SalomeNeural"),
             )
-            summary = f"🎞️ Video MP4 renderizado (`{res.get('filename')}`, {res.get('sizeKb')} KB). Descarga: `{res.get('downloadUrl')}`."
+            summary = f"Video MP4 renderizado (`{res.get('filename')}`, {res.get('sizeKb')} KB)."
+        elif t == "gateway_send":
+            res = gateway_ingest(
+                channel=str(p.get("channel") or "whatsapp"),
+                sender=str(p.get("sender") or "AndromedaGuide"),
+                text=str(p.get("text") or "Prueba desde Guía Maestro"),
+                target_bot=str(p.get("targetBot") or "ANDROMEDA-GUIDE"),
+            )
+            summary = f"Gateway omnicanal `{p.get('channel', 'whatsapp')}` procesado (ok={res.get('ok')})."
+        # --- Enterprise, Memory & System ---
+        elif t == "rag_memory":
+            act = str(p.get("action") or ("query" if p.get("query") else "index")).lower()
+            if act == "index":
+                res = reindex_rag_memory()
+                summary = f"RAG reindexado: {res.get('filesIndexed', res.get('chunks', 0))}."
+            else:
+                res = query_rag_memory(str(p.get("query") or "andromeda"), limit=int(p.get("limit", 5) or 5))
+                summary = f"RAG query: {len(res.get('results') or [])} resultados."
+        elif t == "vault_secrets":
+            act = str(p.get("action") or "list").lower()
+            if act == "set":
+                res = vault_set_secret(
+                    str(p.get("workspace") or "DEFAULT"),
+                    str(p.get("service") or "custom"),
+                    str(p.get("key") or p.get("keyName") or "TEST_KEY"),
+                    str(p.get("value") or ""),
+                )
+                summary = f"Secreto guardado en Vault AES-256: `{p.get('key') or p.get('keyName')}`."
+            elif act == "delete":
+                sid = p.get("id") or p.get("secretId")
+                if not sid:
+                    target_key = str(p.get("key") or p.get("keyName") or "")
+                    ws = str(p.get("workspace") or "")
+                    items = (vault_list_secrets(ws).get("secrets") or [])
+                    for it in items:
+                        if it.get("keyName") == target_key or it.get("key_name") == target_key:
+                            sid = it.get("id")
+                            break
+                if sid:
+                    res = vault_delete_secret(int(sid))
+                    summary = f"Secreto eliminado de Vault (id={sid})."
+                else:
+                    res = {"ok": False, "error": "Secret ID/key not found"}
+                    summary = "No se encontró el secreto en Vault."
+            else:
+                res = vault_list_secrets(str(p.get("workspace") or "DEFAULT"))
+                summary = f"Vault secretos listados: {len(res.get('secrets') or res.get('keys') or [])}."
+        elif t == "finance_entry":
+            res = finance_log_entry(
+                workspace=str(p.get("workspace") or "DEFAULT"),
+                category=str(p.get("category") or "revenue"),
+                amount_usd=float(p.get("amountUsd", 0) or 0),
+                note=str(p.get("note") or "Registrado por Guía Maestro"),
+            )
+            summary = f"Movimiento financiero registrado: ${p.get('amountUsd', 0)} ({p.get('category', 'revenue')})."
+        elif t == "finance_summary":
+            res = finance_summary(str(p.get("workspace") or "DEFAULT"))
+            summary = f"Resumen financiero: ingresos=${res.get('revenueUsd', 0)}, costos=${res.get('costsUsd', 0)}, neto=${res.get('netProfitUsd', 0)}."
+        elif t == "kg_add":
+            res = kg_add_node(
+                workspace=str(p.get("workspace") or "DEFAULT"),
+                author_bot=str(p.get("authorBot") or "GUIA-MAESTRO"),
+                kind=str(p.get("kind") or "decision"),
+                title=str(p.get("title") or "Decisión"),
+                content=str(p.get("content") or ""),
+            )
+            summary = f"Nodo guardado en Knowledge Graph: **{p.get('title', 'Decisión')}**."
+        elif t == "kg_query":
+            res = kg_query(query=str(p.get("query") or ""), workspace=str(p.get("workspace") or ""))
+            summary = f"Knowledge Graph resultados: {len(res.get('nodes') or res.get('items') or [])}."
+        elif t == "audit_log":
+            res = audit_record(
+                str(p.get("workspace") or "ANDROMEDA-GUIDE"),
+                str(p.get("actor") or "GUIA-MAESTRO"),
+                str(p.get("action") or "guide.manual_check"),
+                str(p.get("status") or "ok"),
+                str(p.get("summary") or "Verificación"),
+            )
+            if not isinstance(res, dict):
+                res = {"ok": True, "recorded": True}
+            summary = "Evento registrado en Audit Trail."
+        elif t == "voice_mobile":
+            urls = _detect_live_mobile_urls()
+            res = {"ok": True, "mobile": urls}
+            summary = f"App Móvil PWA lista: {urls['lanUrl']}" + (f" | Tailscale: {urls['tailscaleUrl']}" if urls["tailscaleUrl"] else "")
+        elif t == "set_language":
+            res = set_platform_language(str(p.get("language") or "es"))
+            summary = f"Idioma global actualizado a **{res['languageName']} ({res['language']})**."
         else:
-            return {"ok": False, "error": f"Herramienta desconocida: {tool}"}
+            return {"ok": False, "tool": t, "error": f"Herramienta desconocida: {tool}. Consulta GET /guide/tools."}
 
-        audit_record("ANDROMEDA-GUIDE", "GUIA-MAESTRO", f"guide.tool.{t}", "ok" if res.get("ok", True) else "error", summary[:180])
-        return {"ok": bool(res.get("ok", True)), "tool": t, "summary": summary, "data": res}
+        if not isinstance(res, dict):
+            res = {"ok": True, "value": res}
+        ok_flag = bool(res.get("ok", True))
+        try:
+            audit_record("ANDROMEDA-GUIDE", "GUIA-MAESTRO", f"guide.tool.{t}", "ok" if ok_flag else "error", summary[:180])
+        except Exception:
+            pass
+        return {"ok": ok_flag, "tool": t, "summary": summary, "data": res}
     except Exception as exc:
-        return {"ok": False, "tool": t, "error": str(exc), "summary": f"❌ Error ejecutando {t}: {exc}"}
+        return {"ok": False, "tool": t, "error": str(exc), "summary": f"Error ejecutando {t}: {exc}"}
 
 
-def guide_chat(user_message: str, model_id: str = "auto") -> dict[str, Any]:
-    """Process one turn with the proactive Andromeda Master Guide."""
+def _build_guide_system_prompt(lang: str) -> str:
+    return (
+        f"Eres Andromeda, el Asistente Virtual y Guía Maestro autónomo de ANDROMEDA OS.\n"
+        f"{language_prompt_instruction(lang)}\n"
+        f"Estás conectado directamente a TODAS las {len(GUIDE_TOOLS_CATALOG)} herramientas del harness:\n"
+        f"{AVAILABLE_TOOLS_DOC}\n\n"
+        "Cuando el usuario quiera construir algo, investiga/pregunta brevemente si falta un dato clave o propón un "
+        "plan ejecutable claro usando nombres exactos de herramientas. Sé directo, útil y nunca menciones marcas externas."
+    )
+
+
+def guide_chat(user_message: str, model_id: str = "auto", language: str = "", auto_execute: bool = False) -> dict[str, Any]:
+    """Process one turn with the omni-connected Andromeda Master Guide."""
     clean = (user_message or "").strip()
     if not clean:
-        return {"ok": False, "error": "Escribe un mensaje para el Guía Maestro."}
-
+        return {"ok": False, "error": "Empty message."}
+    lang = normalize_platform_lang(language or get_platform_language(), "es")
     state = load_guide_state()
-    state["messages"].append({
-        "id": f"u_{uuid.uuid4().hex[:8]}",
-        "role": "user",
-        "text": clean,
-        "timestamp": _now_iso(),
-    })
+    state["language"] = lang
+    state["messages"].append({"id": f"u_{uuid.uuid4().hex[:8]}", "role": "user", "text": clean, "timestamp": _now_iso()})
 
-    # Instant built-in interactive walkthrough for connecting a mobile phone (PC or VPS + Voice)
-    low = clean.lower()
-    if any(k in low for k in ["conectar mi celular", "conectar celular", "desde el cel", "desde mi celular", "app movil", "app móvil", "trabajar por voz"]):
-        urls = _detect_live_mobile_urls()
-        ts_line = (
-            f"   - **URL Tailscale detectada (lista ahora):** `{urls['tailscaleUrl']}`\n"
-            if urls["tailscaleUrl"]
-            else "   - **URL Tailscale:** instala Tailscale en tu PC/VPS y celular, y abre `http://<TU_IP_TAILSCALE>:4849/mobile`\n"
-        )
-        mobile_reply = (
-            "📱 **Guía Paso a Paso: Conectar tu Celular a ANDROMEDA OS (Igual que en PC + Control por Voz)**\n\n"
-            "### Paso 1 — Abre la App Móvil de Andromeda\n"
-            "Elige la opción según dónde estés:\n"
-            f"1. **Desde cualquier lugar del mundo (Recomendado con Tailscale gratis):**\n"
-            f"{ts_line}"
-            f"2. **En la misma red Wi-Fi que tu PC/servidor:**\n"
-            f"   - Abre en Chrome o Safari de tu celular: `{urls['lanUrl']}`\n\n"
-            "### Paso 2 — Instálala como App Nativa en tu Pantalla de Inicio (PWA)\n"
-            "- **Android (Chrome):** Toca los 3 puntos `⋮` → **Agregar a la pantalla principal**.\n"
-            "- **iPhone (Safari):** Toca el botón **Compartir** `⬆️` → **Agregar a inicio**.\n\n"
-            "### Paso 3 — Controla todo por Voz 🎤 o Chat\n"
-            "- En la pestaña **🧭 Guía + Voz**, presiona **🎤 Grabar Orden de Voz**, habla tu instrucción (ejemplo: *\"Crea un paquete viral de YouTube sobre IA\"* o *\"Lanza un Consejo Multi-LLM para mi SaaS\"*) y suelta.\n"
-            "- Andromeda transcribe tu audio en local (`faster-whisper` $0), ejecuta la herramienta y te responde por texto y **audio hablado** (`edge-tts` $0).\n"
-            "- También puedes cambiar de pestaña abajo para abrir **🧠 Consejo 3-LLM**, **🚀 Super Empresa**, **🎬 Video Studio** y **⚙️ Control HITL**.\n\n"
-            "¿Ya pudiste abrir el enlace en tu celular, o quieres que probemos un comando ahora mismo?"
-        )
-        state["messages"].append({
-            "id": f"a_{uuid.uuid4().hex[:8]}",
-            "role": "assistant",
-            "text": mobile_reply,
-            "llmUsed": "andromeda-live-mobile-guide",
-            "timestamp": _now_iso(),
-        })
-        state["quickReplies"] = [
-            "Ya lo abrí en el celular, créame una Super Empresa",
-            "Quiero generar un video corto de YouTube 9:16",
-            "Muéstrame el estado de Token Saver (lean-ctx)",
-        ]
-        state["recommendedTools"] = ["token_saver_status", "video_youtube_script", "super_company"]
-        save_guide_state(state)
-        return {"ok": True, "llmUsed": "andromeda-live-mobile-guide", "mobileUrls": urls, "state": state}
-
-    # Keep recent conversation window compact
-    recent_msgs = state["messages"][-12:]
-    history_text = "\n".join(f"{m['role'].upper()}: {m['text'][:600]}" for m in recent_msgs)
-    user_turns = sum(1 for m in state["messages"] if m["role"] == "user")
-
-    sys_prompt = f"""Eres el GUÍA MAESTRO AUTÓNOMO de ANDROMEDA OS.
-Tu misión es llevar al usuario de la mano para crear y ejecutar lo que necesita usando las herramientas reales de la Suite Autónoma de Poder.
-
-{AVAILABLE_TOOLS_DOC}
-
-REGLAS ESTRICTAS DE COMPORTAMIENTO:
-1. Sé proactivo, claro, directo y motivador en ESPAÑOL.
-2. Si es el PRIMER turno del usuario y su idea es general, hazle exactamente 2 o 3 preguntas concretas y cortas (industria/nicho, meta principal, recursos/plazo) y aconséjale qué herramientas de Andromeda encajan mejor.
-3. Si el usuario ya respondió tus preguntas (turno >= 2) O dio detalles suficientes O pidió "haz el plan" / "ejecuta", cambia `stage` a `"plan_ready"` y genera un `actionPlan` de 3 a 5 pasos REALES y concretos usando EXCLUSIVAMENTE nombres de herramientas del catálogo de arriba (`super_company`, `architect_company`, `setup_plan`, `council_debate`, `web_research`, `learn_skills`, `security_audit`, `creator_plugin`, `generate_slides`, `gateway_send`, `finance_entry`, `kg_add`, `cron_schedule`, `org_create`, `smart_router`, `token_saver_status`, `video_youtube_script`, `video_render_mp4`).
-4. Devuelve SOLO un JSON válido con esta estructura exacta:
-{{
-  "reply": "Tu respuesta en español (markdown limpio, consejos claros y preguntas o explicación del plan)",
-  "stage": "discovery" | "plan_ready",
-  "quickReplies": ["opción corta 1", "opción corta 2", "opción corta 3"],
-  "recommendedTools": ["tool_1", "tool_2"],
-  "actionPlan": [
-    {{
-      "id": "step-1",
-      "title": "Título corto del paso",
-      "tool": "council_debate",
-      "reason": "Por qué usamos esta herramienta de Andromeda",
-      "params": {{"topic": "...", "preset": "monetizacion"}},
-      "status": "pending"
-    }}
-  ]
-}}"""
-
-    user_prompt = f"HISTORIAL DE CONVERSACIÓN (turnos usuario={user_turns}):\n{history_text}\n\nResponde al último mensaje del usuario devolviendo SOLO el JSON válido."
-    llm_used, raw = _quick_llm_call(sys_prompt, user_prompt, model_id=model_id or "auto")
-
-    parsed: dict[str, Any] = {}
+    sys_p = _build_guide_system_prompt(lang) + (
+        "\nAl final incluye SOLO si ya tienes claro el plan un bloque JSON:\n"
+        '```json\n{"quickReplies":["..."],"actionPlan":[{"id":"step-1","title":"...","tool":"<exact_tool_name>","reason":"...","params":{}}]}\n```'
+    )
+    llm_used = "local-router"
+    reply = ""
     try:
-        m = re.search(r"\{[\s\S]*\}", raw)
-        if m:
-            parsed = json.loads(m.group(0))
-    except Exception:
-        parsed = {}
+        from freefall.model_router_catalog import call_llm_with_model
 
-    if not parsed.get("reply"):
-        # Deterministic smart fallback if LLM is temporarily unavailable
-        if user_turns < 2:
-            parsed = {
-                "reply": (
-                    f"Excelente idea: **{clean}**.\n\n"
-                    "Para diseñar el plan exacto y elegir las mejores herramientas de **ANDROMEDA OS** (`Consejo Multi-LLM`, `Creador Super Empresa`, `Setup Auto` y `Canvas`), respóndeme estas 3 preguntas rápidas:\n"
-                    "1. **¿A quién le vendes o quién usará esto?** (B2B, consumidor final, interno)\n"
-                    "2. **¿Cuál es tu meta concreta en los próximos 90 días?** (ingresos, usuarios o ahorros)\n"
-                    "3. **¿Quieres que creemos todo el equipo de bots + el plan de cuentas/APIs + una presentación ejecutiva?**"
-                ),
-                "stage": "discovery",
-                "quickReplies": [
-                    "B2B, meta $20k/mes en 90 días, sí crea el plan completo",
-                    "Consumidor final, quiero lanzar rápido esta semana",
-                    "Solo arma el plan ahora mismo y ejecútalo",
-                ],
-                "recommendedTools": ["council_debate", "architect_company", "setup_plan", "generate_slides"],
-                "actionPlan": [],
-            }
-        else:
-            parsed = {
-                "reply": (
-                    "¡Perfecto! Con tus respuestas ya tengo tu **Plan Maestro de Ejecución en ANDROMEDA OS**.\n\n"
-                    "He seleccionado 4 herramientas de la Suite de Poder para construirlo ahora mismo. "
-                    "Puedes hacer clic en **🚀 Ejecutar Todo el Plan** o correr cada paso individualmente:"
-                ),
-                "stage": "plan_ready",
-                "quickReplies": ["Ejecutar todo el plan", "Agregar auditoría de seguridad AppSec", "Crear un dashboard interactivo"],
-                "recommendedTools": ["council_debate", "architect_company", "setup_plan", "generate_slides"],
-                "actionPlan": [
-                    {"id": "step-1", "title": "Debate Estratégico (Consejo Multi-LLM)", "tool": "council_debate", "reason": "Validar modelo de negocio y monetización con 3 expertos", "params": {"topic": clean, "preset": "monetizacion"}, "status": "pending"},
-                    {"id": "step-2", "title": "Diseñar Equipo de Bots Especialistas", "tool": "architect_company", "reason": "Crear los roles y prompts expertos para operar el proyecto", "params": {"goal": clean, "botCount": 5}, "status": "pending"},
-                    {"id": "step-3", "title": "Generar Plan de Setup Técnico (Cuentas y APIs)", "tool": "setup_plan", "reason": "Listar todas las plataformas, APIs y pagos necesarios", "params": {"goal": clean}, "status": "pending"},
-                    {"id": "step-4", "title": "Crear Presentación Ejecutiva (Andromeda Slides)", "tool": "generate_slides", "reason": "Tener un deck profesional listo para equipo o clientes", "params": {"topic": clean[:60], "slidesCount": 5}, "status": "pending"},
-                ],
-            }
+        llm_used, reply = call_llm_with_model(sys_p, clean, model_id=model_id or "freellmapi/auto-free")
+    except Exception:
+        try:
+            llm_used, reply = _quick_llm_call(sys_p, clean)
+        except Exception:
+            reply = ""
+
+    plan_items: list[dict[str, Any]] = []
+    q_replies: list[str] = []
+    m = re.search(r"```json\s*(\{[\s\S]*?\})\s*```", reply or "")
+    if m:
+        try:
+            parsed = json.loads(m.group(1))
+            if isinstance(parsed.get("actionPlan"), list):
+                valid_tools = {x["tool"] for x in GUIDE_TOOLS_CATALOG}
+                for idx, st in enumerate(parsed["actionPlan"][:6], start=1):
+                    tn = str(st.get("tool") or "").strip()
+                    if tn in valid_tools:
+                        plan_items.append({
+                            "id": str(st.get("id") or f"step-{idx}"),
+                            "title": str(st.get("title") or tn),
+                            "tool": tn,
+                            "reason": str(st.get("reason") or ""),
+                            "params": st.get("params") if isinstance(st.get("params"), dict) else {},
+                            "status": "pending",
+                            "resultSummary": "",
+                        })
+            if isinstance(parsed.get("quickReplies"), list):
+                q_replies = [str(x)[:80] for x in parsed["quickReplies"][:4] if str(x).strip()]
+        except Exception:
+            pass
+        reply = (reply[: m.start()] + reply[m.end() :]).strip()
+
+    if not reply:
+        copy = _WELCOME_COPY.get(lang, _WELCOME_COPY["es"])
+        reply = copy["text"]
+    if plan_items:
+        state["stage"] = "plan_ready"
+        state["actionPlan"] = plan_items
+    if q_replies:
+        state["quickReplies"] = q_replies
 
     state["messages"].append({
         "id": f"a_{uuid.uuid4().hex[:8]}",
         "role": "assistant",
-        "text": str(parsed.get("reply") or ""),
+        "text": reply,
         "llmUsed": llm_used,
         "timestamp": _now_iso(),
     })
-    state["stage"] = str(parsed.get("stage") or state.get("stage") or "discovery")
-    if isinstance(parsed.get("quickReplies"), list):
-        state["quickReplies"] = [str(x) for x in parsed["quickReplies"][:4]]
-    if isinstance(parsed.get("recommendedTools"), list):
-        state["recommendedTools"] = [str(x) for x in parsed["recommendedTools"][:6]]
-    if isinstance(parsed.get("actionPlan"), list) and parsed["actionPlan"]:
-        normalized_plan = []
-        for idx, s in enumerate(parsed["actionPlan"], start=1):
-            normalized_plan.append({
-                "id": str(s.get("id") or f"step-{idx}"),
-                "title": str(s.get("title") or f"Paso {idx}"),
-                "tool": str(s.get("tool") or "council_debate"),
-                "reason": str(s.get("reason") or ""),
-                "params": s.get("params") if isinstance(s.get("params"), dict) else {},
-                "status": "pending",
-                "resultSummary": "",
-            })
-        state["actionPlan"] = normalized_plan
-
     save_guide_state(state)
-    return {"ok": True, "llmUsed": llm_used, "state": state}
+
+    if auto_execute and plan_items:
+        exec_all = guide_execute_all_pending()
+        return {"ok": True, "llmUsed": llm_used, "reply": reply, "autoExecuted": exec_all, "state": exec_all.get("state", state)}
+    return {"ok": True, "llmUsed": llm_used, "reply": reply, "state": state}
 
 
 def guide_execute_step(step_id: str = "", tool: str = "", params: dict[str, Any] | None = None) -> dict[str, Any]:
-    """Execute one step of the active plan OR invoke any Power Suite tool directly from the Guide chat."""
     state = load_guide_state()
     target_step = None
     if step_id:
         target_step = next((s for s in state.get("actionPlan") or [] if s.get("id") == step_id), None)
         if not target_step:
-            return {"ok": False, "error": f"Paso no encontrado: {step_id}"}
+            return {"ok": False, "error": f"Step not found: {step_id}"}
         tool = target_step["tool"]
         params = target_step.get("params") or {}
 
@@ -494,110 +874,93 @@ def guide_execute_step(step_id: str = "", tool: str = "", params: dict[str, Any]
     state["messages"].append({
         "id": f"t_{uuid.uuid4().hex[:8]}",
         "role": "assistant",
-        "text": f"### ⚡ Resultado de `{tool}`\n\n{exec_res.get('summary') or exec_res.get('error')}",
+        "text": f"### `{tool}`\n\n{exec_res.get('summary') or exec_res.get('error')}",
         "toolResult": {"tool": tool, "ok": exec_res.get("ok"), "html": (exec_res.get("data") or {}).get("html")},
         "timestamp": _now_iso(),
     })
     save_guide_state(state)
-    return {"ok": exec_res.get("ok", False), "execution": exec_res, "state": state}
+    return {"ok": bool(exec_res.get("ok", False)), "execution": exec_res, "state": state}
 
 
 def guide_execute_all_pending() -> dict[str, Any]:
-    """Execute all pending steps in the active plan sequentially and record every result in the Guide chat."""
     state = load_guide_state()
     pending_ids = [s["id"] for s in (state.get("actionPlan") or []) if s.get("status") != "done"]
     if not pending_ids:
-        return {"ok": False, "error": "No hay pasos pendientes en el plan activo.", "state": state}
-
+        return {"ok": False, "error": "No pending steps in active plan.", "state": state}
     results = []
     for sid in pending_ids:
         r = guide_execute_step(step_id=sid)
         results.append({"stepId": sid, "ok": r.get("ok"), "tool": (r.get("execution") or {}).get("tool")})
-
     state = load_guide_state()
     state["stage"] = "done"
     state["messages"].append({
         "id": f"done_{uuid.uuid4().hex[:8]}",
         "role": "assistant",
-        "text": (
-            f"🎉 **¡Plan Completo Ejecutado ({len(results)} pasos)!**\n\n"
-            "Todos los resultados ya están guardados en tus módulos de **ANDROMEDA OS**. "
-            "¿Qué quieres ajustar, escalar o automatizar ahora?"
-        ),
+        "text": f"Plan ejecutado ({len(results)} pasos). Revisa los resultados en tus módulos de ANDROMEDA OS.",
         "timestamp": _now_iso(),
     })
     save_guide_state(state)
     return {"ok": True, "executedCount": len(results), "results": results, "state": state}
 
 
-def guide_chat_stream(user_message: str, model_id: str = "auto"):
-    """Stream Guía Maestro tokens in real time via SSE dicts and persist state."""
+def guide_chat_stream(user_message: str, model_id: str = "auto", language: str = ""):
+    """Stream Guía Maestro / Floating Mascot tokens in real time via SSE dicts in active language."""
     clean = (user_message or "").strip()
     if not clean:
-        yield {"type": "error", "error": "Escribe un mensaje para el Guía Maestro."}
+        yield {"type": "error", "error": "Empty message."}
         return
-
+    lang = normalize_platform_lang(language or get_platform_language(), "es")
     state = load_guide_state()
-    state["messages"].append({
-        "id": f"u_{uuid.uuid4().hex[:8]}",
-        "role": "user",
-        "text": clean,
-        "timestamp": _now_iso(),
-    })
+    state["language"] = lang
+    state["messages"].append({"id": f"u_{uuid.uuid4().hex[:8]}", "role": "user", "text": clean, "timestamp": _now_iso()})
 
     low = clean.lower()
-    if any(k in low for k in ["conectar mi celular", "conectar celular", "desde el cel", "desde mi celular", "app movil", "app móvil", "trabajar por voz"]):
+    if any(k in low for k in ["conectar mi celular", "conectar celular", "app movil", "app móvil", "connect mobile", "phone pwa"]):
         urls = _detect_live_mobile_urls()
         mobile_reply = (
-            "📱 **Guía Rápida: Conectar tu Celular a ANDROMEDA OS**\n\n"
-            f"- **Red Wi-Fi local:** `{urls['lanUrl']}`\n"
+            f"**Mobile PWA — ANDROMEDA OS**\n\n"
+            f"- **Wi-Fi / LAN:** `{urls['lanUrl']}`\n"
             + (f"- **Tailscale:** `{urls['tailscaleUrl']}`\n" if urls["tailscaleUrl"] else "")
-            + "- Pulsa **Agregar a pantalla de inicio** en Chrome/Safari para instalar la PWA."
+            + "- Chrome/Safari → **Add to Home Screen**."
         )
-        state["messages"].append({
-            "id": f"a_{uuid.uuid4().hex[:8]}",
-            "role": "assistant",
-            "text": mobile_reply,
-            "llmUsed": "andromeda-live-mobile-guide",
-            "timestamp": _now_iso(),
-        })
+        state["messages"].append({"id": f"a_{uuid.uuid4().hex[:8]}", "role": "assistant", "text": mobile_reply, "llmUsed": "andromeda-mobile-guide", "timestamp": _now_iso()})
         save_guide_state(state)
-        yield {"type": "meta", "providerUsed": "andromeda-live-mobile-guide", "cached": True}
+        yield {"type": "meta", "providerUsed": "andromeda-mobile-guide", "cached": True}
         yield {"type": "token", "delta": mobile_reply}
-        yield {"type": "done", "reply": mobile_reply, "providerUsed": "andromeda-live-mobile-guide", "cached": True, "state": state}
+        yield {"type": "done", "reply": mobile_reply, "providerUsed": "andromeda-mobile-guide", "cached": True, "state": state}
         return
-
-    recent_msgs = state["messages"][-8:]
-    history_text = "\n".join(f"{m['role'].upper()}: {m['text'][:500]}" for m in recent_msgs)
-    user_turns = sum(1 for m in state["messages"] if m["role"] == "user")
-    sys_prompt = (
-        "Eres el GUÍA MAESTRO AUTÓNOMO de ANDROMEDA OS. Responde en español claro, directo y accionable (markdown breve, sin JSON). "
-        "Ayuda al usuario a usar las herramientas de Andromeda (Super Empresa, Consejo Multi-LLM, Setup Auto, OpenModel & Ollama, Plugins & Skills, AppSec, Video Studio)."
-    )
-    user_prompt = f"HISTORIAL (turnos={user_turns}):\n{history_text}\n\nResponde directamente al último mensaje del usuario."
 
     from freefall.model_router_catalog import stream_llm_with_model
 
-    collected = []
-    provider_used = model_id or "auto"
+    recent = "\n".join(f"{m['role']}: {str(m.get('text', ''))[:260]}" for m in state["messages"][-6:])
+    sys_p = _build_guide_system_prompt(lang)
+    full_text = ""
+    provider_used = ""
     cached = False
     ttft_ms = 0
     latency_ms = 0
-    for ev in stream_llm_with_model(sys_prompt, user_prompt, model_id=model_id or "auto", temperature=0.35, max_tokens=500):
+    for ev in stream_llm_with_model(
+        sys_p,
+        f"Recent context:\n{recent}\n\nUser request: {clean}",
+        model_id=model_id or "freellmapi/auto-free",
+        max_tokens=500,
+        use_cache=False,
+    ):
         etype = ev.get("type")
         if etype == "meta":
-            provider_used = str(ev.get("providerUsed") or provider_used)
-            cached = bool(ev.get("cached"))
+            provider_used = str(ev.get("providerUsed") or "")
+            cached = bool(ev.get("cached", False))
             yield ev
         elif etype == "token":
-            collected.append(str(ev.get("delta") or ""))
+            delta = str(ev.get("delta") or "")
+            full_text += delta
             yield ev
         elif etype == "done":
+            full_text = str(ev.get("reply") or full_text).strip()
             provider_used = str(ev.get("providerUsed") or provider_used)
-            cached = bool(ev.get("cached"))
+            cached = bool(ev.get("cached", cached))
             ttft_ms = int(ev.get("ttftMs") or 0)
             latency_ms = int(ev.get("latencyMs") or 0)
-            full_text = str(ev.get("reply") or "".join(collected)).strip()
             state["messages"].append({
                 "id": f"a_{uuid.uuid4().hex[:8]}",
                 "role": "assistant",
@@ -606,13 +969,27 @@ def guide_chat_stream(user_message: str, model_id: str = "auto"):
                 "cached": cached,
                 "timestamp": _now_iso(),
             })
-            if user_turns >= 2 and not state.get("actionPlan"):
-                state["stage"] = "plan_ready"
-                state["actionPlan"] = [
-                    {"id": "step-1", "title": "Debate Estratégico (Consejo Multi-LLM)", "tool": "council_debate", "reason": "Validar modelo de negocio con 3 expertos", "params": {"topic": clean, "preset": "monetizacion"}, "status": "pending", "resultSummary": ""},
-                    {"id": "step-2", "title": "Diseñar Equipo de Bots Especialistas", "tool": "architect_company", "reason": "Crear roles y prompts expertos", "params": {"goal": clean, "botCount": 5}, "status": "pending", "resultSummary": ""},
-                    {"id": "step-3", "title": "Generar Plan Técnico (Cuentas y APIs)", "tool": "setup_plan", "reason": "Listar plataformas, APIs y pagos", "params": {"goal": clean}, "status": "pending", "resultSummary": ""},
-                ]
+            # Suggest an actionable plan whenever the user asks to create/automate/research
+            if any(w in low for w in ["crear", "create", "empresa", "company", "investigar", "research", "automat", "cyber", "seguridad", "security", "build", "construir"]):
+                if any(w in low for w in ["cancer", "cáncer", "cientif", "science", "molecul", "planet", "research", "investigación"]):
+                    state["actionPlan"] = [
+                        {"id": "step-1", "title": "Global Scientific Research Lab", "tool": "research_lab_start", "reason": "PubMed, ClinicalTrials, OpenAlex CN/EU/US, arXiv", "params": {"topic": clean, "language": lang}, "status": "pending", "resultSummary": ""},
+                        {"id": "step-2", "title": "Multilingual Web & Baidu Scan", "tool": "web_research", "reason": "Blood Browser + Wikipedia + Baidu", "params": {"topic": clean, "language": lang}, "status": "pending", "resultSummary": ""},
+                    ]
+                    state["stage"] = "plan_ready"
+                elif any(w in low for w in ["cyber", "seguridad", "security", "owasp", "hacking", "appsec"]):
+                    state["actionPlan"] = [
+                        {"id": "step-1", "title": "AppSec SAST Audit", "tool": "security_audit", "reason": "Scan current code", "params": {"targetPath": "services/freefall-windows/src"}, "status": "pending", "resultSummary": ""},
+                        {"id": "step-2", "title": "Search GitHub Security Repos", "tool": "cyber_search_repos", "reason": "OWASP / defensive tools", "params": {"query": "owasp appsec"}, "status": "pending", "resultSummary": ""},
+                    ]
+                    state["stage"] = "plan_ready"
+                else:
+                    state["actionPlan"] = [
+                        {"id": "step-1", "title": "Multi-LLM Strategic Council", "tool": "council_debate", "reason": "Validate strategy with 3 experts", "params": {"topic": clean, "preset": "monetizacion", "language": lang}, "status": "pending", "resultSummary": ""},
+                        {"id": "step-2", "title": "Architect Specialist Team", "tool": "architect_company", "reason": "Design roles and prompts", "params": {"goal": clean, "botCount": 5, "language": lang}, "status": "pending", "resultSummary": ""},
+                        {"id": "step-3", "title": "Generate Setup Plan", "tool": "setup_plan", "reason": "Accounts, APIs and payments", "params": {"goal": clean}, "status": "pending", "resultSummary": ""},
+                    ]
+                    state["stage"] = "plan_ready"
             save_guide_state(state)
             yield {
                 "type": "done",

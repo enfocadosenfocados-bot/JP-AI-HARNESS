@@ -412,6 +412,14 @@ export function FreefallWindowsButton({
   const [wrBaidu, setWrBaidu] = useState(true)
   const [wrUseBrowser, setWrUseBrowser] = useState(true)
   const [wrOutput, setWrOutput] = useState('')
+  useEffect(() => {
+    const onLang = (ev: Event): void => {
+      const code = String((ev as CustomEvent<string>).detail || 'es').split('-')[0].toLowerCase()
+      if (['es', 'en', 'pt', 'fr', 'de', 'zh', 'ja'].includes(code)) setWrTargetLang(code)
+    }
+    window.addEventListener('andromeda:language-changed', onLang)
+    return () => window.removeEventListener('andromeda:language-changed', onLang)
+  }, [])
   const [ecoStatus, setEcoStatus] = useState<Record<string, unknown> | null>(null)
 
   // Tab 8: Macros & Skills + Google Skills + MCP/DeskDive
@@ -947,12 +955,12 @@ export function FreefallWindowsButton({
               {/* Compact Power Tabs */}
               <div className="flex flex-wrap gap-1 border-b border-white/10 bg-[#090d16] px-4 py-2 text-[11px]">
                 {[
-                  { id: 'guide' as const, label: '🧭 Guía Maestro', icon: Compass },
-                  { id: 'openmodel-ollama' as const, label: '🦙 OpenModel & Ollama', icon: Cpu },
-                  { id: 'mcp-connectors' as const, label: '🔌 MCP & APIs', icon: Plug },
-                  { id: 'blood-browser' as const, label: '⚡ Blood Browser', icon: Zap },
-                  { id: 'research-lab' as const, label: '🔬 Research & Investigation', icon: Microscope },
-                  { id: 'cybersecurity-lab' as const, label: '🛡️ Cybersecurity & Hacking', icon: ShieldAlert },
+                  { id: 'guide' as const, label: 'Guía Maestro', icon: Compass },
+                  { id: 'openmodel-ollama' as const, label: 'OpenModel & Ollama', icon: Cpu },
+                  { id: 'mcp-connectors' as const, label: 'MCP & APIs', icon: Plug },
+                  { id: 'blood-browser' as const, label: 'Blood Browser', icon: Zap },
+                  { id: 'research-lab' as const, label: 'Research & Investigation', icon: Microscope },
+                  { id: 'cybersecurity-lab' as const, label: 'Cybersecurity & Hacking', icon: ShieldAlert },
                   { id: 'freefall' as const, label: 'Freefall + HITL', icon: Monitor },
                   { id: 'council' as const, label: 'Consejo Multi-LLM', icon: Brain },
                   { id: 'org' as const, label: 'Org & Swarm', icon: Building2 },
@@ -969,7 +977,7 @@ export function FreefallWindowsButton({
                   { id: 'gateway-hub' as const, label: 'Gateway & Hub', icon: Radio },
                   { id: 'super-company' as const, label: 'Creador Super Empresa', icon: Rocket },
                   { id: 'setup-auto' as const, label: 'Automatización Setup', icon: Settings2 },
-                  { id: 'video-studio' as const, label: '🎬 Video & YouTube', icon: Video },
+                  { id: 'video-studio' as const, label: 'Video & YouTube', icon: Video },
                   { id: 'enterprise' as const, label: 'Enterprise & Plan', icon: ShieldCheck }
                 ].map(({ id, label, icon: Icon }) => (
                   <button
@@ -1238,7 +1246,7 @@ export function FreefallWindowsButton({
                       {[
                         { label: '🚀 Super Empresa', target: 'super-company' as const },
                         { label: '⚙️ Setup Auto', target: 'setup-auto' as const },
-                        { label: '🎬 Video & YouTube', target: 'video-studio' as const },
+                        { label: 'Video & YouTube', target: 'video-studio' as const },
                         { label: '🧠 Consejo Multi-LLM', target: 'council' as const },
                         { label: '🛡️ AppSec', target: 'security' as const },
                         { label: '🎨 Canvas & Plugins', target: 'canvas-creator' as const },

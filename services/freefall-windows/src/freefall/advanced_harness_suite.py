@@ -371,6 +371,8 @@ def run_karpathy_loop(
     Baseline eval -> Propose mutation via DeepSeek -> Eval -> KEEP if score improves else ROLLBACK -> Save GEPA lesson."""
     rel = str(target_relative_path or "").strip().lstrip("/\\")
     target = (WORKSPACE_ROOT / rel).resolve()
+    if not rel or not target.exists() or not target.is_file():
+        return {"ok": False, "error": f"targetPath debe apuntar a un archivo existente (recibido: '{rel}')."}
     try:
         target.relative_to(WORKSPACE_ROOT.resolve())
     except Exception:

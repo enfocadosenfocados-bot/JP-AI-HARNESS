@@ -128,4 +128,19 @@ def run_browser_use_task(
             )
         )
     except Exception as exc:
+        if start_url.strip():
+            try:
+                from freefall.blood_browser_engine import run_blood_action
+
+                bb = run_blood_action("markdown", start_url.strip(), main_only=True)
+                if bb.get("ok"):
+                    return {
+                        "ok": True,
+                        "engine": "blood-browser-fallback",
+                        "fallbackReason": str(exc)[:200],
+                        "url": bb.get("url"),
+                        "result": bb.get("output", "")[:8000],
+                    }
+            except Exception:
+                pass
         return {"ok": False, "error": str(exc)}

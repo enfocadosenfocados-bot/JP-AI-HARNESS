@@ -1,9 +1,11 @@
 import React from 'react'
-import { Building2, Compass, Cpu, KeyRound, Microscope, Plug, Rocket, Settings2, ShieldAlert, ShieldCheck } from 'lucide-react'
+import { Building2, Compass, Cpu, Globe, KeyRound, Microscope, Plug, Rocket, Settings2, ShieldAlert, ShieldCheck } from 'lucide-react'
+import { ANDROMEDA_LANGUAGES, type AndromedaLang, useAndromedaI18n } from '@/i18n/andromeda-i18n'
 import { FreefallWindowsButton } from '../native-chat/composer/controls/FreefallWindowsButton'
 import { AndromedaLogo } from './AndromedaBrand'
 
 export function AndromedaTopBar(): React.JSX.Element {
+  const { lang, tA, setGlobalLanguage } = useAndromedaI18n()
   const openTab = (tabId: string): void => {
     window.dispatchEvent(new CustomEvent('andromeda:open-tab', { detail: tabId }))
   }
@@ -18,8 +20,8 @@ export function AndromedaTopBar(): React.JSX.Element {
         <span className="andromeda-display bg-gradient-to-r from-sky-300 via-emerald-300 to-indigo-300 bg-clip-text text-[13px] font-bold tracking-wider text-transparent">
           ANDROMEDA OS
         </span>
-        <span className="hidden rounded-full border border-emerald-400/30 bg-emerald-500/10 px-2 py-0.5 text-[10px] font-semibold text-emerald-300 md:inline">
-          🦀 Rust + ⚡ lean-ctx
+        <span className="hidden rounded-full border border-emerald-400/30 bg-emerald-500/10 px-2 py-0.5 text-[10px] font-semibold text-emerald-300 2xl:inline">
+          Rust + lean-ctx + Blood Browser
         </span>
       </div>
 
@@ -27,89 +29,114 @@ export function AndromedaTopBar(): React.JSX.Element {
         <button
           type="button"
           onClick={() => openTab('guide')}
-          className="flex items-center gap-1 rounded-md border border-cyan-400/50 bg-gradient-to-r from-cyan-500/20 to-emerald-500/20 px-2.5 py-1 text-[11px] font-bold text-cyan-200 transition hover:from-cyan-500/30 hover:to-emerald-500/30"
-          title="Guía Maestro Autónomo — Te entrevista, arma el plan y ejecuta todas las herramientas"
+          className="flex items-center gap-1 rounded-md border border-cyan-400/50 bg-gradient-to-r from-cyan-500/20 to-emerald-500/20 px-2 py-1 text-[11px] font-bold text-cyan-200 transition hover:from-cyan-500/30 hover:to-emerald-500/30"
+          title={tA('nav.guide')}
         >
           <Compass className="size-3.5 text-cyan-300" />
-          <span>Guía Maestro</span>
+          <span>{tA('nav.guide')}</span>
         </button>
         <button
           type="button"
           onClick={() => openTab('openmodel-ollama')}
-          className="flex items-center gap-1 rounded-md border border-teal-400/45 bg-teal-500/15 px-2.5 py-1 text-[11px] font-bold text-teal-200 transition hover:bg-teal-500/25"
-          title="OpenModel & Ollama — Router freellmapi/auto-free (0 MB) y descarga de modelos locales compatibles con tu PC"
+          className="flex items-center gap-1 rounded-md border border-teal-400/45 bg-teal-500/15 px-2 py-1 text-[11px] font-bold text-teal-200 transition hover:bg-teal-500/25"
+          title={tA('nav.openmodel')}
         >
           <Cpu className="size-3.5 text-teal-300" />
-          <span className="hidden md:inline">OpenModel</span>
+          <span className="hidden md:inline">{tA('nav.openmodel')}</span>
         </button>
         <button
           type="button"
           onClick={() => openTab('mcp-connectors')}
-          className="flex items-center gap-1 rounded-md border border-indigo-400/45 bg-indigo-500/15 px-2.5 py-1 text-[11px] font-bold text-indigo-200 transition hover:bg-indigo-500/25"
-          title="Conectores MCP & APIs — Estilo Claude Desktop + Servidor MCP HTTP + API OpenAI-compatible"
+          className="flex items-center gap-1 rounded-md border border-indigo-400/45 bg-indigo-500/15 px-2 py-1 text-[11px] font-bold text-indigo-200 transition hover:bg-indigo-500/25"
+          title={tA('nav.mcp')}
         >
           <Plug className="size-3.5 text-indigo-300" />
-          <span className="hidden md:inline">MCP &amp; APIs</span>
+          <span className="hidden md:inline">{tA('nav.mcp')}</span>
         </button>
         <button
           type="button"
           onClick={() => openTab('super-company')}
           className="flex items-center gap-1 rounded-md border border-emerald-500/30 bg-emerald-500/10 px-2 py-1 text-[11px] font-medium text-emerald-200 transition hover:bg-emerald-500/20"
+          title={tA('nav.superCompany')}
         >
           <Rocket className="size-3" />
-          <span className="hidden sm:inline">Super Empresa</span>
+          <span className="hidden lg:inline">{tA('nav.superCompany')}</span>
         </button>
         <button
           type="button"
           onClick={() => openTab('research-lab')}
           className="flex items-center gap-1 rounded-md border border-cyan-500/35 bg-cyan-500/15 px-2 py-1 text-[11px] font-medium text-cyan-200 transition hover:bg-cyan-500/25"
-          title="Research & Investigation — Ciencia global multi-país (PubMed, ClinicalTrials, OpenAlex CN/EU/US, arXiv, Baidu, Blood Browser)"
+          title={tA('nav.research')}
         >
           <Microscope className="size-3 text-cyan-300" />
-          <span className="hidden xl:inline">Research</span>
+          <span className="hidden xl:inline">{tA('nav.research')}</span>
         </button>
         <button
           type="button"
           onClick={() => openTab('cybersecurity-lab')}
           className="flex items-center gap-1 rounded-md border border-amber-500/35 bg-amber-500/15 px-2 py-1 text-[11px] font-medium text-amber-200 transition hover:bg-amber-500/25"
-          title="Cybersecurity & Hacking — Equipos defensivos, repos GitHub y Ollama local uncensored"
+          title={tA('nav.cyber')}
         >
           <ShieldAlert className="size-3 text-amber-300" />
-          <span className="hidden xl:inline">Cyber Lab</span>
+          <span className="hidden xl:inline">{tA('nav.cyber')}</span>
         </button>
         <button
           type="button"
           onClick={() => openTab('setup-auto')}
           className="flex items-center gap-1 rounded-md border border-sky-500/30 bg-sky-500/10 px-2 py-1 text-[11px] font-medium text-sky-200 transition hover:bg-sky-500/20"
+          title={tA('nav.setup')}
         >
           <Settings2 className="size-3" />
-          <span className="hidden lg:inline">Setup Auto</span>
+          <span className="hidden 2xl:inline">{tA('nav.setup')}</span>
         </button>
         <button
           type="button"
           onClick={() => openTab('enterprise')}
           className="flex items-center gap-1 rounded-md border border-violet-500/30 bg-violet-500/10 px-2 py-1 text-[11px] font-medium text-violet-200 transition hover:bg-violet-500/20"
+          title={tA('nav.enterprise')}
         >
           <Building2 className="size-3" />
-          <span className="hidden lg:inline">Enterprise</span>
+          <span className="hidden 2xl:inline">{tA('nav.enterprise')}</span>
         </button>
         <button
           type="button"
           onClick={() => openTab('security')}
           className="flex items-center gap-1 rounded-md border border-white/15 bg-white/5 px-2 py-1 text-[11px] font-medium text-slate-200 transition hover:bg-white/10"
+          title={tA('nav.appsec')}
         >
           <ShieldCheck className="size-3 text-emerald-300" />
-          <span className="hidden 2xl:inline">AppSec</span>
+          <span className="hidden 2xl:inline">{tA('nav.appsec')}</span>
         </button>
         <button
           type="button"
           onClick={() => openTab('enterprise')}
           className="flex items-center gap-1 rounded-md border border-amber-400/30 bg-amber-500/10 px-2 py-1 text-[11px] font-medium text-amber-200 transition hover:bg-amber-500/20"
-          title="Activar licencia o ver tu plan de Andromeda"
+          title={tA('nav.plan')}
         >
           <KeyRound className="size-3" />
-          <span className="hidden lg:inline">Mi Plan</span>
+          <span className="hidden lg:inline">{tA('nav.plan')}</span>
         </button>
+
+        {/* 1-Click Global Language Switcher */}
+        <label
+          className="flex items-center gap-1 rounded-md border border-sky-400/40 bg-sky-500/15 px-1.5 py-0.5 text-[11px] text-sky-100 transition hover:bg-sky-500/25"
+          title="Change full harness language"
+        >
+          <Globe className="size-3 text-sky-300" />
+          <select
+            value={lang}
+            onChange={(e) => void setGlobalLanguage(e.target.value as AndromedaLang)}
+            aria-label="Global Language"
+            className="cursor-pointer bg-transparent text-[11px] font-bold text-sky-100 outline-none"
+          >
+            {ANDROMEDA_LANGUAGES.map((l) => (
+              <option key={l.code} value={l.code} className="bg-[#0b1120] text-white">
+                {l.short} · {l.label}
+              </option>
+            ))}
+          </select>
+        </label>
+
         <div className="hidden">
           <FreefallWindowsButton />
         </div>

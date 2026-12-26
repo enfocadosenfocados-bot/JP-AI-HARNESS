@@ -118,6 +118,14 @@ export function AndromedaResearchInvestigationTab(): React.JSX.Element {
   useEffect(() => {
     void loadMeta()
   }, [loadMeta])
+  useEffect(() => {
+    const onLang = (ev: Event): void => {
+      const c = String((ev as CustomEvent<string>).detail || 'es').split('-')[0].toLowerCase()
+      if (['es', 'en', 'pt', 'fr', 'de', 'zh', 'ja'].includes(c)) setTargetLanguage(c)
+    }
+    window.addEventListener('andromeda:language-changed', onLang)
+    return () => window.removeEventListener('andromeda:language-changed', onLang)
+  }, [])
 
   useEffect(() => {
     if (!jobId) return
