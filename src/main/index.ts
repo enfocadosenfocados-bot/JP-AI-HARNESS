@@ -1,4 +1,6 @@
+import { join } from 'node:path'
 import { app, clipboard, dialog, ipcMain } from 'electron'
+import { startEmbeddedAndromedaBridge } from './andromeda-embedded-bridge'
 import { isRoutedOrcaDeepLink } from './startup/open-routing/orca-deep-link-url'
 import { createMacAppActivationHandler } from './window/activation/macos-app-activation'
 import {
@@ -76,6 +78,15 @@ import { installAppImageMountExit } from './startup/quit/appimage-mount-exit'
 import { ELECTRON_EMITTER_MAX_LISTENERS_PER_EVENT } from './window/electron-emitter-listener-budget'
 
 // Before anything spawns, so no daemon, PTY or agent inherits it outside e2e.
+app.setName('ANDROMEDA OS')
+if (!process.env.ORCA_USER_DATA_DIR) {
+  try {
+    app.setPath('userData', join(app.getPath('appData'), 'andromeda-os'))
+  } catch {
+    // ignore if path already locked
+  }
+}
+startEmbeddedAndromedaBridge()
 dropE2eSpawnLogOutsideE2e()
 // A fatal OOM must crash with a report, never spin on its own trap.
 installFatalSignalListenerGuard()
