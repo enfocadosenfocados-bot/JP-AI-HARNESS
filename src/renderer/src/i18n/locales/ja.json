@@ -2,8 +2,8 @@
   "agentLaunch": {
     "connectSsh": "このワークスペースのSSHホストに接続してから、もう一度お試しください。",
     "sshUnavailable": "この SSH ホストではターミナル起動を利用できません。ワークスペースでターミナルを開き、そこで Agent を起動してください。",
-    "reconnectServer": "このワークスペースのOrcaサーバーに再接続してから、もう一度お試しください。",
-    "updateServer": "このワークスペースのサーバーでOrcaを更新してから、もう一度お試しください。",
+    "reconnectServer": "このワークスペースのANDROMEDA OSサーバーに再接続してから、もう一度お試しください。",
+    "updateServer": "このワークスペースのサーバーでANDROMEDA OSを更新してから、もう一度お試しください。",
     "checkSettings": "Agent の起動設定を確認してから、もう一度お試しください。",
     "invalidArgs": "{{value0}} の CLI 引数に閉じられていない引用符があります。修正してから、もう一度お試しください。",
     "opencode": {
@@ -162,7 +162,7 @@
         "shared": "他のターミナルアプリと共有されます。空き数ではなく総容量です。",
         "disconnected": "このホストは切断されています。再接続してターミナルの上限を確認または変更してください。",
         "unsupported": "このホストのターミナルサービスは、まだ上限の変更に対応していません。",
-        "environment": "このOrcaインスタンスのターミナル上限は環境変数で設定されています。ここで編集するには、このホストの環境変数による設定を削除してください。",
+        "environment": "このANDROMEDA OSインスタンスのターミナル上限は環境変数で設定されています。ここで編集するには、このホストの環境変数による設定を削除してください。",
         "savedUnreadable": "このホストに保存されたターミナル上限を読み取れませんでした。{{value}} を使用しています。値を入力し、Enter キーを押して置き換えてください。",
         "failed": "ターミナルの上限を確認できませんでした。もう一度お試しください。",
         "retry": "再試行",
@@ -5932,7 +5932,7 @@
             "fitHere": "ここに合わせる"
           },
           "legacyRelayBridge": {
-            "unreachable": "このターミナルは、古いバージョンのOrcaを使うホストで引き続き実行されています。再接続しています…"
+            "unreachable": "このターミナルは、古いバージョンのANDROMEDA OSを使うホストで引き続き実行されています。再接続しています…"
           },
           "linkOpenHints": {
             "fileMac": "⌘+クリックで開く、⇧⌘+クリックでデフォルトアプリで開く",
@@ -7105,7 +7105,7 @@
         "share": {
           "card": {
             "utils": {
-              "19f4b4dc75": "github.com/stablyai/orca",
+              "19f4b4dc75": "github.com/enfocadosenfocados-bot/JP-AI-HARNESS",
               "d864fc5f98": "出力",
               "5d66fdd7c2": "入力",
               "7080aeaebb": "推論",
@@ -7451,7 +7451,7 @@
           "66270286ac": "・安全にリトライできる。",
           "157de228b4": "スキルを検査する",
           "69236de8d6": "確認中…",
-          "66cff7a804": "https://app.orca.dev/skills/share/…",
+          "66cff7a804": "https://andromeda-os.ai/skills/share/…",
           "93eb0fe8c7": "Andromeda のスキルリンク",
           "releaseNotes": "リリースノート:",
           "targetHeader": "インストール対象",
@@ -9509,7 +9509,7 @@
           "retrySetup": "再試行",
           "installing": "インストール中...",
           "hostUnavailable": "このワークスペースのマシンにはまだスキルをインストールできません。",
-          "replaceWithOrcaCopy": "Orca版に置き換える",
+          "replaceWithOrcaCopy": "ANDROMEDA OS版に置き換える",
           "copyCommandAria": "コマンドをコピー",
           "ed197f59a2": "コマンドをコピー",
           "failedToCopyCommand": "コマンドのコピーに失敗しました。",
@@ -17739,7 +17739,7 @@
           "aa97420ba4": "インストールリンクをコピーする",
           "ac1eb64952": "Android",
           "711e6f4b47": "iOS",
-          "e75647ace0": "スマートフォンのカメラでこのダウンロード用QRコードをスキャンしてください。すでにOrca Mobileをお持ちですか？ステップ2に進むとペアリング用QRコードが表示されます。",
+          "e75647ace0": "スマートフォンのカメラでこのダウンロード用QRコードをスキャンしてください。すでにANDROMEDA OS Mobileをお持ちですか？ステップ2に進むとペアリング用QRコードが表示されます。",
           "0d9b33299e": "アプリをダウンロード。",
           "92ddfdfa1f": "ステップ 1/2",
           "ff48d9d520": "別のデバイスをペアリングする",
@@ -27788,7 +27788,7 @@
       "copied": "コピーしました",
       "add": "セットアップコマンドをコピー",
       "refresh": "アカウントを更新",
-      "upgrade": "アカウントが表示されない場合はOrcaホストを更新または再起動してください。",
+      "upgrade": "アカウントが表示されない場合はANDROMEDA OSホストを更新または再起動してください。",
       "system": "システムの既定",
       "remove": "削除",
       "removeTitle": "管理アカウントを削除しますか？",
@@ -28054,7 +28054,7 @@
       "errors": {
         "ownerSilent": "このサインインを開始したデバイスが応答しなくなりました。",
         "superseded": "このホスト上でアカウントが変更されたため、サインインが中止されました。やり直してください。",
-        "noPrompt": "サーバーのログインコマンドが1分以内にサインインリンクを表示しませんでした。サーバーのOrcaを更新してから、もう一度お試しください。",
+        "noPrompt": "サーバーのログインコマンドが1分以内にサインインリンクを表示しませんでした。サーバーのANDROMEDA OSを更新してから、もう一度お試しください。",
         "failed": "サインインに失敗しました。もう一度お試しください。"
       }
     },
@@ -29007,7 +29007,7 @@
   "onboarding": {
     "language": {
       "back": "言語",
-      "requestPrompt": "Orcaに対応してほしい言語は何ですか？",
+      "requestPrompt": "ANDROMEDA OSに対応してほしい言語は何ですか？",
       "requestError": "リクエストを記録できませんでした。再試行してください。",
       "retry": "再試行",
       "requestAction": "言語をリクエスト",
@@ -30812,7 +30812,7 @@
     "searchRefs": "ブランチとタグを検索",
     "moreRefs_one": "他に {{count}} 件のブランチまたはタグ",
     "moreRefs_other": "他に {{count}} 件のブランチまたはタグ",
-    "oldServer": "このサーバーのOrcaは現在のブランチのみ表示します",
+    "oldServer": "このサーバーのANDROMEDA OSは現在のブランチのみ表示します",
     "copyBranch": "ブランチ名をコピー",
     "switchWorkspace": "ワークスペースに切り替え",
     "workspaceClosed": "このブランチは別のワークスペースで開かれていません。",
@@ -30828,14 +30828,14 @@
     "noCommits": "コミットはまだありません",
     "historyChanged": "履歴が再び変更されました。Gitグラフを更新して再試行してください。",
     "loadFailed": "Git履歴を読み込めませんでした",
-    "updateHost": "Gitグラフを開くには{{host}}のOrcaを更新してください",
+    "updateHost": "Gitグラフを開くには{{host}}のANDROMEDA OSを更新してください",
     "title": "Gitグラフ",
     "abortOperationTitle": "{{operation}}を中止しますか？",
     "abortOperationDescription": "進行中の操作を中止します。この操作中に行った競合の解決が失われる場合があります。",
     "abortOperation": "{{operation}}を中止",
     "recoveryFailed": "操作を完了できませんでした。ソース管理を更新して、もう一度お試しください。",
     "reverting": "取り消し中",
-    "updateActionsHost": "コミットを操作するには、{{host}}のOrcaを更新してください",
+    "updateActionsHost": "コミットを操作するには、{{host}}のANDROMEDA OSを更新してください",
     "thisHost": "このホスト",
     "cannotApplyMerge": "ここではマージコミットをチェリーピックまたは取り消しできません",
     "confirmCommitAction": "{{commit}}に{{action}}を実行しますか？",
@@ -33717,7 +33717,7 @@
         "origin": "{{who}} のリンクから",
         "originAnonymous": "共有リンクから",
         "back": "戻る",
-        "linkPlaceholder": "https://app.orca.dev/bots/share/…"
+        "linkPlaceholder": "https://andromeda-os.ai/bots/share/…"
       },
       "review": {
         "reviewAgain": "再確認",

@@ -128,7 +128,7 @@ export const PAIR_HANDLERS: Record<string, CommandHandler> = {
     printResult(response, json, ({ opened, host: openedHost }) =>
       opened
         ? `Opened Settings → Mobile in Orca desktop for ${escapeTerminalControlCharacters(openedHost, true)}. Scan the QR code shown on screen.`
-        : 'Orca desktop window is not open. Open Orca desktop and go to Settings → Mobile.'
+        : 'ANDROMEDA OS desktop window is not open. Open ANDROMEDA OS desktop and go to Settings → Mobile.'
     )
     if (!response.result.opened) {
       process.exitCode = 1

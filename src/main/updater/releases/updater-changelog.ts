@@ -10,7 +10,7 @@ type ChangelogEntry = {
   releaseNotesUrl: string
 }
 
-const CHANGELOG_URL = 'https://orca.dev/changelog'
+const CHANGELOG_URL = 'https://github.com/enfocadosenfocados-bot/JP-AI-HARNESS/releases'
 
 function isValidEntry(entry: ChangelogEntry): boolean {
   return (
@@ -28,7 +28,8 @@ export async function fetchChangelog(
   incomingVersion: string,
   localVersion: string
 ): Promise<ChangelogData | null> {
-  const res = await mainSessionFetch('https://orca.dev/whats-new/changelog.json', {
+  return null
+  const res = await mainSessionFetch(CHANGELOG_URL, {
     signal: AbortSignal.timeout(5000)
   })
   if (!res.ok) {

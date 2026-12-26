@@ -61,9 +61,9 @@ let nativeThemeUpdatedListener: (() => void) | null = null
 // Per-worktree tooltips distinguish concurrent dev instances.
 function baseTooltip(): string {
   if (!devIndicator) {
-    return 'Orca'
+    return 'ANDROMEDA OS'
   }
-  return devIndicator.label ? `Orca DEV (${devIndicator.label})` : 'Orca DEV'
+  return devIndicator.label ? `ANDROMEDA OS DEV (${devIndicator.label})` : 'ANDROMEDA OS DEV'
 }
 
 // Downscale the app image for Windows' 16px notification-area slot.
@@ -97,7 +97,7 @@ function applyTrayImage(): void {
         tray.setToolTip(
           devIndicator
             ? `${baseTooltip()} - ${translateMain('tray.activityWaitingSuffix', 'activity waiting')}`
-            : translateMain('tray.activityWaiting', 'Orca - activity waiting')
+            : translateMain('tray.activityWaiting', 'ANDROMEDA OS - activity waiting')
         )
         return
       } catch (error) {

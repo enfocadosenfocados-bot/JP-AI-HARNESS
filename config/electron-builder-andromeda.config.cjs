@@ -1,6 +1,13 @@
 /** @type {import('electron-builder').Configuration} */
 module.exports = {
   appId: 'com.andromeda.os',
+  publish: [
+    {
+      provider: 'github',
+      owner: 'enfocadosenfocados-bot',
+      repo: 'JP-AI-HARNESS'
+    }
+  ],
   productName: 'ANDROMEDA OS',
   directories: {
     buildResources: 'resources/build',

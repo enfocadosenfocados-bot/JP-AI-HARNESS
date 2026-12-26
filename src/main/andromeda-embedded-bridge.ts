@@ -11,7 +11,7 @@ const OLLAMA_BASE = (process.env.OLLAMA_HOST || 'http://127.0.0.1:11434').replac
 const FREELMMAPI_BASE = (process.env.FREELMMAPI_BASE_URL || 'http://127.0.0.1:3001/v1').replace(/\/+$/, '')
 const REMOTE_WEB_URL = process.env.ANDROMEDA_WEB_URL || 'http://77.216.162.95:4880'
 const LICENSE_SECRET = process.env.ANDROMEDA_LICENSE_SECRET || 'andromeda-os-hmac-v1-signing-secret'
-const APP_VERSION = '2.0.2'
+const APP_VERSION = '2.0.3'
 
 const HOME_DIR = homedir()
 const ANDROMEDA_DIR = join(HOME_DIR, '.andromeda')

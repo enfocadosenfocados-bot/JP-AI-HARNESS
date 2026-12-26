@@ -494,7 +494,21 @@ def _verify_license_online(license_key: str) -> dict[str, Any] | None:
     return None
 
 
-def check_app_updates(current_version: str = "2.0.0") -> dict[str, Any]:
+def _detect_repo_version() -> str:
+    try:
+        pkg = Path(__file__).resolve().parents[4] / "package.json"
+        if pkg.exists():
+            v = str(json.loads(pkg.read_text(encoding="utf-8")).get("version") or "").strip()
+            if v:
+                return v
+    except Exception:
+        pass
+    return "2.0.3"
+
+
+def check_app_updates(current_version: str | None = None) -> dict[str, Any]:
+    if not current_version:
+        current_version = _detect_repo_version()
     """Query andromeda-web /api/releases/latest for app updates."""
     import urllib.request
 

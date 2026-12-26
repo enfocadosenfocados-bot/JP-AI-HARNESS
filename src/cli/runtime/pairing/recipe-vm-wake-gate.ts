@@ -61,7 +61,7 @@ export async function prepareRecipeVmEnvironmentCall(
   if (answer === 'unsupported') {
     throw new RuntimeClientError(
       RUNTIME_ENVIRONMENT_ASLEEP_ERROR_CODE,
-      `The VM behind environment "${environment.name}" is asleep, and no running Orca here can wake it. Open Orca and open the workspace to wake it.`
+      `The VM behind environment "${environment.name}" is asleep, and no running ANDROMEDA OS here can wake it. Open ANDROMEDA OS and open the workspace to wake it.`
     )
   }
   if (answer === 'still-waking') {

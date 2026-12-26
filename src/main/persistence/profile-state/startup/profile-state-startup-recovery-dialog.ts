@@ -37,11 +37,11 @@ export async function presentProfileStateStartupRecoveryDialog(
   const nextStep = deps.recoveryCommand
     ? deps.translate(
         'profileState.startupRecovery.copyCommandDetail',
-        'Copy the recovery command, then run it after Orca closes.'
+        'Copy the recovery command, then run it after ANDROMEDA OS closes.'
       )
     : deps.translate(
         'profileState.startupRecovery.quitDetail',
-        'Quit Orca and resolve the profile-state authority before retrying.'
+        'Quit ANDROMEDA OS and resolve the profile-state authority before retrying.'
       )
   const detail = `${deps.message}\n\n${nextStep}`
   const { response } = await deps.showMessageBox({
