@@ -528,3 +528,102 @@ def guide_execute_all_pending() -> dict[str, Any]:
     })
     save_guide_state(state)
     return {"ok": True, "executedCount": len(results), "results": results, "state": state}
+
+
+def guide_chat_stream(user_message: str, model_id: str = "auto"):
+    """Stream Guía Maestro tokens in real time via SSE dicts and persist state."""
+    clean = (user_message or "").strip()
+    if not clean:
+        yield {"type": "error", "error": "Escribe un mensaje para el Guía Maestro."}
+        return
+
+    state = load_guide_state()
+    state["messages"].append({
+        "id": f"u_{uuid.uuid4().hex[:8]}",
+        "role": "user",
+        "text": clean,
+        "timestamp": _now_iso(),
+    })
+
+    low = clean.lower()
+    if any(k in low for k in ["conectar mi celular", "conectar celular", "desde el cel", "desde mi celular", "app movil", "app móvil", "trabajar por voz"]):
+        urls = _detect_live_mobile_urls()
+        mobile_reply = (
+            "📱 **Guía Rápida: Conectar tu Celular a ANDROMEDA OS**\n\n"
+            f"- **Red Wi-Fi local:** `{urls['lanUrl']}`\n"
+            + (f"- **Tailscale:** `{urls['tailscaleUrl']}`\n" if urls["tailscaleUrl"] else "")
+            + "- Pulsa **Agregar a pantalla de inicio** en Chrome/Safari para instalar la PWA."
+        )
+        state["messages"].append({
+            "id": f"a_{uuid.uuid4().hex[:8]}",
+            "role": "assistant",
+            "text": mobile_reply,
+            "llmUsed": "andromeda-live-mobile-guide",
+            "timestamp": _now_iso(),
+        })
+        save_guide_state(state)
+        yield {"type": "meta", "providerUsed": "andromeda-live-mobile-guide", "cached": True}
+        yield {"type": "token", "delta": mobile_reply}
+        yield {"type": "done", "reply": mobile_reply, "providerUsed": "andromeda-live-mobile-guide", "cached": True, "state": state}
+        return
+
+    recent_msgs = state["messages"][-8:]
+    history_text = "\n".join(f"{m['role'].upper()}: {m['text'][:500]}" for m in recent_msgs)
+    user_turns = sum(1 for m in state["messages"] if m["role"] == "user")
+    sys_prompt = (
+        "Eres el GUÍA MAESTRO AUTÓNOMO de ANDROMEDA OS. Responde en español claro, directo y accionable (markdown breve, sin JSON). "
+        "Ayuda al usuario a usar las herramientas de Andromeda (Super Empresa, Consejo Multi-LLM, Setup Auto, OpenModel & Ollama, Plugins & Skills, AppSec, Video Studio)."
+    )
+    user_prompt = f"HISTORIAL (turnos={user_turns}):\n{history_text}\n\nResponde directamente al último mensaje del usuario."
+
+    from freefall.model_router_catalog import stream_llm_with_model
+
+    collected = []
+    provider_used = model_id or "auto"
+    cached = False
+    ttft_ms = 0
+    latency_ms = 0
+    for ev in stream_llm_with_model(sys_prompt, user_prompt, model_id=model_id or "auto", temperature=0.35, max_tokens=500):
+        etype = ev.get("type")
+        if etype == "meta":
+            provider_used = str(ev.get("providerUsed") or provider_used)
+            cached = bool(ev.get("cached"))
+            yield ev
+        elif etype == "token":
+            collected.append(str(ev.get("delta") or ""))
+            yield ev
+        elif etype == "done":
+            provider_used = str(ev.get("providerUsed") or provider_used)
+            cached = bool(ev.get("cached"))
+            ttft_ms = int(ev.get("ttftMs") or 0)
+            latency_ms = int(ev.get("latencyMs") or 0)
+            full_text = str(ev.get("reply") or "".join(collected)).strip()
+            state["messages"].append({
+                "id": f"a_{uuid.uuid4().hex[:8]}",
+                "role": "assistant",
+                "text": full_text,
+                "llmUsed": provider_used,
+                "cached": cached,
+                "timestamp": _now_iso(),
+            })
+            if user_turns >= 2 and not state.get("actionPlan"):
+                state["stage"] = "plan_ready"
+                state["actionPlan"] = [
+                    {"id": "step-1", "title": "Debate Estratégico (Consejo Multi-LLM)", "tool": "council_debate", "reason": "Validar modelo de negocio con 3 expertos", "params": {"topic": clean, "preset": "monetizacion"}, "status": "pending", "resultSummary": ""},
+                    {"id": "step-2", "title": "Diseñar Equipo de Bots Especialistas", "tool": "architect_company", "reason": "Crear roles y prompts expertos", "params": {"goal": clean, "botCount": 5}, "status": "pending", "resultSummary": ""},
+                    {"id": "step-3", "title": "Generar Plan Técnico (Cuentas y APIs)", "tool": "setup_plan", "reason": "Listar plataformas, APIs y pagos", "params": {"goal": clean}, "status": "pending", "resultSummary": ""},
+                ]
+            save_guide_state(state)
+            yield {
+                "type": "done",
+                "reply": full_text,
+                "providerUsed": provider_used,
+                "cached": cached,
+                "ttftMs": ttft_ms,
+                "latencyMs": latency_ms,
+                "state": state,
+            }
+            return
+        elif etype == "error":
+            yield ev
+            return

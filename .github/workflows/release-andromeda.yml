@@ -36,6 +36,35 @@ jobs:
       - name: Install dependencies
         run: pnpm install --frozen-lockfile || pnpm install
 
+      - name: Download bundled lean-ctx (Rust v3.12.28)
+        shell: bash
+        run: |
+          mkdir -p resources/bin
+          if [[ "${{ matrix.os }}" == "windows-latest" ]]; then
+            curl -fsSL -o lean-ctx.zip "https://github.com/yvgude/lean-ctx/releases/download/v3.12.28/lean-ctx-x86_64-pc-windows-msvc.zip"
+            unzip -o lean-ctx.zip -d lean-ctx-tmp
+            BIN="$(find lean-ctx-tmp -type f -name 'lean-ctx.exe' | head -n 1)"
+            cp "$BIN" resources/bin/lean-ctx.exe
+            rm -rf lean-ctx.zip lean-ctx-tmp
+          elif [[ "${{ matrix.os }}" == "macos-latest" ]]; then
+            curl -fsSL -o lean-ctx.tar.gz "https://github.com/yvgude/lean-ctx/releases/download/v3.12.28/lean-ctx-aarch64-apple-darwin.tar.gz"
+            mkdir -p lean-ctx-tmp
+            tar -xzf lean-ctx.tar.gz -C lean-ctx-tmp
+            BIN="$(find lean-ctx-tmp -type f -name 'lean-ctx' | head -n 1)"
+            cp "$BIN" resources/bin/lean-ctx
+            chmod +x resources/bin/lean-ctx
+            rm -rf lean-ctx.tar.gz lean-ctx-tmp
+          else
+            curl -fsSL -o lean-ctx.tar.gz "https://github.com/yvgude/lean-ctx/releases/download/v3.12.28/lean-ctx-x86_64-unknown-linux-gnu.tar.gz"
+            mkdir -p lean-ctx-tmp
+            tar -xzf lean-ctx.tar.gz -C lean-ctx-tmp
+            BIN="$(find lean-ctx-tmp -type f -name 'lean-ctx' | head -n 1)"
+            cp "$BIN" resources/bin/lean-ctx
+            chmod +x resources/bin/lean-ctx
+            rm -rf lean-ctx.tar.gz lean-ctx-tmp
+          fi
+          ls -lh resources/bin/
+
       - name: Build ANDROMEDA OS installer
         run: ${{ matrix.cmd }}
         env:

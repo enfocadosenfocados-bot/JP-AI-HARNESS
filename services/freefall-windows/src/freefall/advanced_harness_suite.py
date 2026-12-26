@@ -269,7 +269,9 @@ def run_org_group_project(
     # Run each role's Council debate in parallel (bounded to 6 roles max) so it finishes fast (~15-20s)!
     role_outputs: dict[str, dict[str, Any]] = {}
 
-    def _exec_role_via_council(role_cfg: dict[str, Any]) -> None:
+    from freefall.persistent_swarm_queue import run_parallel_tasks
+
+    def _exec_role_via_council(role_cfg: dict[str, Any]) -> dict[str, Any]:
         rname = str(role_cfg.get("role", "Agente"))
         preset = str(role_cfg.get("preset", "monetizacion"))
         focus = str(role_cfg.get("focus", ""))
@@ -282,19 +284,25 @@ def run_org_group_project(
             f"y redacten el entregable concreto que '{rname}' debe reportar y ejecutar."
         )
         res = run_multi_llm_council(prompt_for_council, preset=preset)
-        role_outputs[rname] = {
+        out = {
             "role": rname,
             "preset": preset,
             "ok": bool(res.get("ok")),
             "report": str(res.get("report") or res.get("error") or ""),
         }
-        record_telemetry("org_council_role", "deepseek-chat", "complex", len(role_outputs[rname]["report"]), bool(res.get("ok")))
+        role_outputs[rname] = out
+        record_telemetry("org_council_role", "deepseek-chat", "complex", len(out["report"]), bool(res.get("ok")))
+        return out
 
-    threads = [threading.Thread(target=_exec_role_via_council, args=(rc,)) for rc in roles_list[:6]]
-    for t in threads:
-        t.start()
-    for t in threads:
-        t.join(timeout=90)
+    swarm_res = run_parallel_tasks(
+        kind="org_swarm",
+        title=f"{group.get('name')}: {clean_obj[:80]}",
+        tasks=list(roles_list[:6]),
+        worker_fn=_exec_role_via_council,
+        max_workers=4,
+        max_retries=2,
+        ram_limit_mb=1536,
+    )
 
     # Final CEO Executive Consolidation uniting every role's council-approved decision
     ordered_sections = []

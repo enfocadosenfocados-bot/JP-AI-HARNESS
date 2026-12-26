@@ -2,12 +2,15 @@ import React, { useCallback, useEffect, useState } from 'react'
 import {
   Check,
   Cpu,
+  Database,
   Download,
   ExternalLink,
+  Flame,
   HardDrive,
   Loader2,
   MemoryStick,
   RefreshCw,
+  Send,
   Sparkles,
   Trash2,
   Zap
@@ -66,6 +69,15 @@ type HardwareInfo = {
   ollamaOnline: boolean
 }
 
+type CacheStats = {
+  ok?: boolean
+  entries?: number
+  totalHits?: number
+  totalMisses?: number
+  hitRatePct?: number
+  savedMs?: number
+}
+
 type OpenModelsResponse = {
   ok: boolean
   hardware: HardwareInfo
@@ -95,6 +107,32 @@ export function AndromedaOpenModelOllamaTab({
   >({})
   const [installHint, setInstallHint] = useState<string>('')
 
+  // Semantic cache & pre-warm state
+  const [cacheStats, setCacheStats] = useState<CacheStats | null>(null)
+  const [prewarmMsg, setPrewarmMsg] = useState<string>('')
+  const [prewarmBusy, setPrewarmBusy] = useState(false)
+
+  // Live SSE streaming chat box
+  const [streamPrompt, setStreamPrompt] = useState('Explica en 2 frases cómo ANDROMEDA OS acelera mis bots.')
+  const [streamBusy, setStreamBusy] = useState(false)
+  const [streamText, setStreamText] = useState('')
+  const [streamMeta, setStreamMeta] = useState<{
+    providerUsed?: string
+    cached?: boolean
+    ttftMs?: number
+    latencyMs?: number
+  } | null>(null)
+
+  const loadCacheStats = useCallback(async () => {
+    try {
+      const r = await fetch(`${BRIDGE_URL}/cache/stats`)
+      const j = (await r.json()) as CacheStats
+      if (j.ok) setCacheStats(j)
+    } catch {
+      // ignore offline
+    }
+  }, [])
+
   const loadStatus = useCallback(async (silent = false) => {
     if (!silent) setLoading(true)
     setErrorMsg('')
@@ -110,18 +148,18 @@ export function AndromedaOpenModelOllamaTab({
       } else {
         setErrorMsg('No se pudo leer el estado de OpenModel & Ollama.')
       }
+      void loadCacheStats()
     } catch {
       setErrorMsg('Puente local (127.0.0.1:4849) no disponible todavía.')
     } finally {
       if (!silent) setLoading(false)
     }
-  }, [onSelectModel, selectedModel])
+  }, [loadCacheStats, onSelectModel, selectedModel])
 
   useEffect(() => {
     void loadStatus()
   }, [loadStatus])
 
-  // Poll live download progress while any pull job is active
   const hasActivePull = Object.values(downloads).some((j) => j && !j.done)
   useEffect(() => {
     if (!hasActivePull) return
@@ -172,7 +210,7 @@ export function AndromedaOpenModelOllamaTab({
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ model: ollamaName })
       })
-      const j = (await r.json()) as { ok?: boolean; error?: string; ollamaMissing?: boolean; downloadUrl?: string }
+      const j = (await r.json()) as { ok?: boolean; error?: string }
       if (!j.ok) {
         setInstallHint(j.error || 'No se pudo iniciar la descarga.')
       } else {
@@ -248,6 +286,112 @@ export function AndromedaOpenModelOllamaTab({
     }
   }
 
+  const handlePrewarm = async (): Promise<void> => {
+    setPrewarmBusy(true)
+    setPrewarmMsg('')
+    try {
+      const target = selectedModel?.startsWith('ollama/')
+        ? selectedModel
+        : data?.installedOllamaModels?.[0] || ''
+      const r = await fetch(`${BRIDGE_URL}/openmodels/prewarm`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ model: target, keepAlive: '30m' })
+      })
+      const j = (await r.json()) as { ok?: boolean; model?: string; latencyMs?: number; error?: string; keepAlive?: string }
+      if (j.ok) {
+        setPrewarmMsg(`🔥 ${j.model} cargado en RAM/VRAM (keep_alive=${j.keepAlive || '30m'}) · ${j.latencyMs ?? 0} ms`)
+      } else {
+        setPrewarmMsg(`⚠️ ${j.error || 'No se pudo pre-calentar Ollama.'}`)
+      }
+    } catch {
+      setPrewarmMsg('⚠️ Error conectando con el puente local.')
+    } finally {
+      setPrewarmBusy(false)
+    }
+  }
+
+  const handleClearCache = async (): Promise<void> => {
+    await fetch(`${BRIDGE_URL}/cache/clear`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: '{}' })
+    setPrewarmMsg('🧹 Caché semántico limpiado.')
+    await loadCacheStats()
+  }
+
+  const handleStreamTest = async (): Promise<void> => {
+    const clean = streamPrompt.trim()
+    if (!clean || streamBusy) return
+    setStreamBusy(true)
+    setStreamText('')
+    setStreamMeta(null)
+    try {
+      const res = await fetch(`${BRIDGE_URL}/openmodels/chat-stream`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          prompt: clean,
+          modelId: selectedModel || data?.selectedModel || 'freellmapi/auto-free',
+          useCache: true
+        })
+      })
+      if (!res.ok || !res.body) {
+        setStreamText('⚠️ No se pudo iniciar el stream SSE.')
+        return
+      }
+      const reader = res.body.getReader()
+      const decoder = new TextDecoder('utf-8')
+      let buf = ''
+      let acc = ''
+      while (true) {
+        const { value, done } = await reader.read()
+        if (done) break
+        buf += decoder.decode(value, { stream: true })
+        const lines = buf.split('\n')
+        buf = lines.pop() || ''
+        for (const rawLine of lines) {
+          const line = rawLine.trim()
+          if (!line.startsWith('data:')) continue
+          const payload = line.slice(5).trim()
+          if (!payload) continue
+          try {
+            const ev = JSON.parse(payload) as {
+              type?: string
+              delta?: string
+              reply?: string
+              error?: string
+              providerUsed?: string
+              cached?: boolean
+              ttftMs?: number
+              latencyMs?: number
+            }
+            if (ev.type === 'meta') {
+              setStreamMeta({ providerUsed: ev.providerUsed, cached: ev.cached })
+            } else if (ev.type === 'token' && ev.delta) {
+              acc += ev.delta
+              setStreamText(acc)
+            } else if (ev.type === 'done') {
+              if (ev.reply && !acc) setStreamText(ev.reply)
+              setStreamMeta({
+                providerUsed: ev.providerUsed,
+                cached: ev.cached,
+                ttftMs: ev.ttftMs,
+                latencyMs: ev.latencyMs
+              })
+            } else if (ev.type === 'error') {
+              setStreamText(`⚠️ ${ev.error || 'Error en streaming'}`)
+            }
+          } catch {
+            // ignore partial SSE JSON
+          }
+        }
+      }
+      void loadCacheStats()
+    } catch {
+      setStreamText('⚠️ Error de red durante el streaming SSE.')
+    } finally {
+      setStreamBusy(false)
+    }
+  }
+
   const handleInstallOllama = async (): Promise<void> => {
     try {
       const r = await fetch(`${BRIDGE_URL}/openmodels/install-ollama`, {
@@ -320,10 +464,10 @@ export function AndromedaOpenModelOllamaTab({
           <div>
             <h3 className="flex items-center gap-2 text-sm font-bold text-white">
               <Sparkles className="size-4 text-cyan-300" />
-              OpenModel &amp; Ollama — Modelos Locales &amp; Router Free (0 MB)
+              OpenModel &amp; Ollama — Streaming SSE, Caché Semántico &amp; Router Free (0 MB)
             </h3>
             <p className="mt-0.5 text-[11px] text-slate-300">
-              Usa <code className="rounded bg-black/40 px-1 text-cyan-300">freellmapi/auto-free</code> al instante sin descargar nada o instala modelos locales/uncensored compatibles con tu equipo en 1 clic. Todo modelo descargado aparece automáticamente en el selector global.
+              Usa <code className="rounded bg-black/40 px-1 text-cyan-300">freellmapi/auto-free</code> al instante sin descargar nada o instala modelos locales/uncensored con pre-calentamiento <code className="rounded bg-black/40 px-1 text-emerald-300">keep_alive=&quot;30m&quot;</code>.
             </p>
           </div>
           <div className="flex items-center gap-2">
@@ -391,6 +535,79 @@ export function AndromedaOpenModelOllamaTab({
             </div>
           </div>
         ) : null}
+
+        {/* Semantic Cache & Pre-Warm Controls */}
+        <div className="mt-3 flex flex-wrap items-center justify-between gap-2 rounded-lg border border-emerald-500/20 bg-black/30 px-3 py-2">
+          <div className="flex flex-wrap items-center gap-3 text-[11px] text-slate-300">
+            <span className="flex items-center gap-1 font-semibold text-emerald-300">
+              <Database className="size-3.5" /> Caché Semántico:
+            </span>
+            <span>{cacheStats?.entries ?? 0} entradas</span>
+            <span>{cacheStats?.totalHits ?? 0} hits ({cacheStats?.hitRatePct ?? 0}%)</span>
+            {prewarmMsg ? <span className="text-amber-200">{prewarmMsg}</span> : null}
+          </div>
+          <div className="flex flex-wrap gap-1.5">
+            <Button
+              type="button"
+              size="xs"
+              disabled={prewarmBusy}
+              onClick={() => void handlePrewarm()}
+              className="gap-1 bg-amber-400 font-semibold text-black hover:bg-amber-300"
+            >
+              {prewarmBusy ? <Loader2 className="size-3 animate-spin" /> : <Flame className="size-3" />}
+              Pre-calentar Ollama (30m)
+            </Button>
+            <Button
+              type="button"
+              size="xs"
+              variant="outline"
+              onClick={() => void handleClearCache()}
+              className="gap-1 border-white/20 text-slate-200"
+            >
+              <Trash2 className="size-3" /> Limpiar caché
+            </Button>
+          </div>
+        </div>
+
+        {/* Live SSE Streaming Chat Box */}
+        <div className="mt-3 rounded-lg border border-cyan-500/25 bg-[#080d18] p-3">
+          <div className="mb-1.5 flex flex-wrap items-center justify-between gap-2 text-[11px]">
+            <span className="font-bold text-cyan-300">⚡ Chat Streaming en Vivo (SSE) — Modelo activo: <code>{activeId}</code></span>
+            {streamMeta ? (
+              <span className="rounded-full border border-emerald-500/30 bg-emerald-500/10 px-2 py-0.5 text-[10px] text-emerald-200">
+                {streamMeta.cached ? '⚡ Caché Semántico' : streamMeta.providerUsed || 'stream'}
+                {streamMeta.ttftMs ? ` · TTFT ${streamMeta.ttftMs} ms` : ''}
+                {streamMeta.latencyMs ? ` · Total ${streamMeta.latencyMs} ms` : ''}
+              </span>
+            ) : null}
+          </div>
+          <div className="flex gap-2">
+            <input
+              value={streamPrompt}
+              onChange={(e) => setStreamPrompt(e.target.value)}
+              onKeyDown={(e) => {
+                if (e.key === 'Enter') void handleStreamTest()
+              }}
+              placeholder="Escribe un prompt para probar streaming token a token..."
+              className="flex-1 rounded-md border border-white/15 bg-[#0e1524] px-2.5 py-1.5 text-[11px] text-white outline-none focus:border-cyan-400"
+            />
+            <Button
+              type="button"
+              size="xs"
+              disabled={streamBusy || !streamPrompt.trim()}
+              onClick={() => void handleStreamTest()}
+              className="gap-1 bg-cyan-400 font-bold text-black hover:bg-cyan-300"
+            >
+              {streamBusy ? <Loader2 className="size-3 animate-spin" /> : <Send className="size-3" />}
+              Stream
+            </Button>
+          </div>
+          {streamText ? (
+            <div className="mt-2 whitespace-pre-wrap rounded-md border border-white/10 bg-[#0b1220] px-3 py-2 text-[11px] leading-relaxed text-slate-200">
+              {streamText}
+            </div>
+          ) : null}
+        </div>
 
         {errorMsg ? (
           <div className="mt-3 rounded-md border border-rose-500/30 bg-rose-500/10 px-3 py-2 text-[11px] text-rose-200">

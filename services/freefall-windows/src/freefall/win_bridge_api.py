@@ -97,6 +97,10 @@ from freefall.web_skill_researcher import (
     research_topic_to_skills,
 )
 from freefall.security_auditor import audit_project_security
+from freefall.andromeda_guide import guide_chat_stream
+from freefall.model_router_catalog import stream_llm_with_model
+from freefall.persistent_swarm_queue import get_swarm_queue_status
+from freefall.semantic_cache import clear_cache, get_cache_stats, prewarm_ollama_model
 from freefall.openmodel_manager import (
     delete_ollama_model,
     get_install_ollama_info,
@@ -658,6 +662,25 @@ class FreefallWinHandler(BaseHTTPRequestHandler):
         self.end_headers()
         self.wfile.write(raw)
 
+    def _begin_sse(self) -> None:
+        self.send_response(200)
+        self._cors_headers()
+        self.send_header("Content-Type", "text/event-stream; charset=utf-8")
+        self.send_header("Cache-Control", "no-cache")
+        self.send_header("Connection", "close")
+        self.send_header("X-Accel-Buffering", "no")
+        self.close_connection = True
+        self.end_headers()
+
+    def _write_sse(self, obj: dict) -> bool:
+        try:
+            raw = ("data: " + json.dumps(obj, ensure_ascii=False) + "\n\n").encode("utf-8")
+            self.wfile.write(raw)
+            self.wfile.flush()
+            return True
+        except Exception:
+            return False
+
     def do_OPTIONS(self):  # noqa: N802
         self.send_response(204)
         self._cors_headers()
@@ -848,6 +871,12 @@ class FreefallWinHandler(BaseHTTPRequestHandler):
             return
         if self.path == "/openmodels/install-ollama":
             self._send_json(200, get_install_ollama_info())
+            return
+        if self.path == "/cache/stats":
+            self._send_json(200, get_cache_stats())
+            return
+        if self.path == "/swarm/queue":
+            self._send_json(200, get_swarm_queue_status())
             return
         if self.path == "/video/status":
             self._send_json(200, get_video_studio_status())
@@ -1568,6 +1597,28 @@ class FreefallWinHandler(BaseHTTPRequestHandler):
         if self.path == "/openmodels/install-ollama":
             self._send_json(200, get_install_ollama_info())
             return
+        if self.path == "/guide/chat-stream":
+            self._begin_sse()
+            for ev in guide_chat_stream(str(body.get("message", "")), model_id=str(body.get("modelId", "auto") or "auto")):
+                if not self._write_sse(ev):
+                    break
+            return
+        if self.path == "/openmodels/chat-stream":
+            self._begin_sse()
+            prompt = str(body.get("prompt", body.get("message", "")) or "").strip()
+            mid = str(body.get("modelId", body.get("model", "freellmapi/auto-free")) or "freellmapi/auto-free")
+            sys_p = str(body.get("system", "Responde en español de forma clara y concisa.") or "Responde en español de forma clara y concisa.")
+            use_cache = bool(body.get("useCache", True))
+            for ev in stream_llm_with_model(sys_p, prompt, model_id=mid, max_tokens=int(body.get("maxTokens", 400) or 400), use_cache=use_cache):
+                if not self._write_sse(ev):
+                    break
+            return
+        if self.path == "/openmodels/prewarm":
+            self._send_json(200, prewarm_ollama_model(str(body.get("model", body.get("modelId", "")) or ""), keep_alive=str(body.get("keepAlive", "30m") or "30m")))
+            return
+        if self.path == "/cache/clear":
+            self._send_json(200, clear_cache())
+            return
         self._send_json(404, {"ok": False, "error": "Not found"})
 
     def log_message(self, _format, *_args):
@@ -1593,6 +1644,8 @@ def main() -> None:
     WATCHDOG.start(cron_runner)
     TELEGRAM_DAEMON.start(cron_runner)
     SUPER_REFRESH_DAEMON.start()
+    import threading as _th
+    _th.Thread(target=prewarm_ollama_model, kwargs={"keep_alive": "30m"}, daemon=True).start()
     host = os.environ.get("FREEFALL_WIN_HOST", "127.0.0.1")
     port = int(os.environ.get("FREEFALL_WIN_PORT", "4849"))
     server = ThreadingHTTPServer((host, port), FreefallWinHandler)

@@ -136,22 +136,39 @@ def _run_super_company_pipeline(
         _append_log(job_id, f"📚 Pilares detectados ({len(pillars)}): " + " | ".join(pillars))
         _update_job(job_id, phase="Fase 2/6 · Descargando e investigando Web, YouTube y PDFs en paralelo", progress=22, pillars=pillars)
 
-        # Phase 2 & 3: Research each pillar with Rust scraping + YouTube + PDF + Skill synthesis
-        for idx, pillar in enumerate(pillars, start=1):
-            base_pct = 22 + int(((idx - 1) / max(1, len(pillars))) * 43)
-            _update_job(job_id, phase=f"Fase 2-3/6 · Investigando pilar {idx}/{len(pillars)}: {pillar[:48]}", progress=base_pct)
-            _append_log(job_id, f"🔎 Investigando pilar {idx}/{len(pillars)}: {pillar}")
-            res = research_topic_to_skills(
-                topic=pillar,
+        # Phase 2 & 3: Research all pillars IN PARALLEL via persistent SQLite queue + RAM guard + retries
+        from freefall.persistent_swarm_queue import run_parallel_tasks
+
+        _append_log(job_id, f"⚡ Lanzando {len(pillars)} pilares en paralelo con cola persistente SQLite y reintentos...")
+        def _research_pillar(task: dict[str, Any]) -> dict[str, Any]:
+            p_txt = str(task["pillar"])
+            _append_log(job_id, f"🔎 Worker investigando pilar: {p_txt}")
+            return research_topic_to_skills(
+                topic=p_txt,
                 include_web=include_web,
                 include_youtube=include_youtube,
                 include_pdfs=include_pdfs,
                 max_sources=4,
             )
-            if res.get("ok"):
+
+        swarm_out = run_parallel_tasks(
+            kind="super_company",
+            title=f"Super Empresa: {goal[:80]}",
+            tasks=[{"pillar": p, "role": f"pilar-{i}"} for i, p in enumerate(pillars, start=1)],
+            worker_fn=_research_pillar,
+            job_id=f"sc_{job_id}",
+            max_workers=4,
+            max_retries=2,
+            ram_limit_mb=1536,
+        )
+        _update_job(job_id, progress=65, swarmJobId=swarm_out.get("jobId"), queueStats=swarm_out.get("summary"))
+        for tinfo in swarm_out.get("tasks") or []:
+            res = tinfo.get("output") or {}
+            if tinfo.get("status") == "completed" and isinstance(res, dict) and res.get("ok"):
+                pillar_name = tinfo.get("role", "")
                 synthesized_skills.append({
                     "slug": res.get("skillSlug", ""),
-                    "topic": pillar,
+                    "topic": pillar_name,
                     "path": res.get("skillPath", ""),
                     "sourcesCount": res.get("sourcesAnalyzed", 0),
                     "markdown": res.get("markdown", ""),
@@ -162,7 +179,7 @@ def _run_super_company_pipeline(
                 total_cleanup["freed_mb"] = round(total_cleanup["freed_mb"] + float(cl.get("freed_mb", 0.0) or 0.0), 3)
                 _append_log(
                     job_id,
-                    f"✅ Skill creada: `{res.get('skillSlug')}` ({res.get('sourcesAnalyzed', 0)} fuentes) · temporales limpiados.",
+                    f"✅ Skill creada en paralelo: `{res.get('skillSlug')}` ({res.get('sourcesAnalyzed', 0)} fuentes, intentos={tinfo.get('attempts', 1)}).",
                 )
 
         # Phase 4: Design Super Company with injected skills

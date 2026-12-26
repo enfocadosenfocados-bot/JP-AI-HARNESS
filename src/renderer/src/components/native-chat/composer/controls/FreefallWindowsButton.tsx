@@ -520,13 +520,78 @@ export function FreefallWindowsButton({
     if (!clean || guideBusy) return
     setGuideBusy(true)
     if (!textOverride) setGuideInput('')
+    const tempUserId = `u_tmp_${Date.now()}`
+    const tempBotId = `a_tmp_${Date.now()}`
+    setGuideState((prev) => ({
+      ...(prev ?? {}),
+      messages: [
+        ...(prev?.messages ?? []),
+        { id: tempUserId, role: 'user', text: clean },
+        { id: tempBotId, role: 'assistant', text: '' }
+      ]
+    }))
     try {
-      const res = await fetch(`${BRIDGE_URL}/guide/chat`, {
+      const res = await fetch(`${BRIDGE_URL}/guide/chat-stream`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ message: clean, modelId: globalModel })
       })
-      const d = (await res.json()) as { ok?: boolean; state?: typeof guideState }
+      if (res.ok && res.body) {
+        const reader = res.body.getReader()
+        const decoder = new TextDecoder('utf-8')
+        let buf = ''
+        let acc = ''
+        let gotDone = false
+        while (true) {
+          const { value, done } = await reader.read()
+          if (done) break
+          buf += decoder.decode(value, { stream: true })
+          const lines = buf.split('\n')
+          buf = lines.pop() || ''
+          for (const rawLine of lines) {
+            const line = rawLine.trim()
+            if (!line.startsWith('data:')) continue
+            try {
+              const ev = JSON.parse(line.slice(5).trim()) as {
+                type?: string
+                delta?: string
+                state?: typeof guideState
+              }
+              if (ev.type === 'token' && ev.delta) {
+                acc += ev.delta
+                const snap = acc
+                setGuideState((prev) => ({
+                  ...(prev ?? {}),
+                  messages: (prev?.messages ?? []).map((m) =>
+                    m.id === tempBotId ? { ...m, text: snap } : m
+                  )
+                }))
+              } else if (ev.type === 'done' && ev.state) {
+                gotDone = true
+                setGuideState(ev.state)
+              }
+            } catch {
+              // ignore partial SSE
+            }
+          }
+        }
+        if (gotDone) return
+      }
+      // Fallback to non-streaming endpoint
+      const fb = await fetch(`${BRIDGE_URL}/guide/chat`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ message: clean, modelId: globalModel })
+      })
+      const d = (await fb.json()) as { ok?: boolean; state?: typeof guideState }
+      if (d.ok && d.state) setGuideState(d.state)
+    } catch {
+      const fb = await fetch(`${BRIDGE_URL}/guide/chat`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ message: clean, modelId: globalModel })
+      })
+      const d = (await fb.json()) as { ok?: boolean; state?: typeof guideState }
       if (d.ok && d.state) setGuideState(d.state)
     } finally {
       setGuideBusy(false)

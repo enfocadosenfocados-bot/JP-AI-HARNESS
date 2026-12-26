@@ -20,6 +20,13 @@ module.exports = {
     '!**/*.map'
   ],
   asar: true,
+  extraResources: [
+    {
+      from: 'resources/bin',
+      to: 'bin',
+      filter: ['**/*']
+    }
+  ],
   npmRebuild: false,
   win: {
     target: [{ target: 'nsis', arch: ['x64'] }],

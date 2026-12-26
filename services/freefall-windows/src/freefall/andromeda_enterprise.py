@@ -621,13 +621,18 @@ def get_token_saver_status() -> dict[str, Any]:
     import shutil
     import subprocess
 
-    extra_paths = [
+    bundled_dirs = [
+        Path(__file__).resolve().parents[4] / "resources" / "bin",
+        Path.cwd() / "resources" / "bin",
+    ]
+    extra_paths = [str(d) for d in bundled_dirs] + [
         str(Path.home() / ".cargo" / "bin"),
         "/usr/local/bin",
         str(Path.home() / ".local" / "bin"),
     ]
     env_path = os.pathsep.join(extra_paths + [os.environ.get("PATH", "")])
-    bin_path = shutil.which("lean-ctx", path=env_path)
+    bin_path = shutil.which("lean-ctx", path=env_path) or shutil.which("lean-ctx.exe", path=env_path)
+    is_bundled = bool(bin_path and any(str(d) in str(Path(bin_path).resolve()) for d in bundled_dirs if d.exists()))
     if not bin_path:
         return {
             "ok": True,
@@ -653,6 +658,7 @@ def get_token_saver_status() -> dict[str, Any]:
         "installed": True,
         "engine": "lean-ctx",
         "binaryPath": bin_path,
+        "bundled": is_bundled,
         "version": ver,
         "statusText": st_text or "lean-ctx activo (compresión AST + Shell Hook + caché MCP).",
     }

@@ -11,7 +11,7 @@ const OLLAMA_BASE = (process.env.OLLAMA_HOST || 'http://127.0.0.1:11434').replac
 const FREELMMAPI_BASE = (process.env.FREELMMAPI_BASE_URL || 'http://127.0.0.1:3001/v1').replace(/\/+$/, '')
 const REMOTE_WEB_URL = process.env.ANDROMEDA_WEB_URL || 'http://77.216.162.95:4880'
 const LICENSE_SECRET = process.env.ANDROMEDA_LICENSE_SECRET || 'andromeda-os-hmac-v1-signing-secret'
-const APP_VERSION = '2.0.3'
+const APP_VERSION = '2.0.4'
 
 const HOME_DIR = homedir()
 const ANDROMEDA_DIR = join(HOME_DIR, '.andromeda')
@@ -19,6 +19,8 @@ const AGENTS_SKILLS_DIR = join(HOME_DIR, '.agents', 'skills')
 const REGISTRY_PATH = join(ANDROMEDA_DIR, 'hub_registry.json')
 const LICENSE_PATH = join(ANDROMEDA_DIR, 'license.json')
 const ACTIVE_MODEL_PATH = join(ANDROMEDA_DIR, 'active_model.json')
+const CACHE_PATH = join(ANDROMEDA_DIR, 'semantic_cache_node.json')
+const OLLAMA_KEEP_ALIVE = process.env.OLLAMA_KEEP_ALIVE || '30m'
 const SAFE_MODEL_RE = /^[a-zA-Z0-9._:/-]+$/
 
 const CATEGORIES = [
@@ -794,7 +796,8 @@ async function runChatInference(modelId: string, systemPrompt: string, userPromp
             { role: 'user', content: userPrompt }
           ],
           temperature: 0.2,
-          max_tokens: maxTokens
+          max_tokens: maxTokens,
+          ...(c.provider === 'ollama' ? { keep_alive: OLLAMA_KEEP_ALIVE } : {})
         })
       },
       c.timeout
@@ -809,6 +812,327 @@ async function runChatInference(modelId: string, systemPrompt: string, userPromp
     error: 'No se encontró un modelo activo. Inicia FreeLLMAPI (:3001), configura OPENROUTER_API_KEY o descarga un modelo en OpenModel & Ollama.',
     latencyMs: Date.now() - t0
   }
+}
+
+
+type CacheEntry = {
+  modelKey: string
+  sysNorm: string
+  promptNorm: string
+  tokens: string[]
+  reply: string
+  providerUsed: string
+  hits: number
+  expiresAt: number
+}
+
+type CacheStore = {
+  entries: CacheEntry[]
+  totalHits: number
+  totalMisses: number
+  savedMs: number
+}
+
+const STOPWORDS = new Set(['el', 'la', 'los', 'las', 'un', 'una', 'de', 'del', 'en', 'y', 'o', 'a', 'que', 'es', 'the', 'an', 'of', 'in', 'to', 'is', 'for'])
+
+function normText(s: string): string {
+  return (s || '').trim().toLowerCase().replace(/\s+/g, ' ')
+}
+
+function tokenizeText(s: string): string[] {
+  const words = normText(s).match(/[a-z0-9áéíóúñü]+/g) || []
+  const filtered = words.filter((w) => w.length > 1 && !STOPWORDS.has(w))
+  return Array.from(new Set(filtered.length > 0 ? filtered : words))
+}
+
+function jaccardSim(a: string[], b: string[]): number {
+  if (a.length === 0 || b.length === 0) return 0
+  const sb = new Set(b)
+  let inter = 0
+  for (const t of a) {
+    if (sb.has(t)) inter += 1
+  }
+  const union = a.length + b.length - inter
+  return union > 0 ? inter / union : 0
+}
+
+function loadCacheStore(): CacheStore {
+  mkdirSync(ANDROMEDA_DIR, { recursive: true })
+  if (existsSync(CACHE_PATH)) {
+    try {
+      const p = JSON.parse(readFileSync(CACHE_PATH, 'utf8')) as Partial<CacheStore>
+      if (Array.isArray(p.entries)) {
+        return {
+          entries: p.entries,
+          totalHits: Number(p.totalHits || 0),
+          totalMisses: Number(p.totalMisses || 0),
+          savedMs: Number(p.savedMs || 0)
+        }
+      }
+    } catch {
+      // reset corrupt cache
+    }
+  }
+  return { entries: [], totalHits: 0, totalMisses: 0, savedMs: 0 }
+}
+
+function saveCacheStore(store: CacheStore): void {
+  mkdirSync(ANDROMEDA_DIR, { recursive: true })
+  writeFileSync(CACHE_PATH, JSON.stringify(store), 'utf8')
+}
+
+function nodeCacheLookup(modelId: string, systemPrompt: string, userPrompt: string): { reply: string; providerUsed: string; matchType: string; similarity: number } | null {
+  const pNorm = normText(userPrompt)
+  if (!pNorm || pNorm.length > 8000) return null
+  const mKey = (modelId || 'auto').trim().toLowerCase()
+  const sNorm = normText(systemPrompt).slice(0, 200)
+  const qTokens = tokenizeText(pNorm)
+  const now = Date.now()
+  const store = loadCacheStore()
+  store.entries = store.entries.filter((e) => e.expiresAt > now)
+
+  let hit = store.entries.find((e) => e.modelKey === mKey && e.sysNorm === sNorm && e.promptNorm === pNorm)
+  let matchType = 'exact'
+  let similarity = 1
+  if (!hit && qTokens.length >= 3) {
+    let best = 0
+    for (const e of store.entries) {
+      if (e.modelKey !== mKey || e.sysNorm !== sNorm) continue
+      const sim = jaccardSim(qTokens, e.tokens)
+      if (sim > best) {
+        best = sim
+        hit = e
+      }
+    }
+    if (best < 0.86) hit = undefined
+    else {
+      matchType = 'semantic'
+      similarity = Math.round(best * 1000) / 1000
+    }
+  }
+  if (hit) {
+    hit.hits += 1
+    store.totalHits += 1
+    store.savedMs += 850
+    saveCacheStore(store)
+    return { reply: hit.reply, providerUsed: hit.providerUsed, matchType, similarity }
+  }
+  store.totalMisses += 1
+  saveCacheStore(store)
+  return null
+}
+
+function nodeCacheStore(modelId: string, systemPrompt: string, userPrompt: string, reply: string, providerUsed: string): void {
+  const pNorm = normText(userPrompt)
+  const cleanReply = (reply || '').trim()
+  if (!pNorm || !cleanReply || pNorm.length > 8000 || cleanReply.length > 16000) return
+  const mKey = (modelId || 'auto').trim().toLowerCase()
+  const sNorm = normText(systemPrompt).slice(0, 200)
+  const store = loadCacheStore()
+  const now = Date.now()
+  store.entries = store.entries.filter((e) => e.expiresAt > now && !(e.modelKey === mKey && e.sysNorm === sNorm && e.promptNorm === pNorm))
+  store.entries.unshift({
+    modelKey: mKey,
+    sysNorm: sNorm,
+    promptNorm: pNorm,
+    tokens: tokenizeText(pNorm),
+    reply: cleanReply,
+    providerUsed,
+    hits: 0,
+    expiresAt: now + 86400 * 1000
+  })
+  store.entries = store.entries.slice(0, 300)
+  saveCacheStore(store)
+}
+
+async function prewarmOllama(modelId = '', keepAlive = OLLAMA_KEEP_ALIVE) {
+  const t0 = Date.now()
+  let target = stripOllamaPrefix(modelId)
+  if (!target || (target.includes('/') && !target.startsWith('huihui_ai/'))) {
+    const tags = await fetchOllamaTags()
+    if (tags.online && tags.models.length > 0) {
+      const pref = 'huihui_ai/qwen2.5-abliterate:3b'
+      target = tags.models.some((m) => m.name === pref) ? pref : tags.models[0].name
+    }
+  }
+  if (!target) return { ok: false, error: 'No hay modelo Ollama instalado para pre-calentar.' }
+  const res = await fetchJsonWithTimeout(`${OLLAMA_BASE}/api/generate`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ model: target, prompt: '', keep_alive: keepAlive, stream: false })
+  }, 45000)
+  if (res) {
+    return { ok: true, model: `ollama/${target}`, keepAlive, latencyMs: Date.now() - t0, status: 'warm' }
+  }
+  return { ok: false, model: target, error: 'Ollama no respondió al pre-calentamiento.', latencyMs: Date.now() - t0 }
+}
+
+function detectLeanCtx() {
+  const binName = process.platform === 'win32' ? 'lean-ctx.exe' : 'lean-ctx'
+  const resourcesPath = (process as { resourcesPath?: string }).resourcesPath || ''
+  const candidates = [
+    resourcesPath ? join(resourcesPath, 'bin', binName) : '',
+    join(process.cwd(), 'resources', 'bin', binName),
+    join(HOME_DIR, '.cargo', 'bin', binName),
+    join(HOME_DIR, '.local', 'bin', binName),
+    '/usr/local/bin/lean-ctx'
+  ].filter(Boolean)
+
+  for (const c of candidates) {
+    if (existsSync(c)) {
+      let version = ''
+      try {
+        version = execFileSync(c, ['--version'], { encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'], timeout: 2500 }).trim()
+      } catch {
+        // ignore
+      }
+      const bundled = c.includes(join('resources', 'bin')) || (resourcesPath !== '' && c.startsWith(resourcesPath))
+      return { ok: true, installed: true, bundled, engine: 'lean-ctx', binaryPath: c, version, savingsPct: '60-95%', statusText: `${version || 'lean-ctx'} activo${bundled ? ' (empaquetado de fábrica)' : ''}.` }
+    }
+  }
+  try {
+    const ver = execFileSync('lean-ctx', ['--version'], { encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'], timeout: 2500 }).trim()
+    return { ok: true, installed: true, bundled: false, engine: 'lean-ctx', binaryPath: 'PATH', version: ver, savingsPct: '60-95%', statusText: `${ver || 'lean-ctx'} activo en PATH.` }
+  } catch {
+    return { ok: true, installed: false, bundled: false, engine: 'lean-ctx', version: '', savingsPct: '60-95%', statusText: 'No detectado. Usa el instalador oficial v2.0.4+ (ya incluye lean-ctx).' }
+  }
+}
+
+function writeSse(res: ServerResponse, payload: unknown): void {
+  res.write(`data: ${JSON.stringify(payload)}\n\n`)
+}
+
+async function streamChatToSse(
+  res: ServerResponse,
+  modelId: string,
+  systemPrompt: string,
+  userPrompt: string,
+  maxTokens = 400,
+  useCache = true,
+  onDoneState?: (fullReply: string, providerUsed: string, cached: boolean) => unknown
+): Promise<void> {
+  res.writeHead(200, {
+    'Content-Type': 'text/event-stream; charset=utf-8',
+    'Cache-Control': 'no-cache',
+    Connection: 'keep-alive',
+    'Access-Control-Allow-Origin': '*',
+    'Access-Control-Allow-Headers': 'Content-Type',
+    'Access-Control-Allow-Methods': 'GET, POST, OPTIONS'
+  })
+  const t0 = Date.now()
+  if (useCache) {
+    const hit = nodeCacheLookup(modelId, systemPrompt, userPrompt)
+    if (hit) {
+      const ms = Math.max(1, Date.now() - t0)
+      writeSse(res, { type: 'meta', providerUsed: hit.providerUsed, cached: true, matchType: hit.matchType, similarity: hit.similarity })
+      writeSse(res, { type: 'token', delta: hit.reply })
+      writeSse(res, {
+        type: 'done',
+        reply: hit.reply,
+        providerUsed: hit.providerUsed,
+        cached: true,
+        matchType: hit.matchType,
+        ttftMs: ms,
+        latencyMs: ms,
+        ...(onDoneState ? { state: onDoneState(hit.reply, hit.providerUsed, true) } : {})
+      })
+      res.end()
+      return
+    }
+  }
+
+  const candidates: Array<{ provider: string; url: string; key: string; model: string }> = []
+  const mid = (modelId || '').trim()
+  if (mid.startsWith('ollama/')) {
+    candidates.push({ provider: 'ollama', url: `${OLLAMA_BASE}/v1/chat/completions`, key: 'ollama', model: stripOllamaPrefix(mid) })
+  } else if (mid.startsWith('freellmapi/')) {
+    candidates.push({ provider: 'freellmapi', url: `${FREELMMAPI_BASE}/chat/completions`, key: process.env.FREELMMAPI_API_KEY || 'free', model: 'auto' })
+  }
+  if (process.env.OPENROUTER_API_KEY) {
+    candidates.push({ provider: 'openrouter', url: 'https://openrouter.ai/api/v1/chat/completions', key: process.env.OPENROUTER_API_KEY, model: 'deepseek/deepseek-chat' })
+  }
+  const tags = await fetchOllamaTags()
+  if (tags.online && tags.models.length > 0 && !mid.startsWith('ollama/')) {
+    candidates.push({ provider: 'ollama', url: `${OLLAMA_BASE}/v1/chat/completions`, key: 'ollama', model: tags.models[0].name })
+  }
+
+  for (const c of candidates) {
+    try {
+      const payload: Record<string, unknown> = {
+        model: c.model,
+        messages: [
+          { role: 'system', content: systemPrompt },
+          { role: 'user', content: userPrompt }
+        ],
+        temperature: 0.25,
+        max_tokens: maxTokens,
+        stream: true
+      }
+      if (c.provider === 'ollama') payload.keep_alive = OLLAMA_KEEP_ALIVE
+      const ac = new AbortController()
+      const timer = setTimeout(() => ac.abort(), c.provider === 'freellmapi' ? 2500 : 45000)
+      const r = await fetch(c.url, {
+        method: 'POST',
+        headers: { Authorization: `Bearer ${c.key}`, 'Content-Type': 'application/json' },
+        body: JSON.stringify(payload),
+        signal: ac.signal
+      })
+      clearTimeout(timer)
+      if (!r.ok || !r.body) continue
+
+      const providerUsed = `${c.provider}/${c.model}`
+      writeSse(res, { type: 'meta', providerUsed, cached: false })
+      const reader = r.body.getReader()
+      const dec = new TextDecoder('utf-8')
+      let buf = ''
+      let acc = ''
+      let ttftMs = 0
+      while (true) {
+        const { value, done } = await reader.read()
+        if (done) break
+        buf += dec.decode(value, { stream: true })
+        const lines = buf.split('\n')
+        buf = lines.pop() || ''
+        for (const rawLine of lines) {
+          const line = rawLine.trim()
+          if (!line.startsWith('data:')) continue
+          const dataStr = line.slice(5).trim()
+          if (!dataStr || dataStr === '[DONE]') continue
+          try {
+            const ev = JSON.parse(dataStr) as { choices?: Array<{ delta?: { content?: string } }> }
+            const delta = ev.choices?.[0]?.delta?.content || ''
+            if (delta) {
+              if (!ttftMs) ttftMs = Date.now() - t0
+              acc += delta
+              writeSse(res, { type: 'token', delta })
+            }
+          } catch {
+            // partial
+          }
+        }
+      }
+      const fullReply = acc.trim()
+      if (fullReply) {
+        if (useCache) nodeCacheStore(modelId, systemPrompt, userPrompt, fullReply, providerUsed)
+        const totalMs = Date.now() - t0
+        writeSse(res, {
+          type: 'done',
+          reply: fullReply,
+          providerUsed,
+          cached: false,
+          ttftMs: ttftMs || totalMs,
+          latencyMs: totalMs,
+          ...(onDoneState ? { state: onDoneState(fullReply, providerUsed, false) } : {})
+        })
+        res.end()
+        return
+      }
+    } catch {
+      continue
+    }
+  }
+  writeSse(res, { type: 'error', error: 'No se pudo obtener respuesta en streaming de ningún proveedor.' })
+  res.end()
 }
 
 function loadRegistry(): Record<string, HubRecord> {
@@ -1195,6 +1519,70 @@ export function startEmbeddedAndromedaBridge(): void {
         return
       }
 
+      if (path === '/openmodels/prewarm' && req.method === 'POST') {
+        const body = await readBody(req)
+        sendJson(res, 200, await prewarmOllama(String(body.model || body.modelId || ''), String(body.keepAlive || OLLAMA_KEEP_ALIVE)))
+        return
+      }
+      if (path === '/openmodels/chat-stream' && req.method === 'POST') {
+        const body = await readBody(req)
+        await streamChatToSse(
+          res,
+          String(body.modelId || body.model || getSelectedModel() || 'freellmapi/auto-free'),
+          String(body.system || 'Responde en español de forma clara y concisa.'),
+          String(body.prompt || body.message || '').trim(),
+          Number(body.maxTokens || 400),
+          body.useCache !== false
+        )
+        return
+      }
+      if (path === '/guide/chat-stream' && req.method === 'POST') {
+        const body = await readBody(req)
+        const msg = String(body.message || '').trim()
+        await streamChatToSse(
+          res,
+          String(body.modelId || getSelectedModel() || 'freellmapi/auto-free'),
+          'Eres el Guía Maestro Autónomo de ANDROMEDA OS. Responde en español claro y accionable.',
+          msg || 'Hola',
+          400,
+          true,
+          (reply, providerUsed, cached) => ({
+            messages: [
+              { id: `u_${Date.now()}`, role: 'user', text: msg },
+              { id: `a_${Date.now()}`, role: 'assistant', text: reply, llmUsed: providerUsed, cached }
+            ]
+          })
+        )
+        return
+      }
+      if (path === '/cache/stats') {
+        const st = loadCacheStore()
+        const now = Date.now()
+        const active = st.entries.filter((e) => e.expiresAt > now)
+        const total = st.totalHits + st.totalMisses
+        sendJson(res, 200, {
+          ok: true,
+          entries: active.length,
+          totalHits: st.totalHits,
+          totalMisses: st.totalMisses,
+          hitRatePct: total > 0 ? Math.round((st.totalHits / total) * 1000) / 10 : 0,
+          savedMs: st.savedMs,
+          ttlHours: 24,
+          similarityThreshold: 0.86,
+          dbPath: CACHE_PATH
+        })
+        return
+      }
+      if (path === '/cache/clear' && req.method === 'POST') {
+        saveCacheStore({ entries: [], totalHits: 0, totalMisses: 0, savedMs: 0 })
+        sendJson(res, 200, { ok: true, cleared: true })
+        return
+      }
+      if (path === '/swarm/queue') {
+        sendJson(res, 200, { ok: true, mode: 'embedded', availableRamMb: Math.round(freemem() / (1024 * 1024)), jobsCount: 0, jobs: [] })
+        return
+      }
+
       // Unified /models/catalog shape expected by FreefallWindowsButton.tsx
       if (path === '/models/catalog' || path === '/local-llms') {
         const tags = await fetchOllamaTags()
@@ -1346,7 +1734,7 @@ export function startEmbeddedAndromedaBridge(): void {
         return
       }
       if (path === '/token-saver/status' || path === '/enterprise/token-saver') {
-        sendJson(res, 200, { ok: true, installed: false, savingsPct: '60-95%', note: 'Instala lean-ctx en Rust para activar ahorro de tokens.' })
+        sendJson(res, 200, detectLeanCtx())
         return
       }
       if (path === '/video/status' || path === '/voice/status') {
@@ -1380,6 +1768,7 @@ export function startEmbeddedAndromedaBridge(): void {
 
     server.listen(BRIDGE_PORT, BRIDGE_HOST, () => {
       console.log(`[andromeda-bridge] Embedded bridge ONLINE at http://${BRIDGE_HOST}:${BRIDGE_PORT}`)
+      void prewarmOllama(getSelectedModel(), OLLAMA_KEEP_ALIVE).catch(() => {})
     })
   } catch (err) {
     console.warn('[andromeda-bridge] Init warning:', err)
