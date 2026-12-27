@@ -18,6 +18,7 @@ import json
 import os
 import secrets
 import sqlite3
+from email_service import ensure_outbox_table, list_outbox_emails, send_welcome_license_email
 import urllib.error
 import urllib.parse
 import urllib.request
@@ -184,17 +185,25 @@ SEED_MARKETPLACE_ITEMS = [
 ]
 
 DEFAULT_CONFIG = {
-    "latest_version": "2.0.7",
-    "release_notes": "ANDROMEDA OS v2.0.7: Guía Maestro omni-conectado (44 herramientas en 24 módulos), Mascota Flotante Virtual de Andromeda en esquina inferior derecha, selector global de idioma en 1 clic (ES/EN/PT/FR/DE/ZH/JA), íconos limpios y auditoría Loop Engineer 65/65 PASS.",
-    "win_url": f"{GITHUB_RELEASES}/latest/download/ANDROMEDA-OS-Setup-2.0.7.exe",
-    "linux_url": f"{GITHUB_RELEASES}/latest/download/ANDROMEDA-OS-2.0.7.AppImage",
-    "mac_url": f"{GITHUB_RELEASES}/latest/download/ANDROMEDA-OS-2.0.7.dmg",
+    "latest_version": "2.0.8",
+    "release_notes": "ANDROMEDA OS v2.0.8: Sistema transaccional de correo de bienvenida y entrega de licencias (Resend + SMTP + outbox), auditoría estricta Loop Engineer 9 Compuertas (129/129 checks PASS) y verificación nativa de binarios en Windows, macOS Apple Silicon y Linux.",
+    "win_url": f"{GITHUB_RELEASES}/latest/download/ANDROMEDA-OS-Setup-2.0.8.exe",
+    "linux_url": f"{GITHUB_RELEASES}/latest/download/ANDROMEDA-OS-2.0.8.AppImage",
+    "mac_url": f"{GITHUB_RELEASES}/latest/download/ANDROMEDA-OS-2.0.8.dmg",
     "stripe_secret_key": os.environ.get("STRIPE_SECRET_KEY", ""),
     "stripe_webhook_secret": os.environ.get("STRIPE_WEBHOOK_SECRET", ""),
     "stripe_price_pro": os.environ.get("STRIPE_PRICE_PRO", ""),
     "stripe_price_cloud": os.environ.get("STRIPE_PRICE_CLOUD", ""),
     "stripe_price_agency": os.environ.get("STRIPE_PRICE_AGENCY", ""),
     "hetzner_token": os.environ.get("HETZNER_API_TOKEN", ""),
+    "resend_api_key": os.environ.get("RESEND_API_KEY", ""),
+    "smtp_host": os.environ.get("SMTP_HOST", ""),
+    "smtp_port": os.environ.get("SMTP_PORT", "587"),
+    "smtp_user": os.environ.get("SMTP_USER", ""),
+    "smtp_pass": os.environ.get("SMTP_PASS", ""),
+    "smtp_from": os.environ.get("SMTP_FROM", "ANDROMEDA OS <no-reply@andromeda-os.local>"),
+    "smtp_use_tls": os.environ.get("SMTP_USE_TLS", "true"),
+    "public_base_url": os.environ.get("PUBLIC_BASE_URL", f"http://{PUBLIC_HOST}:4880"),
 }
 
 VALID_PLANS = {"COMMUNITY", "PRO", "CLOUD", "AGENCY", "CLIENT"}
@@ -301,6 +310,7 @@ def _db() -> sqlite3.Connection:
             ),
         )
     conn.commit()
+    ensure_outbox_table(conn)
     return conn
 
 
@@ -1219,6 +1229,8 @@ def render_portal_html(nonce: str) -> str:
         <div style="font-size:12px;color:#94a3b8;margin-top:4px">Tu clave de licencia:</div>
         <code id="pKey" style="padding:10px;display:block;word-break:break-all"></code>
         <button type="button" class="btn btn-ghost btn-sm" id="copyKeyBtn">Copiar licencia</button>
+        <button type="button" class="btn btn-ghost btn-sm" id="resendEmailBtn" style="margin-left:6px">Reenviar correo</button>
+        <div id="resendMsg" style="font-size:12px;color:#34d399;margin-top:6px"></div>
       </div>
       <div class="card">
         <span class="badge">DESCARGA &amp; ACTIVACIÓN</span>
@@ -1270,6 +1282,14 @@ document.getElementById('portalLoginForm').addEventListener('submit', (e) => {{
   const val = document.getElementById('tokInput').value.trim();
   if (val.length < 6) return;
   location.href = '/portal?token=' + encodeURIComponent(val);
+}});
+document.getElementById('resendEmailBtn')?.addEventListener('click', async () => {{
+  const msgEl = document.getElementById('resendMsg');
+  msgEl.textContent = 'Enviando...';
+  const rr = await fetch('/api/portal/resend-email', {{ method: 'POST', headers: {{ 'Content-Type': 'application/json' }}, body: JSON.stringify({{ token: currentToken }}) }});
+  const rd = await rr.json();
+  const st = (rd.emailDelivery && rd.emailDelivery.status) || 'error';
+  msgEl.textContent = st === 'sent' ? 'Correo reenviado ✓' : (st === 'queued_no_provider' ? 'Correo guardado en cola (pendiente configurar SMTP/Resend en /admin)' : 'Error: ' + (rd.emailDelivery?.error || rd.error || st));
 }});
 document.getElementById('copyKeyBtn').addEventListener('click', (e) => {{
   navigator.clipboard?.writeText(document.getElementById('pKey').textContent);
@@ -1549,14 +1569,14 @@ async function loadAll() {{
 
   const cfgGrid = document.getElementById('cfgGrid');
   cfgGrid.replaceChildren();
-  ['latest_version','release_notes','win_url','linux_url','mac_url','stripe_secret_key','stripe_webhook_secret','stripe_price_pro','stripe_price_cloud','stripe_price_agency','hetzner_token'].forEach((k) => {{
+  ['latest_version','release_notes','win_url','linux_url','mac_url','public_base_url','stripe_secret_key','stripe_webhook_secret','stripe_price_pro','stripe_price_cloud','stripe_price_agency','hetzner_token','resend_api_key','smtp_host','smtp_port','smtp_user','smtp_pass','smtp_from','smtp_use_tls'].forEach((k) => {{
     const lbl = document.createElement('label');
     lbl.style.cssText = 'display:flex;flex-direction:column;gap:4px;font-size:12px;color:#94a3b8';
     lbl.textContent = k;
     const inp = document.createElement('input');
     inp.dataset.cfg = k;
     inp.value = d.config[k] || '';
-    if (k.includes('secret') || k.includes('token')) inp.type = 'password';
+    if (k.includes('secret') || k.includes('token') || k.includes('pass') || k.includes('api_key')) inp.type = 'password';
     lbl.appendChild(inp);
     cfgGrid.appendChild(lbl);
   }});
@@ -1757,6 +1777,12 @@ class AndromedaWebHandler(BaseHTTPRequestHandler):
                 },
             )
             return
+        if path == "/api/admin/emails":
+            if not self._check_admin():
+                self._send_json(401, {"ok": False, "error": "Unauthorized admin key"})
+                return
+            self._send_json(200, {"ok": True, "emails": list_outbox_emails(DB_PATH, 50)})
+            return
         if path == "/api/cloud/instances":
             if not self._check_admin():
                 self._send_json(401, {"ok": False, "error": "Unauthorized admin key"})
@@ -1906,6 +1932,12 @@ class AndromedaWebHandler(BaseHTTPRequestHandler):
                 self._send_json(200, stripe_res)
                 return
             res = upsert_tenant(name=name, email=email, plan=plan)
+            cfg_now = get_config()
+            base_pub = str(cfg_now.get("public_base_url") or f"http://{PUBLIC_HOST}:4880").rstrip("/")
+            portal_full = f"{base_pub}{res.get('portalUrl', '')}" if str(res.get("portalUrl", "")).startswith("/") else str(res.get("portalUrl", ""))
+            res["emailDelivery"] = send_welcome_license_email(
+                DB_PATH, cfg_now, name, email, res["plan"], res["licenseKey"], portal_full, is_sub_license=False
+            )
             self._send_json(200, res)
             return
 
@@ -1925,6 +1957,14 @@ class AndromedaWebHandler(BaseHTTPRequestHandler):
                     stripe_customer_id=str(obj.get("customer") or ""),
                     stripe_subscription_id=str(obj.get("subscription") or ""),
                 )
+                cfg_now = get_config()
+                base_pub = str(cfg_now.get("public_base_url") or f"http://{PUBLIC_HOST}:4880").rstrip("/")
+                em_addr = str(obj.get("customer_email") or meta.get("email") or "").strip()
+                if "@" in em_addr:
+                    send_welcome_license_email(
+                        DB_PATH, cfg_now, str(meta.get("name") or "Cliente"), em_addr,
+                        str(meta.get("plan") or "PRO"), "", f"{base_pub}/portal", is_sub_license=False
+                    )
                 provision_res = None
                 if res["plan"] == "CLOUD":
                     provision_res = _do_provision(res["slug"], "CLOUD", backend="local-systemd")
@@ -2013,7 +2053,12 @@ class AndromedaWebHandler(BaseHTTPRequestHandler):
                     """,
                     (t["slug"], c_name[:120], c_email[:160], sub_slug, lic, _now_iso()),
                 )
-            self._send_json(200, {"ok": True, "subSlug": sub_slug, "licenseKey": lic, "status": "active"})
+            cfg_now = get_config()
+            base_pub = str(cfg_now.get("public_base_url") or f"http://{PUBLIC_HOST}:4880").rstrip("/")
+            em_res = send_welcome_license_email(
+                DB_PATH, cfg_now, c_name, c_email, "CLIENT", lic, f"{base_pub}/download", is_sub_license=True
+            )
+            self._send_json(200, {"ok": True, "subSlug": sub_slug, "licenseKey": lic, "status": "active", "emailDelivery": em_res})
             return
 
         if path == "/api/admin/tenants":
@@ -2055,6 +2100,36 @@ class AndromedaWebHandler(BaseHTTPRequestHandler):
                             (k, str(v or "")),
                         )
             self._send_json(200, {"ok": True, "config": get_config()})
+            return
+
+        if path == "/api/portal/resend-email":
+            t = self._tenant_by_token(str(body.get("token") or ""))
+            if not t:
+                self._send_json(404, {"ok": False, "error": "Token inválido"})
+                return
+            cfg_now = get_config()
+            base_pub = str(cfg_now.get("public_base_url") or f"http://{PUBLIC_HOST}:4880").rstrip("/")
+            portal_full = f"{base_pub}/portal?token={t['access_token']}"
+            em_res = send_welcome_license_email(
+                DB_PATH, cfg_now, t["name"], t["email"], t["plan"], t["license_key"], portal_full, is_sub_license=False
+            )
+            self._send_json(200, {"ok": em_res.get("ok", False), "emailDelivery": em_res})
+            return
+
+        if path == "/api/admin/email/test":
+            if not self._check_admin():
+                self._send_json(401, {"ok": False, "error": "Unauthorized admin key"})
+                return
+            target = str(body.get("email") or "").strip()
+            if "@" not in target:
+                self._send_json(400, {"ok": False, "error": "Correo de prueba inválido"})
+                return
+            cfg_now = get_config()
+            base_pub = str(cfg_now.get("public_base_url") or f"http://{PUBLIC_HOST}:4880").rstrip("/")
+            em_res = send_welcome_license_email(
+                DB_PATH, cfg_now, "Prueba Admin", target, "PRO", "ANDR-PRO-TEST-0000000000", f"{base_pub}/portal", is_sub_license=False
+            )
+            self._send_json(200, {"ok": em_res.get("ok", False), "emailDelivery": em_res})
             return
 
         self._send_json(404, {"ok": False, "error": "Not found"})

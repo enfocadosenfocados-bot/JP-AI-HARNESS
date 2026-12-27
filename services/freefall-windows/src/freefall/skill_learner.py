@@ -211,7 +211,7 @@ def synthesize_skill_with_llm(
     extra_instructions: str = "",
 ) -> dict[str, Any]:
     """Synthesize a production-ready SKILL.md using DeepSeek, OpenRouter, or local Ollama (incl. uncensored)."""
-    trimmed = combined_text[:28000]
+    trimmed = combined_text[:8500] if preferred_provider == "ollama" else combined_text[:28000]
     hint = topic_hint.strip() or "Conocimiento Aprendido"
     slug = _slugify(f"skill-{hint}")
     t_code = (target_language or "es").strip().lower().split("-")[0]
@@ -265,7 +265,7 @@ def synthesize_skill_with_llm(
     skill_md = ""
     for provider, url, key, model in endpoints:
         try:
-            with httpx.Client(timeout=120.0 if provider == "ollama" else 60.0) as client:
+            with httpx.Client(timeout=180.0 if provider == "ollama" else 60.0) as client:
                 r = client.post(
                     url,
                     headers={"Authorization": f"Bearer {key}", "Content-Type": "application/json"},

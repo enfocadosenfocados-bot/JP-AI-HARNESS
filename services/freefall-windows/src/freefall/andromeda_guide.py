@@ -414,7 +414,7 @@ def execute_tool_by_name(tool: str, params: dict[str, Any] | None = None) -> dic
                 authorized_scope=bool(p.get("authorizedScope", False)),
                 max_files=int(p.get("maxFiles", 8) or 8),
             )
-            summary = f"Repo `{res.get('repo')}` procesado vía `{res.get('llmUsed')}` → `{res.get('skillSlug')}`."
+            summary = (f"Repo `{res.get('repo')}` procesado vía `{res.get('llmUsed')}` → `{res.get('skillSlug')}`." if res.get("ok") else str(res.get("error") or "Rechazado"))
         elif t == "cyber_team_start":
             from freefall.cybersecurity_lab import start_cyber_team_job
 
@@ -428,7 +428,7 @@ def execute_tool_by_name(tool: str, params: dict[str, Any] | None = None) -> dic
                 uncensored_model=str(p.get("uncensoredModel") or ""),
                 authorized_scope=bool(p.get("authorizedScope", False)),
             )
-            summary = f"Equipo de ciberseguridad iniciado: `{res.get('teamId')}` (job `{res.get('jobId')}`)."
+            summary = (f"Equipo de ciberseguridad iniciado: `{res.get('teamId')}` (job `{res.get('jobId')}`)." if res.get("ok") else str(res.get("error") or "Rechazado"))
         elif t == "cyber_team_deploy":
             from freefall.cybersecurity_lab import deploy_cyber_team
 
@@ -612,7 +612,7 @@ def execute_tool_by_name(tool: str, params: dict[str, Any] | None = None) -> dic
             if not gid:
                 gs = list_org_groups().get("groups") or []
                 gid = str(gs[0]["id"]) if gs else ""
-            res = run_org_group_project(gid, str(p.get("goal") or "Auditoría rápida"), max_steps=int(p.get("maxSteps", 2) or 2))
+            res = run_org_group_project(gid, str(p.get("goal") or "Auditoría rápida"))
             summary = f"Proyecto Org & Swarm ejecutado: ok={res.get('ok')}."
         elif t == "karpathy_loop":
             res = run_karpathy_loop(

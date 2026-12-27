@@ -1367,6 +1367,10 @@ class FreefallWinHandler(BaseHTTPRequestHandler):
                     max_sources=int(body.get("maxSources", 6) or 6),
                     target_bots=body.get("targetBots") or [],
                     target_group=str(body.get("targetGroup", "")),
+                    target_language=str(body.get("targetLanguage", "") or ""),
+                    search_languages=body.get("searchLanguages"),
+                    include_baidu=bool(body.get("includeBaidu", True)),
+                    use_browser=bool(body.get("useBrowser", True)),
                 ),
             )
             return
@@ -1593,6 +1597,8 @@ class FreefallWinHandler(BaseHTTPRequestHandler):
                 guide_chat(
                     _res_gc.get("enrichedPrompt", str(body.get("message", ""))),
                     model_id=str(body.get("modelId", "auto") or "auto"),
+                    language=str(body.get("language", "") or ""),
+                    auto_execute=bool(body.get("autoExecute", False)),
                 ),
             )
             return

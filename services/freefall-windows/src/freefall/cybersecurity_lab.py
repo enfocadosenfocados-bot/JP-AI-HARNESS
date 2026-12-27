@@ -325,7 +325,7 @@ def _extract_repo_text_via_api(repo_slug: str, max_chars: int = 24000) -> tuple[
     return "\n\n".join(parts)[:max_chars], files_read
 
 
-def _extract_repo_text_from_clone(clone_dir: Path, max_files: int = 16, max_chars: int = 24000) -> tuple[str, list[str]]:
+def _extract_repo_text_from_clone(clone_dir: Path, max_files: int = 10, max_chars: int = 9000) -> tuple[str, list[str]]:
     parts: list[str] = []
     files_read: list[str] = []
     total = 0

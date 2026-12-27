@@ -84,6 +84,19 @@ jobs:
           fi
           ls -lh resources/bin/
 
+      - name: Native OS Smoke Test (lean-ctx + Blood Browser)
+        shell: bash
+        run: |
+          if [[ "${{ matrix.os }}" == "windows-latest" ]]; then
+            ./resources/bin/lean-ctx.exe --version
+            ./resources/bin/blood-browser.exe version
+            ./resources/bin/blood-browser.exe markdown https://example.com | head -n 5
+          else
+            ./resources/bin/lean-ctx --version
+            ./resources/bin/blood-browser version
+            ./resources/bin/blood-browser markdown https://example.com | head -n 5
+          fi
+
       - name: Build ANDROMEDA OS installer
         run: ${{ matrix.cmd }}
         env:
