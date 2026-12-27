@@ -124,9 +124,11 @@ const COUNCIL_MODES = [
 ] as const
 
 export function FreefallWindowsButton({
-  onSendToChat
+  onSendToChat,
+  listenGlobalEvent = false
 }: {
   onSendToChat?: (message: string) => void
+  listenGlobalEvent?: boolean
 }): React.JSX.Element {
   const [open, setOpen] = useState(false)
   const [tab, setTab] = useState<TabId>('guide')
@@ -432,6 +434,7 @@ export function FreefallWindowsButton({
   const [mcpStatus, setMcpStatus] = useState<Record<string, unknown> | null>(null)
 
   useEffect(() => {
+    if (!listenGlobalEvent) return
     const handler = (ev: Event): void => {
       const targetTab = (ev as CustomEvent<string>).detail as TabId | undefined
       setOpen(true)
@@ -442,7 +445,7 @@ export function FreefallWindowsButton({
     }
     window.addEventListener('andromeda:open-tab', handler)
     return () => window.removeEventListener('andromeda:open-tab', handler)
-  }, [])
+  }, [listenGlobalEvent])
 
   useEffect(() => {
     if (!open || tab !== 'guide' || guideState) return

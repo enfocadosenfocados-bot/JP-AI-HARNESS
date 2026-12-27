@@ -1,8 +1,20 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react'
-import { Maximize2, Minimize2, Play, RotateCcw, Send, Sparkles, Wrench, X } from 'lucide-react'
+import { createPortal } from 'react-dom'
+import {
+  ArrowLeftRight,
+  Maximize2,
+  Minimize2,
+  Play,
+  RotateCcw,
+  Send,
+  Sparkles,
+  Wrench,
+  X
+} from 'lucide-react'
 import { useAndromedaI18n } from '@/i18n/andromeda-i18n'
 
 const BRIDGE_URL = 'http://127.0.0.1:4849'
+const SIDE_STORAGE_KEY = 'andromeda.mascot.side'
 
 type GuideMessage = {
   id: string
@@ -21,47 +33,121 @@ type PlanStep = {
 
 type ToolMeta = { tool: string; category: string; desc: string }
 
-function AndromedaMascotSvg({ size = 44 }: { size?: number }): React.JSX.Element {
+function AndromedaMascotSvg({ size = 52 }: { size?: number }): React.JSX.Element {
   return (
-    <svg width={size} height={size} viewBox="0 0 64 64" fill="none" aria-hidden="true">
+    <svg width={size} height={size} viewBox="0 0 72 72" fill="none" aria-hidden="true">
       <defs>
-        <radialGradient id="andrOrb" cx="35%" cy="30%" r="70%">
-          <stop offset="0%" stopColor="#67e8f9" />
-          <stop offset="48%" stopColor="#6366f1" />
+        <radialGradient id="andrHead" cx="35%" cy="28%" r="72%">
+          <stop offset="0%" stopColor="#a5f3fc" />
+          <stop offset="45%" stopColor="#6366f1" />
           <stop offset="100%" stopColor="#0f172a" />
         </radialGradient>
+        <linearGradient id="andrBody" x1="0%" y1="0%" x2="100%" y2="100%">
+          <stop offset="0%" stopColor="#38bdf8" />
+          <stop offset="55%" stopColor="#4f46e5" />
+          <stop offset="100%" stopColor="#1e1b4b" />
+        </linearGradient>
         <linearGradient id="andrRing" x1="0%" y1="0%" x2="100%" y2="100%">
           <stop offset="0%" stopColor="#34d399" />
           <stop offset="50%" stopColor="#38bdf8" />
-          <stop offset="100%" stopColor="#a855f7" />
+          <stop offset="100%" stopColor="#c084fc" />
         </linearGradient>
       </defs>
-      {/* Orbiting nebula ring */}
-      <ellipse cx="32" cy="34" rx="28" ry="10" transform="rotate(-18 32 34)" stroke="url(#andrRing)" strokeWidth="2.5" opacity="0.9" />
-      {/* Companion head/body orb */}
-      <circle cx="32" cy="31" r="19" fill="url(#andrOrb)" stroke="#67e8f9" strokeWidth="1.5" strokeOpacity="0.6" />
-      {/* Glossy visor highlight */}
-      <ellipse cx="26" cy="21" rx="8" ry="4" transform="rotate(-15 26 21)" fill="#ffffff" opacity="0.22" />
-      {/* Friendly dark visor */}
-      <rect x="18" y="25" width="28" height="13" rx="6.5" fill="#060b16" stroke="#38bdf8" strokeWidth="1" strokeOpacity="0.5" />
-      {/* Expressive glowing eyes */}
-      <circle cx="26" cy="31.5" r="3" fill="#67e8f9" />
-      <circle cx="38" cy="31.5" r="3" fill="#34d399" />
-      <circle cx="27" cy="30.5" r="1" fill="#ffffff" />
-      <circle cx="39" cy="30.5" r="1" fill="#ffffff" />
-      {/* Smile spark */}
-      <path d="M29 35.2 Q32 37.2 35 35.2" stroke="#93c5fd" strokeWidth="1.4" strokeLinecap="round" fill="none" />
+      {/* Back orbit ring */}
+      <path
+        d="M8 42 C12 29, 60 22, 64 31"
+        stroke="url(#andrRing)"
+        strokeWidth="2.4"
+        strokeLinecap="round"
+        opacity="0.65"
+      />
       {/* Antenna star */}
-      <line x1="32" y1="12" x2="32" y2="6" stroke="#67e8f9" strokeWidth="2" strokeLinecap="round" />
-      <circle cx="32" cy="5.5" r="2.6" fill="#34d399" />
+      <line x1="36" y1="14" x2="36" y2="7" stroke="#67e8f9" strokeWidth="2.2" strokeLinecap="round" />
+      <circle cx="36" cy="5.5" r="3" fill="#34d399" />
+      <circle cx="35" cy="4.5" r="1" fill="#ecfeff" />
+      {/* Cute floating arms */}
+      <ellipse cx="18" cy="49" rx="4.2" ry="6.2" transform="rotate(24 18 49)" fill="url(#andrBody)" stroke="#67e8f9" strokeWidth="1" />
+      <ellipse cx="54" cy="49" rx="4.2" ry="6.2" transform="rotate(-24 54 49)" fill="url(#andrBody)" stroke="#67e8f9" strokeWidth="1" />
+      {/* Soft hover thruster glow */}
+      <ellipse cx="36" cy="64" rx="10" ry="3.2" fill="#22d3ee" opacity="0.45" />
+      {/* Compact rounded robot torso */}
+      <path
+        d="M24 41 C24 38, 48 38, 48 41 L46 57 C45.5 60.5, 26.5 60.5, 26 57 Z"
+        fill="url(#andrBody)"
+        stroke="#67e8f9"
+        strokeWidth="1.2"
+      />
+      {/* Glowing chest core star */}
+      <circle cx="36" cy="49.5" r="4.6" fill="#060b16" stroke="#38bdf8" strokeWidth="1.1" />
+      <path
+        d="M36 46.2 L37 48.6 L39.5 49.5 L37 50.4 L36 52.8 L35 50.4 L32.5 49.5 L35 48.6 Z"
+        fill="#34d399"
+      />
+      {/* Companion head */}
+      <rect
+        x="17"
+        y="14"
+        width="38"
+        height="28"
+        rx="14"
+        fill="url(#andrHead)"
+        stroke="#a5f3fc"
+        strokeWidth="1.5"
+        strokeOpacity="0.85"
+      />
+      {/* Glossy head highlight */}
+      <ellipse cx="29" cy="19.5" rx="8.5" ry="2.8" transform="rotate(-10 29 19.5)" fill="#ffffff" opacity="0.28" />
+      {/* Side ear pods */}
+      <rect x="13.5" y="24" width="4" height="9" rx="2" fill="#38bdf8" />
+      <rect x="54.5" y="24" width="4" height="9" rx="2" fill="#34d399" />
+      {/* Friendly dark visor */}
+      <rect
+        x="21.5"
+        y="22"
+        width="29"
+        height="14.5"
+        rx="7.2"
+        fill="#050a14"
+        stroke="#38bdf8"
+        strokeWidth="1.1"
+        strokeOpacity="0.7"
+      />
+      {/* Expressive glowing eyes */}
+      <circle cx="30" cy="29" r="3.4" fill="#67e8f9" />
+      <circle cx="42" cy="29" r="3.4" fill="#34d399" />
+      <circle cx="31.1" cy="27.8" r="1.2" fill="#ffffff" />
+      <circle cx="43.1" cy="27.8" r="1.2" fill="#ffffff" />
+      {/* Cute cheek blushes */}
+      <ellipse cx="25.5" cy="32.2" rx="2" ry="1" fill="#f472b6" opacity="0.55" />
+      <ellipse cx="46.5" cy="32.2" rx="2" ry="1" fill="#f472b6" opacity="0.55" />
+      {/* Happy smile */}
+      <path
+        d="M32.8 33 Q36 35.6 39.2 33"
+        stroke="#bae6fd"
+        strokeWidth="1.6"
+        strokeLinecap="round"
+        fill="none"
+      />
+      {/* Front nebula ring sweep */}
+      <path
+        d="M64 31 C68 41, 20 55, 8 42"
+        stroke="url(#andrRing)"
+        strokeWidth="2.6"
+        strokeLinecap="round"
+        opacity="0.92"
+      />
     </svg>
   )
 }
 
-export function AndromedaFloatingMascot(): React.JSX.Element {
+export function AndromedaFloatingMascot(): React.JSX.Element | null {
   const { lang, tA } = useAndromedaI18n()
   const [open, setOpen] = useState(false)
   const [showBubble, setShowBubble] = useState(true)
+  const [side, setSide] = useState<'right' | 'left'>(() => {
+    if (typeof window === 'undefined') return 'right'
+    return window.localStorage.getItem(SIDE_STORAGE_KEY) === 'left' ? 'left' : 'right'
+  })
   const [messages, setMessages] = useState<GuideMessage[]>([])
   const [actionPlan, setActionPlan] = useState<PlanStep[]>([])
   const [tools, setTools] = useState<ToolMeta[]>([])
@@ -71,6 +157,18 @@ export function AndromedaFloatingMascot(): React.JSX.Element {
   const [busy, setBusy] = useState(false)
   const [showToolBar, setShowToolBar] = useState(false)
   const listEndRef = useRef<HTMLDivElement>(null)
+
+  const toggleSide = (): void => {
+    setSide((prev) => {
+      const next = prev === 'right' ? 'left' : 'right'
+      try {
+        window.localStorage.setItem(SIDE_STORAGE_KEY, next)
+      } catch {
+        // ignore storage errors
+      }
+      return next
+    })
+  }
 
   const loadState = useCallback(async () => {
     try {
@@ -90,6 +188,21 @@ export function AndromedaFloatingMascot(): React.JSX.Element {
     } catch {
       // bridge starting up
     }
+  }, [])
+
+  // Populate tool count immediately on mount
+  useEffect(() => {
+    void (async () => {
+      try {
+        const tr = await fetch(`${BRIDGE_URL}/guide/tools`)
+        const td = (await tr.json()) as { ok?: boolean; tools?: ToolMeta[] }
+        if (td.ok && td.tools) {
+          setTools(td.tools)
+        }
+      } catch {
+        // bridge starting up
+      }
+    })()
   }, [])
 
   useEffect(() => {
@@ -156,7 +269,6 @@ export function AndromedaFloatingMascot(): React.JSX.Element {
         }
       }
     } catch {
-      // Fallback to non-stream /guide/chat
       try {
         const r = await fetch(`${BRIDGE_URL}/guide/chat`, {
           method: 'POST',
@@ -249,17 +361,27 @@ export function AndromedaFloatingMascot(): React.JSX.Element {
     tA('mascot.q6')
   ]
 
-  return (
-    <div className="pointer-events-none fixed bottom-4 right-4 z-[60] flex flex-col items-end gap-2">
+  if (typeof document === 'undefined') {
+    return null
+  }
+
+  const anchorClass = side === 'right' ? 'right-5 items-end' : 'left-5 items-start'
+  const triggerRowClass = side === 'right' ? 'flex-row' : 'flex-row-reverse'
+
+  return createPortal(
+    <div
+      data-andromeda-mascot="true"
+      className={`pointer-events-none fixed bottom-5 z-[10050] flex flex-col gap-2 ${anchorClass}`}
+    >
       {open ? (
         <section
           aria-label="Andromeda Virtual Assistant"
-          className="pointer-events-auto flex max-h-[78vh] w-[400px] max-w-[calc(100vw-2rem)] flex-col overflow-hidden rounded-2xl border border-cyan-400/40 bg-[#070b14]/95 text-xs text-slate-100 shadow-2xl shadow-indigo-950/60 backdrop-blur-xl"
+          className="pointer-events-auto flex max-h-[78vh] w-[400px] max-w-[calc(100vw-2rem)] flex-col overflow-hidden rounded-2xl border border-cyan-400/50 bg-[#070b14]/95 text-xs text-slate-100 shadow-2xl shadow-cyan-950/60 backdrop-blur-xl"
         >
           {/* Header */}
           <div className="flex items-center justify-between gap-2 border-b border-white/10 bg-gradient-to-r from-indigo-950/90 via-slate-900/90 to-cyan-950/90 px-3 py-2.5">
             <div className="flex min-w-0 items-center gap-2">
-              <AndromedaMascotSvg size={30} />
+              <AndromedaMascotSvg size={34} />
               <div className="min-w-0">
                 <div className="truncate text-[12px] font-bold text-white">{tA('mascot.title')}</div>
                 <div className="truncate text-[10px] text-cyan-300">
@@ -268,6 +390,15 @@ export function AndromedaFloatingMascot(): React.JSX.Element {
               </div>
             </div>
             <div className="flex shrink-0 items-center gap-1">
+              <button
+                type="button"
+                onClick={toggleSide}
+                className="rounded-md border border-white/15 bg-white/5 p-1 text-slate-200 hover:bg-white/15"
+                title={side === 'right' ? 'Move left' : 'Move right'}
+                aria-label={side === 'right' ? 'Move left' : 'Move right'}
+              >
+                <ArrowLeftRight className="size-3.5" />
+              </button>
               <button
                 type="button"
                 onClick={() => setShowToolBar((v) => !v)}
@@ -306,7 +437,9 @@ export function AndromedaFloatingMascot(): React.JSX.Element {
           {/* Optional Direct 44-Tool Runner */}
           {showToolBar ? (
             <div className="border-b border-white/10 bg-[#0b1222] p-2">
-              <div className="mb-1 text-[10px] font-semibold text-cyan-300">{tA('mascot.directTool')} ({tools.length})</div>
+              <div className="mb-1 text-[10px] font-semibold text-cyan-300">
+                {tA('mascot.directTool')} ({tools.length})
+              </div>
               <div className="mb-1 flex gap-1">
                 <select
                   value={selectedTool}
@@ -427,37 +560,42 @@ export function AndromedaFloatingMascot(): React.JSX.Element {
         </section>
       ) : null}
 
-      {/* Floating Mascot Trigger + Speech Bubble */}
-      <div className="pointer-events-auto flex items-end gap-2">
+      {/* Floating Mascot Trigger + High-Contrast Speech Bubble */}
+      <div className={`pointer-events-auto flex items-end gap-3 ${triggerRowClass}`}>
         {!open && showBubble ? (
-          <div className="relative max-w-[240px] rounded-2xl border border-cyan-400/40 bg-[#070d1c]/95 px-3 py-2 text-[11px] leading-snug text-cyan-100 shadow-lg backdrop-blur-md">
+          <div className="relative mb-2 max-w-[260px] rounded-2xl border border-cyan-300/70 bg-[#070d1c]/95 px-3.5 py-2.5 text-[11.5px] font-medium leading-snug text-cyan-50 shadow-[0_8px_28px_rgba(6,182,212,0.35)] backdrop-blur-md">
             <button
               type="button"
               onClick={() => setShowBubble(false)}
-              className="absolute -right-1.5 -top-1.5 rounded-full border border-white/20 bg-slate-900 p-0.5 text-slate-300 hover:text-white"
+              className="absolute -right-1.5 -top-1.5 rounded-full border border-white/25 bg-slate-900 p-0.5 text-slate-200 hover:bg-slate-800 hover:text-white"
               aria-label="Close"
             >
-              <X className="size-2.5" />
+              <X className="size-3" />
             </button>
-            <button type="button" onClick={() => setOpen(true)} className="text-left">
+            <button type="button" onClick={() => setOpen(true)} className="text-left hover:text-cyan-200">
               {tA('mascot.bubble')}
             </button>
           </div>
         ) : null}
         <button
           type="button"
+          data-andromeda-mascot-trigger="true"
           onClick={() => {
             setOpen((v) => !v)
             setShowBubble(false)
           }}
           title={tA('mascot.title')}
           aria-label={tA('mascot.title')}
-          className="group relative flex size-14 items-center justify-center rounded-full border border-cyan-400/60 bg-gradient-to-br from-[#0f172a] via-[#1e1b4b] to-[#083344] shadow-lg shadow-cyan-500/30 transition hover:scale-105 hover:border-emerald-400"
+          className="group relative flex size-16 items-center justify-center rounded-full border-2 border-cyan-300/80 bg-gradient-to-br from-[#0f172a] via-[#1e1b4b] to-[#083344] shadow-[0_0_24px_rgba(34,211,238,0.55)] transition duration-200 hover:scale-105 hover:border-emerald-300"
         >
-          <AndromedaMascotSvg size={44} />
-          <span className="absolute bottom-0.5 right-0.5 size-3 rounded-full border-2 border-[#070b14] bg-emerald-400" />
+          <AndromedaMascotSvg size={52} />
+          <span className="absolute right-0.5 top-0.5 size-3.5 animate-pulse rounded-full border-2 border-[#070b14] bg-emerald-400" />
+          <span className="pointer-events-none absolute -bottom-2 left-1/2 -translate-x-1/2 rounded-full border border-cyan-300/70 bg-[#070b14] px-2 py-0.5 text-[9px] font-bold tracking-wide text-cyan-200 shadow">
+            Andromeda
+          </span>
         </button>
       </div>
-    </div>
+    </div>,
+    document.body
   )
 }

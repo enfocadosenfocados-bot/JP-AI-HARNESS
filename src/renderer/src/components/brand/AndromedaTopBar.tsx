@@ -138,7 +138,7 @@ export function AndromedaTopBar(): React.JSX.Element {
         </label>
 
         <div className="hidden">
-          <FreefallWindowsButton />
+          <FreefallWindowsButton listenGlobalEvent />
         </div>
       </nav>
     </header>

@@ -234,7 +234,7 @@ export function useAndromedaI18n(): {
   const { i18n } = useTranslation()
   const [lang, setLang] = useState<AndromedaLang>(() => {
     const saved = typeof window !== 'undefined' ? window.localStorage.getItem('andromeda.lang') : null
-    return normalizeAndromedaLang(saved || i18n.language || 'es')
+    return normalizeAndromedaLang(saved || 'es')
   })
 
   useEffect(() => {
@@ -247,12 +247,24 @@ export function useAndromedaI18n(): {
   }, [])
 
   useEffect(() => {
-    const current = normalizeAndromedaLang(i18n.language)
     const saved = typeof window !== 'undefined' ? window.localStorage.getItem('andromeda.lang') : null
-    if (!saved && current !== lang) {
-      setLang(current)
+    if (saved) return
+    let cancelled = false
+    void (async () => {
+      try {
+        const resp = await fetch(`${BRIDGE_URL}/settings/language`)
+        const data = (await resp.json()) as { ok?: boolean; language?: string }
+        if (!cancelled && data.ok && data.language) {
+          setLang(normalizeAndromedaLang(data.language))
+        }
+      } catch {
+        // ignore offline
+      }
+    })()
+    return () => {
+      cancelled = true
     }
-  }, [i18n.language, lang])
+  }, [])
 
   const tA = useCallback(
     (key: string, fallback?: string): string => {
