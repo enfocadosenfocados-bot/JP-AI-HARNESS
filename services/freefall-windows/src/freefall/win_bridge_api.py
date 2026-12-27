@@ -12,6 +12,7 @@ import base64
 import ctypes
 import io
 import json
+import urllib.parse
 import os
 import platform
 import re
@@ -56,6 +57,10 @@ from freefall.harness_ecosystem_v2 import (
     list_google_skills_catalog,
     query_rag_by_department,
     reindex_rag_with_departments,
+    get_mobile_icon_svg,
+    get_mobile_manifest_json,
+    get_mobile_pair_info,
+    get_mobile_sw_js,
     render_mobile_dashboard_html,
     sync_brain_to_git,
 )
@@ -695,8 +700,72 @@ def run_freefall_task(
 class FreefallWinHandler(BaseHTTPRequestHandler):
     def _cors_headers(self) -> None:
         self.send_header("Access-Control-Allow-Origin", "*")
-        self.send_header("Access-Control-Allow-Methods", "GET, POST, OPTIONS")
-        self.send_header("Access-Control-Allow-Headers", "Content-Type, Authorization")
+        self.send_header("Access-Control-Allow-Methods", "GET, POST, HEAD, OPTIONS")
+        self.send_header("Access-Control-Allow-Headers", "Content-Type, Authorization, X-Andromeda-Token")
+
+    def _check_access_token(self) -> bool:
+        expected = os.environ.get("ANDROMEDA_ACCESS_TOKEN", "").strip()
+        if not expected:
+            return True
+        clean_path = self.path.split("?", 1)[0]
+        if clean_path in ("/health", "/mobile", "/mobile/manifest.json", "/mobile/sw.js", "/mobile/icon.svg"):
+            return True
+        got = (self.headers.get("X-Andromeda-Token") or "").strip()
+        if not got:
+            auth = (self.headers.get("Authorization") or "").strip()
+            if auth.lower().startswith("bearer "):
+                got = auth[7:].strip()
+        if not got and "?" in self.path:
+            qs = urllib.parse.parse_qs(self.path.split("?", 1)[1])
+            got = (qs.get("token") or [""])[0].strip()
+        if got == expected:
+            return True
+        self._send_json(401, {"ok": False, "error": "Unauthorized: X-Andromeda-Token required"})
+        return False
+
+    def do_HEAD(self):  # noqa: N802
+        clean_path = self.path.split("?", 1)[0]
+        if clean_path == "/health":
+            self.send_response(200)
+            self._cors_headers()
+            self.send_header("Content-Type", "application/json; charset=utf-8")
+            self.end_headers()
+            return
+        if clean_path == "/mobile":
+            raw = render_mobile_dashboard_html().encode("utf-8")
+            self.send_response(200)
+            self._cors_headers()
+            self.send_header("Content-Type", "text/html; charset=utf-8")
+            self.send_header("Content-Length", str(len(raw)))
+            self.end_headers()
+            return
+        if clean_path == "/mobile/manifest.json":
+            raw = json.dumps(get_mobile_manifest_json()).encode("utf-8")
+            self.send_response(200)
+            self._cors_headers()
+            self.send_header("Content-Type", "application/manifest+json; charset=utf-8")
+            self.send_header("Content-Length", str(len(raw)))
+            self.end_headers()
+            return
+        if clean_path == "/mobile/sw.js":
+            raw = get_mobile_sw_js().encode("utf-8")
+            self.send_response(200)
+            self._cors_headers()
+            self.send_header("Content-Type", "application/javascript; charset=utf-8")
+            self.send_header("Content-Length", str(len(raw)))
+            self.end_headers()
+            return
+        if clean_path == "/mobile/icon.svg":
+            raw = get_mobile_icon_svg().encode("utf-8")
+            self.send_response(200)
+            self._cors_headers()
+            self.send_header("Content-Type", "image/svg+xml")
+            self.send_header("Content-Length", str(len(raw)))
+            self.end_headers()
+            return
+        self.send_response(404)
+        self._cors_headers()
+        self.end_headers()
 
     def _send_json(self, code: int, payload: dict) -> None:
         raw = json.dumps(payload).encode("utf-8")
@@ -732,7 +801,9 @@ class FreefallWinHandler(BaseHTTPRequestHandler):
         self.end_headers()
 
     def do_GET(self):  # noqa: N802
-        if self.path == "/health":
+        if not self._check_access_token():
+            return
+        if self.path.split("?", 1)[0] == "/health":
             self._send_json(
                 200,
                 {
@@ -988,7 +1059,8 @@ class FreefallWinHandler(BaseHTTPRequestHandler):
             job_id = self.path.split("/super-company/jobs/", 1)[1].split("?", 1)[0]
             self._send_json(200, get_super_company_job(job_id))
             return
-        if self.path == "/mobile":
+        clean_mob_path = self.path.split("?", 1)[0]
+        if clean_mob_path == "/mobile":
             html = render_mobile_dashboard_html().encode("utf-8")
             self.send_response(200)
             self._cors_headers()
@@ -996,6 +1068,36 @@ class FreefallWinHandler(BaseHTTPRequestHandler):
             self.send_header("Content-Length", str(len(html)))
             self.end_headers()
             self.wfile.write(html)
+            return
+        if clean_mob_path == "/mobile/manifest.json":
+            raw = json.dumps(get_mobile_manifest_json(), ensure_ascii=False).encode("utf-8")
+            self.send_response(200)
+            self._cors_headers()
+            self.send_header("Content-Type", "application/manifest+json; charset=utf-8")
+            self.send_header("Content-Length", str(len(raw)))
+            self.end_headers()
+            self.wfile.write(raw)
+            return
+        if clean_mob_path == "/mobile/sw.js":
+            raw = get_mobile_sw_js().encode("utf-8")
+            self.send_response(200)
+            self._cors_headers()
+            self.send_header("Content-Type", "application/javascript; charset=utf-8")
+            self.send_header("Content-Length", str(len(raw)))
+            self.end_headers()
+            self.wfile.write(raw)
+            return
+        if clean_mob_path == "/mobile/icon.svg":
+            raw = get_mobile_icon_svg().encode("utf-8")
+            self.send_response(200)
+            self._cors_headers()
+            self.send_header("Content-Type", "image/svg+xml")
+            self.send_header("Content-Length", str(len(raw)))
+            self.end_headers()
+            self.wfile.write(raw)
+            return
+        if clean_mob_path == "/mobile/pair":
+            self._send_json(200, get_mobile_pair_info(self.headers.get("Host") or ""))
             return
         if self.path.startswith("/screenshot-latest"):
             latest = SERVICE_ROOT / "captures" / "freefall_latest.png"
@@ -1042,6 +1144,8 @@ class FreefallWinHandler(BaseHTTPRequestHandler):
         self._send_json(404, {"ok": False, "error": "Not found"})
 
     def do_POST(self):  # noqa: N802
+        if not self._check_access_token():
+            return
         length = int(self.headers.get("Content-Length", "0") or 0)
         body = json.loads(self.rfile.read(length).decode("utf-8") or "{}") if length else {}
         if self.path == "/click":

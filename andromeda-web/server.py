@@ -185,11 +185,11 @@ SEED_MARKETPLACE_ITEMS = [
 ]
 
 DEFAULT_CONFIG = {
-    "latest_version": "2.0.9",
-    "release_notes": "ANDROMEDA OS v2.0.9: Mascota flotante Andromeda posicionada sobre todos los modales (z-10050) y sobre la barra inferior de iconos, formato enriquecido y accesos rápidos sin scrollbar en su chat, modal único de la Suite, idioma español sincronizado desde backend, sistema de correo transaccional y verificación nativa Win/Mac/Linux.",
-    "win_url": f"{GITHUB_RELEASES}/latest/download/ANDROMEDA-OS-Setup-2.0.9.exe",
-    "linux_url": f"{GITHUB_RELEASES}/latest/download/ANDROMEDA-OS-2.0.9.AppImage",
-    "mac_url": f"{GITHUB_RELEASES}/latest/download/ANDROMEDA-OS-2.0.9.dmg",
+    "latest_version": "2.1.0",
+    "release_notes": "ANDROMEDA OS v2.1.0: Modo Cloud 24/7 1-Clic invisible desde el escritorio (sin VPS ni SSH), App Móvil PWA instalable con QR/token, cero innerHTML, 6 pestañas (Guía/Voz SSE, Super Empresa, Research, Cyber, Consejo, Video, Control) y Loop Engineer Móvil & Cloud 41/41 PASS. Incluye además mejoras de v2.0.9: Mascota flotante Andromeda posicionada sobre todos los modales (z-10050) y sobre la barra inferior de iconos, formato enriquecido y accesos rápidos sin scrollbar en su chat, modal único de la Suite, idioma español sincronizado desde backend, sistema de correo transaccional y verificación nativa Win/Mac/Linux.",
+    "win_url": f"{GITHUB_RELEASES}/latest/download/ANDROMEDA-OS-Setup-2.1.0.exe",
+    "linux_url": f"{GITHUB_RELEASES}/latest/download/ANDROMEDA-OS-2.1.0.AppImage",
+    "mac_url": f"{GITHUB_RELEASES}/latest/download/ANDROMEDA-OS-2.1.0.dmg",
     "stripe_secret_key": os.environ.get("STRIPE_SECRET_KEY", ""),
     "stripe_webhook_secret": os.environ.get("STRIPE_WEBHOOK_SECRET", ""),
     "stripe_price_pro": os.environ.get("STRIPE_PRICE_PRO", ""),
@@ -243,6 +243,7 @@ def _db() -> sqlite3.Connection:
             status TEXT NOT NULL DEFAULT 'online',
             memory_limit TEXT NOT NULL DEFAULT '1536M',
             server_id TEXT NOT NULL DEFAULT '',
+            access_token TEXT NOT NULL DEFAULT '',
             created_at TEXT NOT NULL
         );
         CREATE TABLE IF NOT EXISTS agency_sub_licenses (
@@ -286,6 +287,10 @@ def _db() -> sqlite3.Connection:
     for r in rows:
         conn.execute("UPDATE tenants SET access_token = ? WHERE id = ?", (secrets.token_urlsafe(18), r["id"]))
 
+    try:
+        conn.execute("ALTER TABLE cloud_instances ADD COLUMN access_token TEXT NOT NULL DEFAULT ''")
+    except Exception:
+        pass
     for k, v in DEFAULT_CONFIG.items():
         conn.execute("INSERT OR IGNORE INTO app_config (key, value) VALUES (?, ?)", (k, v))
 
@@ -546,12 +551,13 @@ def _do_provision(tenant_slug: str, plan: str, backend: str = "local-systemd") -
         with _db() as conn:
             conn.execute(
                 """
-                INSERT INTO cloud_instances (slug, tenant_slug, backend, port, host, url, mobile_url, status, memory_limit, server_id, created_at)
-                VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                INSERT INTO cloud_instances (slug, tenant_slug, backend, port, host, url, mobile_url, status, memory_limit, server_id, access_token, created_at)
+                VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
                 ON CONFLICT(slug) DO UPDATE SET
                   backend=excluded.backend, port=excluded.port, host=excluded.host,
                   url=excluded.url, mobile_url=excluded.mobile_url, status=excluded.status,
-                  memory_limit=excluded.memory_limit, server_id=excluded.server_id
+                  memory_limit=excluded.memory_limit, server_id=excluded.server_id,
+                  access_token=excluded.access_token
                 """,
                 (
                     res["slug"],
@@ -564,6 +570,7 @@ def _do_provision(tenant_slug: str, plan: str, backend: str = "local-systemd") -
                     str(res.get("status") or "online"),
                     str(res.get("memoryLimit") or "1536M"),
                     str(res.get("serverId") or ""),
+                    str(res.get("accessToken") or ""),
                     _now_iso(),
                 ),
             )
@@ -1884,6 +1891,58 @@ class AndromedaWebHandler(BaseHTTPRequestHandler):
 
         if path == "/api/license/verify":
             self._send_json(200, verify_license_full(str(body.get("licenseKey") or "")))
+            return
+
+        if path == "/api/cloud/connect":
+            lic_key = str(body.get("licenseKey") or "").strip()
+            v = verify_license_full(lic_key)
+            if not v.get("ok") or not v.get("valid"):
+                self._send_json(401, {"ok": False, "error": v.get("error") or "Licencia inválida"})
+                return
+            plan = str(v.get("plan") or "").upper()
+            if plan not in ("CLOUD", "AGENCY"):
+                self._send_json(403, {"ok": False, "error": f"Tu plan actual es {plan}. El modo Cloud 24/7 requiere plan CLOUD o AGENCY."})
+                return
+            tenant_slug = str(v.get("tenant") or v.get("slug") or "").strip().lower()
+            if not tenant_slug:
+                self._send_json(400, {"ok": False, "error": "Licencia sin slug de tenant"})
+                return
+            with _db() as conn:
+                inst = conn.execute(
+                    "SELECT * FROM cloud_instances WHERE lower(slug) = ? OR lower(tenant_slug) = ?",
+                    (tenant_slug, tenant_slug),
+                ).fetchone()
+            if not inst or not inst["url"] or not inst["access_token"]:
+                prov = _do_provision(tenant_slug, plan, backend="local-systemd")
+                if not prov.get("ok"):
+                    self._send_json(500, prov)
+                    return
+                self._send_json(200, {
+                    "ok": True,
+                    "mode": "cloud",
+                    "slug": prov["slug"],
+                    "plan": plan,
+                    "url": prov["url"],
+                    "mobileUrl": prov["mobileUrl"],
+                    "accessToken": prov.get("accessToken", ""),
+                    "status": prov.get("status", "online"),
+                    "backend": prov.get("backend", "local-systemd"),
+                })
+                return
+            st = control_instance(inst["slug"], "status")
+            if st.get("status") != "active":
+                control_instance(inst["slug"], "start")
+            self._send_json(200, {
+                "ok": True,
+                "mode": "cloud",
+                "slug": inst["slug"],
+                "plan": plan,
+                "url": inst["url"],
+                "mobileUrl": inst["mobile_url"],
+                "accessToken": inst["access_token"],
+                "status": "online",
+                "backend": inst["backend"],
+            })
             return
 
         if path == "/api/marketplace/publish":

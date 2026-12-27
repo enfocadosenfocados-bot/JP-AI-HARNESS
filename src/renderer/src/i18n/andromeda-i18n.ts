@@ -15,7 +15,7 @@ export const ANDROMEDA_LANGUAGES: Array<{ code: AndromedaLang; label: string; sh
   { code: 'ja', label: '日本語', short: 'JA' }
 ]
 
-const BRIDGE_URL = 'http://127.0.0.1:4849'
+import { bridgeFetch } from '@/lib/andromeda-bridge'
 
 export function normalizeAndromedaLang(raw?: string | null): AndromedaLang {
   const base = (raw || 'es').toLowerCase().split(/[-_]/)[0]
@@ -252,7 +252,7 @@ export function useAndromedaI18n(): {
     let cancelled = false
     void (async () => {
       try {
-        const resp = await fetch(`${BRIDGE_URL}/settings/language`)
+        const resp = await bridgeFetch(`/settings/language`)
         const data = (await resp.json()) as { ok?: boolean; language?: string }
         if (!cancelled && data.ok && data.language) {
           setLang(normalizeAndromedaLang(data.language))
@@ -298,7 +298,7 @@ export function useAndromedaI18n(): {
       }
       // 2. Persist language in backend so Guía Maestro, Research, Cyber & Bots respond in it
       try {
-        await fetch(`${BRIDGE_URL}/settings/language`, {
+        await bridgeFetch(`/settings/language`, {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify({ language: next, resetWelcome: false })

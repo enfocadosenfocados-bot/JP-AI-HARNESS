@@ -18,6 +18,7 @@ from __future__ import annotations
 import json
 import os
 import re
+import secrets
 import shutil
 import socket
 import subprocess
@@ -79,7 +80,7 @@ def _health_check(port: int, retries: int = 8) -> bool:
     return False
 
 
-def _provision_local_systemd(slug: str, reserved_ports: set[int] | None = None) -> dict[str, Any]:
+def _provision_local_systemd(slug: str, reserved_ports: set[int] | None = None, access_token: str = "") -> dict[str, Any]:
     TENANTS_ROOT.mkdir(parents=True, exist_ok=True)
     tenant_dir = TENANTS_ROOT / slug
     andromeda_dir = tenant_dir / ".andromeda"
@@ -95,6 +96,14 @@ def _provision_local_systemd(slug: str, reserved_ports: set[int] | None = None) 
     else:
         port = _allocate_port(reserved_ports)
     port_file.write_text(str(port), encoding="utf-8")
+
+    token_file = tenant_dir / "access_token.txt"
+    tok = (access_token or "").strip()
+    if not tok and token_file.exists():
+        tok = token_file.read_text(encoding="utf-8").strip()
+    if not tok:
+        tok = secrets.token_urlsafe(24)
+    token_file.write_text(tok, encoding="utf-8")
 
     skills_mem = tenant_dir / "skills_memory.json"
     if not skills_mem.exists():
@@ -112,6 +121,7 @@ os.environ["FREEFALL_BRIDGE_HOST"] = "0.0.0.0"
 os.environ["FREEFALL_BRIDGE_PORT"] = "{port}"
 os.environ["ANDROMEDA_TENANT_SLUG"] = "{slug}"
 os.environ["ANDROMEDA_WEB_URL"] = "http://127.0.0.1:4880"
+os.environ["ANDROMEDA_ACCESS_TOKEN"] = "{tok}"
 from http.server import ThreadingHTTPServer
 from freefall import win_bridge_api as api
 port = {port}
@@ -163,7 +173,8 @@ WantedBy=multi-user.target
         "port": port,
         "host": PUBLIC_HOST,
         "url": f"http://{PUBLIC_HOST}:{port}",
-        "mobileUrl": f"http://{PUBLIC_HOST}:{port}/mobile",
+        "mobileUrl": f"http://{PUBLIC_HOST}:{port}/mobile?token={tok}",
+        "accessToken": tok,
         "memoryLimit": "1536M",
         "cpuQuota": "100%",
         "tasksMax": 128,
@@ -236,11 +247,12 @@ def provision_instance(
     backend: str = "local-systemd",
     hetzner_token: str = "",
     reserved_ports: set[int] | None = None,
+    access_token: str = "",
 ) -> dict[str, Any]:
     clean = _safe_slug(slug)
     if backend == "hetzner-api":
         return _provision_hetzner(clean, hetzner_token)
-    return _provision_local_systemd(clean, reserved_ports=reserved_ports)
+    return _provision_local_systemd(clean, reserved_ports=reserved_ports, access_token=access_token)
 
 
 def control_instance(slug: str, action: str) -> dict[str, Any]:

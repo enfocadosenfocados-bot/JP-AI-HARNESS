@@ -442,202 +442,463 @@ TELEGRAM_DAEMON = TelegramBotDaemon()
 
 
 # ============================================================================
-# 6. RESPONSIVE MOBILE WEB DASHBOARD (GET /mobile)
+# 6. INSTALLABLE MOBILE PWA & PAIRING (GET /mobile, manifest.json, sw.js, icon.svg)
 # ============================================================================
 
+def get_mobile_icon_svg() -> str:
+    return """<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 192 192" fill="none">
+  <defs>
+    <radialGradient id="bg" cx="35%" cy="25%" r="80%">
+      <stop offset="0%" stop-color="#1e1b4b"/>
+      <stop offset="55%" stop-color="#0b1120"/>
+      <stop offset="100%" stop-color="#040711"/>
+    </radialGradient>
+    <radialGradient id="orb" cx="35%" cy="30%" r="70%">
+      <stop offset="0%" stop-color="#a5f3fc"/>
+      <stop offset="48%" stop-color="#6366f1"/>
+      <stop offset="100%" stop-color="#0f172a"/>
+    </radialGradient>
+    <linearGradient id="ring" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#34d399"/>
+      <stop offset="50%" stop-color="#38bdf8"/>
+      <stop offset="100%" stop-color="#c084fc"/>
+    </linearGradient>
+  </defs>
+  <rect width="192" height="192" rx="44" fill="url(#bg)"/>
+  <ellipse cx="96" cy="108" rx="74" ry="26" transform="rotate(-16 96 108)" stroke="url(#ring)" stroke-width="7" opacity="0.9"/>
+  <rect x="46" y="42" width="100" height="74" rx="37" fill="url(#orb)" stroke="#a5f3fc" stroke-width="4"/>
+  <rect x="58" y="62" width="76" height="36" rx="18" fill="#050a14" stroke="#38bdf8" stroke-width="3"/>
+  <circle cx="80" cy="80" r="9" fill="#67e8f9"/>
+  <circle cx="112" cy="80" r="9" fill="#34d399"/>
+  <path d="M86 90 Q96 98 106 90" stroke="#bae6fd" stroke-width="4" stroke-linecap="round" fill="none"/>
+  <line x1="96" y1="42" x2="96" y2="24" stroke="#67e8f9" stroke-width="5" stroke-linecap="round"/>
+  <circle cx="96" cy="20" r="7" fill="#34d399"/>
+  <rect x="66" y="120" width="60" height="38" rx="16" fill="url(#orb)" stroke="#67e8f9" stroke-width="3"/>
+</svg>"""
+
+
+def get_mobile_manifest_json() -> dict[str, Any]:
+    return {
+        "name": "ANDROMEDA OS — Mobile Command",
+        "short_name": "ANDROMEDA",
+        "description": "Controla tu Guía Maestro (44 herramientas), Super Empresas, Research Multi-País, Cyber Lab y Bots 24/7 desde tu celular.",
+        "start_url": "/mobile",
+        "scope": "/mobile",
+        "display": "standalone",
+        "orientation": "portrait",
+        "background_color": "#070b14",
+        "theme_color": "#070b14",
+        "icons": [
+            {
+                "src": "/mobile/icon.svg",
+                "sizes": "any",
+                "type": "image/svg+xml",
+                "purpose": "any maskable",
+            }
+        ],
+    }
+
+
+def get_mobile_sw_js() -> str:
+    return """const CACHE = 'andromeda-pwa-v210';
+const ASSETS = ['/mobile', '/mobile/manifest.json', '/mobile/icon.svg'];
+self.addEventListener('install', (e) => {
+  e.waitUntil(caches.open(CACHE).then((c) => c.addAll(ASSETS)).catch(() => {}));
+  self.skipWaiting();
+});
+self.addEventListener('activate', (e) => {
+  e.waitUntil(
+    caches.keys().then((keys) => Promise.all(keys.filter((k) => k !== CACHE).map((k) => caches.delete(k))))
+  );
+  self.clients.claim();
+});
+self.addEventListener('fetch', (e) => {
+  if (e.request.method !== 'GET') return;
+  const u = new URL(e.request.url);
+  if (!ASSETS.includes(u.pathname)) return;
+  e.respondWith(fetch(e.request).catch(() => caches.match(e.request)));
+});
+"""
+
+
+def _detect_lan_ip() -> str:
+    import socket
+    try:
+        s = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
+        s.settimeout(0.5)
+        s.connect(("8.8.8.8", 80))
+        ip = s.getsockname()[0]
+        s.close()
+        return ip
+    except Exception:
+        return "127.0.0.1"
+
+
+def get_mobile_pair_info(host_header: str = "") -> dict[str, Any]:
+    env_tok = os.environ.get("ANDROMEDA_ACCESS_TOKEN", "").strip()
+    secret = env_tok or str(get_remote_config().get("webhookSecret") or "andromeda-local")
+    port = os.environ.get("FREEFALL_BRIDGE_PORT", "4849")
+    lan_ip = _detect_lan_ip()
+    public_host = os.environ.get("ANDROMEDA_PUBLIC_HOST", "").strip()
+    host = (host_header or "").strip()
+    if not host or host.startswith("127.0.0.1") or host.startswith("localhost"):
+        base_host = f"{public_host}:{port}" if public_host else f"{lan_ip}:{port}"
+    else:
+        base_host = host
+    scheme = "https" if (":443" in base_host or (public_host and not base_host[0].isdigit())) else "http"
+    mobile_url = f"{scheme}://{base_host}/mobile?token={secret}"
+    return {
+        "ok": True,
+        "pairToken": secret,
+        "tokenRequired": bool(env_tok),
+        "mode": "cloud" if os.environ.get("ANDROMEDA_TENANT_SLUG") else "local",
+        "tenantSlug": os.environ.get("ANDROMEDA_TENANT_SLUG", ""),
+        "lanIp": lan_ip,
+        "mobileUrl": mobile_url,
+        "qrPayload": mobile_url,
+    }
+
+
 def render_mobile_dashboard_html() -> str:
-    secret = str(get_remote_config().get("webhookSecret") or "jp-harness-local")
+    mode_label = "CLOUD" if os.environ.get("ANDROMEDA_TENANT_SLUG") else "ONLINE"
     return f"""<!doctype html>
 <html lang="es">
 <head>
 <meta charset="utf-8" />
-<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no" />
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
 <meta name="apple-mobile-web-app-capable" content="yes" />
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+<meta name="apple-mobile-web-app-title" content="ANDROMEDA" />
 <meta name="theme-color" content="#070b14" />
-<title>ANDROMEDA OS — App Móvil & Voz</title>
+<link rel="manifest" href="/mobile/manifest.json" />
+<link rel="icon" type="image/svg+xml" href="/mobile/icon.svg" />
+<link rel="apple-touch-icon" href="/mobile/icon.svg" />
+<title>ANDROMEDA OS — App Móvil</title>
 <style>
-  :root {{ --bg:#070b14; --card:#0f172a; --border:#1e293b; --accent:#34d399; --accent2:#818cf8; --txt:#e2e8f0; --muted:#94a3b8; }}
+  :root {{ --bg:#070b14; --card:#0f172a; --border:#1e293b; --accent:#34d399; --accent2:#38bdf8; --accent3:#818cf8; --txt:#e2e8f0; --muted:#94a3b8; --danger:#f87171; }}
   * {{ box-sizing:border-box; }}
-  body {{ margin:0; font-family:system-ui,-apple-system,sans-serif; background:var(--bg); color:var(--txt); padding-bottom:76px; }}
-  .topbar {{ position:sticky; top:0; z-index:20; background:#0b1120ee; backdrop-filter:blur(10px); border-bottom:1px solid var(--border); padding:10px 12px; display:flex; align-items:center; justify-content:space-between; gap:8px; }}
-  .brand {{ font-weight:800; font-size:15px; background:linear-gradient(90deg,#34d399,#38bdf8,#a78bfa); -webkit-background-clip:text; color:transparent; }}
-  .topbar select {{ width:auto; max-width:56%; margin:0; padding:6px 8px; font-size:12px; background:#020617; color:#fff; border:1px solid #334155; border-radius:8px; }}
-  .wrap {{ padding:12px; max-width:680px; margin:0 auto; }}
+  html, body {{ margin:0; padding:0; max-width:100%; overflow-x:hidden; font-family:system-ui,-apple-system,sans-serif; background:var(--bg); color:var(--txt); }}
+  body {{ padding-bottom:84px; }}
+  .topbar {{ position:sticky; top:0; z-index:20; background:#0b1120ee; backdrop-filter:blur(12px); border-bottom:1px solid var(--border); padding:10px 10px; display:flex; align-items:center; justify-content:space-between; gap:6px; flex-wrap:nowrap; }}
+  .brand-wrap {{ display:flex; align-items:center; gap:6px; min-width:0; }}
+  .brand-wrap img {{ width:24px; height:24px; border-radius:6px; flex-shrink:0; }}
+  .brand {{ font-weight:800; font-size:13px; letter-spacing:.3px; background:linear-gradient(90deg,#34d399,#38bdf8,#a78bfa); -webkit-background-clip:text; color:transparent; white-space:nowrap; }}
+  .pill {{ font-size:9px; font-weight:700; padding:2px 5px; border-radius:999px; background:#10b98122; color:#34d399; border:1px solid #10b98155; white-space:nowrap; }}
+  .top-ctrls {{ display:flex; align-items:center; gap:4px; min-width:0; }}
+  .topbar select {{ width:auto; max-width:92px; margin:0; padding:5px 5px; font-size:11px; background:#020617; color:#fff; border:1px solid #334155; border-radius:8px; }}
+  .install-bar {{ display:none; margin:10px 12px 0; padding:10px 12px; border-radius:12px; background:linear-gradient(90deg,#0f172a,#1e1b4b); border:1px solid #38bdf855; align-items:center; justify-content:space-between; gap:8px; font-size:12px; }}
+  .install-bar button {{ width:auto; padding:7px 12px; font-size:12px; }}
+  .wrap {{ padding:12px; max-width:680px; margin:0 auto; width:100%; }}
   .card {{ background:var(--card); border:1px solid var(--border); border-radius:14px; padding:12px; margin-bottom:12px; }}
-  h2 {{ margin:0 0 8px; font-size:15px; color:var(--accent); }}
+  h2 {{ margin:0 0 8px; font-size:14.5px; color:var(--accent); }}
+  h3 {{ margin:10px 0 6px; font-size:13px; color:var(--accent2); }}
   label {{ font-size:11px; color:var(--muted); display:block; margin:6px 0 4px; }}
-  input, select, textarea {{ width:100%; background:#020617; color:#fff; border:1px solid #334155; border-radius:10px; padding:10px; margin-bottom:8px; font-size:14px; }}
-  button {{ width:100%; background:linear-gradient(90deg,#10b981,#059669); color:#020617; font-weight:700; border:0; border-radius:10px; padding:11px; font-size:14px; cursor:pointer; }}
+  input, select, textarea {{ width:100%; max-width:100%; background:#020617; color:#fff; border:1px solid #334155; border-radius:10px; padding:9px 10px; margin-bottom:8px; font-size:14px; font-family:inherit; }}
+  button {{ width:100%; background:linear-gradient(90deg,#10b981,#06b6d4); color:#020617; font-weight:700; border:0; border-radius:10px; padding:10px; font-size:13.5px; cursor:pointer; }}
+  button:disabled {{ opacity:.55; cursor:not-allowed; }}
   button.sec {{ background:#1e293b; color:#e2e8f0; margin-top:6px; }}
-  button.voice {{ background:linear-gradient(90deg,#6366f1,#a855f7); color:#fff; font-size:15px; padding:13px; margin-bottom:8px; }}
+  button.voice {{ background:linear-gradient(90deg,#6366f1,#a855f7); color:#fff; font-size:14px; padding:11px; margin-bottom:8px; }}
   button.voice.rec {{ background:linear-gradient(90deg,#ef4444,#f97316); animation:pulse 1s infinite; }}
-  @keyframes pulse {{ 0%,100% {{ opacity:1; }} 50% {{ opacity:.7; }} }}
+  @keyframes pulse {{ 0%,100% {{ opacity:1; }} 50% {{ opacity:.72; }} }}
   .chips {{ display:flex; flex-wrap:wrap; gap:6px; margin-bottom:8px; }}
-  .chip {{ width:auto; font-size:11px; padding:6px 10px; border-radius:999px; background:#1e293b; color:#cbd5e1; border:1px solid #334155; }}
-  .chatbox {{ max-height:310px; overflow:auto; display:flex; flex-direction:column; gap:8px; margin-bottom:8px; }}
-  .msg {{ padding:9px 11px; border-radius:12px; font-size:13px; line-height:1.45; white-space:pre-wrap; }}
+  .chip {{ width:auto; font-size:11px; padding:6px 10px; border-radius:999px; background:#1e293b; color:#bae6fd; border:1px solid #38bdf844; font-weight:600; }}
+  .chatbox {{ max-height:310px; overflow-y:auto; display:flex; flex-direction:column; gap:8px; margin-bottom:8px; }}
+  .msg {{ padding:9px 11px; border-radius:12px; font-size:13px; line-height:1.45; white-space:pre-wrap; word-break:break-word; }}
   .msg.u {{ background:#1d4ed833; border:1px solid #3b82f655; align-self:flex-end; max-width:90%; }}
   .msg.a {{ background:#020617; border:1px solid #1e293b; align-self:flex-start; width:100%; }}
-  pre {{ white-space:pre-wrap; background:#020617; padding:10px; border-radius:10px; font-size:12px; max-height:320px; overflow:auto; border:1px solid #1e293b; }}
+  pre {{ white-space:pre-wrap; word-break:break-word; background:#020617; padding:10px; border-radius:10px; font-size:11.5px; max-height:280px; overflow:auto; border:1px solid #1e293b; margin:8px 0 0; }}
   .row {{ display:grid; grid-template-columns:1fr 1fr; gap:8px; }}
   .tab {{ display:none; }}
   .tab.active {{ display:block; }}
-  .nav {{ position:fixed; bottom:0; left:0; right:0; z-index:30; background:#0b1120f5; border-top:1px solid var(--border); display:grid; grid-template-columns:repeat(5,1fr); padding:6px 4px; }}
-  .nav button {{ background:transparent; color:var(--muted); font-size:10px; padding:6px 2px; border-radius:8px; font-weight:600; }}
+  .nav {{ position:fixed; bottom:0; left:0; right:0; z-index:30; background:#0b1120f7; backdrop-filter:blur(10px); border-top:1px solid var(--border); display:grid; grid-template-columns:repeat(6,1fr); padding:6px 2px calc(6px + env(safe-area-inset-bottom)); gap:2px; }}
+  .nav button {{ background:transparent; color:var(--muted); font-size:9.5px; padding:6px 2px; border-radius:8px; font-weight:600; line-height:1.25; }}
   .nav button.active {{ color:var(--accent); background:#10b9811a; }}
   .bar {{ height:8px; background:#020617; border-radius:99px; overflow:hidden; margin:8px 0; }}
   .bar > div {{ height:100%; background:linear-gradient(90deg,#10b981,#38bdf8); width:0%; transition:width .4s; }}
+  .muted {{ font-size:11.5px; color:var(--muted); }}
+  a.dl {{ display:inline-block; margin-top:6px; padding:8px 12px; border-radius:9px; background:#10b981; color:#020617; font-weight:700; text-decoration:none; font-size:12.5px; }}
 </style>
 </head>
 <body>
   <div class="topbar">
-    <div class="brand">🌌 ANDROMEDA OS</div>
-    <select id="globalModel" title="Modelo LLM Global"><option value="auto">🤖 Auto (Smart)</option></select>
+    <div class="brand-wrap">
+      <img src="/mobile/icon.svg" alt="ANDROMEDA OS" />
+      <div class="brand">ANDROMEDA OS</div>
+      <span class="pill" id="modeBadge">{mode_label}</span>
+    </div>
+    <div class="top-ctrls">
+      <select id="langPick" aria-label="Idioma" style="max-width:54px;">
+        <option value="es">ES</option><option value="en">EN</option><option value="pt">PT</option>
+        <option value="fr">FR</option><option value="de">DE</option><option value="zh">ZH</option><option value="ja">JA</option>
+      </select>
+      <select id="globalModel" aria-label="Modelo LLM"><option value="freellmapi/auto-free">Auto Free</option></select>
+    </div>
+  </div>
+
+  <div id="installBar" class="install-bar">
+    <span>Instala ANDROMEDA OS como app en tu pantalla de inicio</span>
+    <button id="installBtn" type="button">Instalar App</button>
   </div>
 
   <div class="wrap">
-    <!-- TAB 1: GUÍA MAESTRO + VOZ -->
+    <!-- TAB 1: GUIA MAESTRO + VOZ + 44 TOOLS -->
     <div id="tab-guide" class="tab active">
       <div class="card">
-        <h2>🧭 Guía Maestro + Control por Voz</h2>
-        <button id="micBtn" class="voice" onclick="toggleVoice()">🎤 Mantén o Toca para Hablar con Andromeda</button>
-        <div id="voiceStatus" style="font-size:11px;color:#94a3b8;margin-bottom:8px;">STT local (faster-whisper) + Respuesta hablada (edge-tts)</div>
+        <h2>Guía Maestro + Voz (44 Herramientas)</h2>
+        <button id="micBtn" type="button" class="voice">Hablar con Andromeda (Voz)</button>
+        <div id="voiceStatus" class="muted" style="margin-bottom:8px;">Streaming SSE en vivo + 44 herramientas conectadas</div>
         <audio id="voiceAudio" controls style="width:100%;display:none;margin-bottom:8px;"></audio>
         <div id="guideChat" class="chatbox"></div>
         <div id="guideChips" class="chips"></div>
-        <textarea id="guideInput" rows="2" placeholder="Escribe o dicta tu orden al Guía Maestro..."></textarea>
+        <textarea id="guideInput" rows="2" placeholder="Escribe o dicta qué quieres crear, investigar o automatizar..."></textarea>
         <div class="row">
-          <button onclick="sendGuide()">Enviar</button>
-          <button class="sec" style="margin-top:0" onclick="execGuidePlan()">🚀 Ejecutar Plan</button>
+          <button id="btnSendGuide" type="button">Enviar</button>
+          <button id="btnExecPlan" type="button" class="sec" style="margin-top:0">Ejecutar Plan</button>
+        </div>
+        <h3>Herramienta directa</h3>
+        <div class="row">
+          <select id="directToolPick" style="margin-bottom:0"></select>
+          <button id="btnRunDirect" type="button" class="sec" style="margin-top:0">Ejecutar Tool</button>
         </div>
       </div>
     </div>
 
-    <!-- TAB 2: CONSEJO 3-LLM -->
-    <div id="tab-council" class="tab">
-      <div class="card">
-        <h2>🧠 Consejo Multi-LLM (3 Modelos)</h2>
-        <label>Modo del Consejo</label>
-        <select id="cPreset">
-          <option value="monetizacion">💰 Monetización</option>
-          <option value="programacion">💻 Programación</option>
-          <option value="investigacion">🔬 Investigación</option>
-          <option value="growth">📈 Growth & Marketing</option>
-          <option value="automatizacion">🤖 Automatización</option>
-          <option value="redteam">⚖️ Red Team / Riesgos</option>
-        </select>
-        <div class="row">
-          <div><label>Experto 1</label><select id="cM1" class="m-pick"></select></div>
-          <div><label>Experto 2</label><select id="cM2" class="m-pick"></select></div>
-        </div>
-        <div class="row">
-          <div><label>Experto 3</label><select id="cM3" class="m-pick"></select></div>
-          <div><label>Juez / Moderador</label><select id="cJudge" class="m-pick"></select></div>
-        </div>
-        <textarea id="cTopic" rows="3" placeholder="Tema o decisión a debatir por los 3 modelos..."></textarea>
-        <button onclick="runCouncil()">⚡ Iniciar Debate Multi-LLM</button>
-        <pre id="cOut" style="margin-top:8px;">Listo para debatir.</pre>
-      </div>
-    </div>
-
-    <!-- TAB 3: SUPER EMPRESA -->
+    <!-- TAB 2: SUPER EMPRESA -->
     <div id="tab-super" class="tab">
       <div class="card">
-        <h2>🚀 Creador Super Empresa</h2>
-        <label>Nombre de tu Empresa / Proyecto</label>
+        <h2>Creador de Super Empresas</h2>
+        <label for="seName">Nombre de la Empresa / Proyecto</label>
         <input id="seName" placeholder="Ej: Agencia IA B2B o Mi SaaS" />
-        <label>Objetivo Completo</label>
-        <textarea id="seGoal" rows="3" placeholder="Describe qué quieres construir y facturar..."></textarea>
-        <button onclick="startSuperCompany()">🚀 Crear Super Empresa (Rust + Skills)</button>
+        <label for="seGoal">Objetivo Completo</label>
+        <textarea id="seGoal" rows="3" placeholder="Describe qué quieres construir, investigar y automatizar..."></textarea>
+        <button id="btnStartSe" type="button">Crear Super Empresa</button>
         <div class="bar"><div id="seBar"></div></div>
-        <pre id="seOut">Esperando objetivo...</pre>
+        <pre id="seOut">Listo para crear tu Super Empresa 24/7.</pre>
       </div>
     </div>
 
-    <!-- TAB 4: VIDEO & YOUTUBE STUDIO -->
+    <!-- TAB 3: RESEARCH & CYBER LABS -->
+    <div id="tab-labs" class="tab">
+      <div class="card">
+        <h2>Research & Investigation (Ciencia Multi-País)</h2>
+        <label for="rlPreset">Área Científica</label>
+        <select id="rlPreset"></select>
+        <label for="rlTopic">Tema de Investigación</label>
+        <input id="rlTopic" placeholder="Ej: Terapias CRISPR oncología China/Europa/EE.UU." />
+        <button id="btnRunResearch" type="button">Iniciar Investigación Global</button>
+        <pre id="rlOut">Consulta PubMed, ClinicalTrials, OpenAlex, Europe PMC y arXiv.</pre>
+      </div>
+      <div class="card">
+        <h2>Cybersecurity & Hacking (Lab Autorizado)</h2>
+        <label for="cyQuery">Buscar repos defensivos en GitHub</label>
+        <input id="cyQuery" placeholder="Ej: owasp appsec hardening" />
+        <button id="btnCyberSearch" type="button" class="sec">Buscar Repos de Ciberseguridad</button>
+        <pre id="cyOut">Listo para auditoría defensiva y modelos Ollama Uncensored.</pre>
+      </div>
+    </div>
+
+    <!-- TAB 4: CONSEJO 3-LLM -->
+    <div id="tab-council" class="tab">
+      <div class="card">
+        <h2>Consejo Multi-LLM (3 Expertos + Juez)</h2>
+        <label for="cPreset">Modo del Consejo</label>
+        <select id="cPreset">
+          <option value="monetizacion">Monetización</option>
+          <option value="programacion">Programación</option>
+          <option value="investigacion">Investigación</option>
+          <option value="growth">Growth & Marketing</option>
+          <option value="automatizacion">Automatización</option>
+          <option value="redteam">Red Team / Riesgos</option>
+        </select>
+        <div class="row">
+          <div><label for="cM1">Experto 1</label><select id="cM1" class="m-pick"></select></div>
+          <div><label for="cM2">Experto 2</label><select id="cM2" class="m-pick"></select></div>
+        </div>
+        <div class="row">
+          <div><label for="cM3">Experto 3</label><select id="cM3" class="m-pick"></select></div>
+          <div><label for="cJudge">Juez</label><select id="cJudge" class="m-pick"></select></div>
+        </div>
+        <textarea id="cTopic" rows="3" placeholder="Tema o decisión a debatir por los 3 modelos..."></textarea>
+        <button id="btnRunCouncil" type="button">Iniciar Debate Multi-LLM</button>
+        <pre id="cOut">Listo para debatir.</pre>
+      </div>
+    </div>
+
+    <!-- TAB 5: VIDEO STUDIO -->
     <div id="tab-video" class="tab">
       <div class="card">
-        <h2>🎬 Video & YouTube Studio</h2>
-        <label>Tema / Título del Video</label>
+        <h2>Video & YouTube Studio</h2>
+        <label for="vTitle">Tema / Título</label>
         <input id="vTitle" placeholder="Ej: 3 Automatizaciones IA que ahorran 20 horas" />
-        <label>Guion o Ideas</label>
-        <textarea id="vScript" rows="3" placeholder="Escribe el guion para narrar o genera el paquete viral primero..."></textarea>
-        <label>Formato</label>
-        <select id="vRatio"><option value="9:16">📱 9:16 Shorts / Reels / TikTok</option><option value="16:9">🖥️ 16:9 YouTube Horizontal</option></select>
+        <label for="vScript">Guion o Ideas</label>
+        <textarea id="vScript" rows="3" placeholder="Escribe el guion o genera uno viral..."></textarea>
+        <label for="vRatio">Formato</label>
+        <select id="vRatio"><option value="9:16">9:16 Shorts / Reels / TikTok</option><option value="16:9">16:9 YouTube</option></select>
         <div class="row">
-          <button onclick="genYtScript()">✨ Guion Viral</button>
-          <button class="sec" style="margin-top:0" onclick="renderMp4()">🎞️ Render MP4</button>
+          <button id="btnGenYt" type="button">Guion Viral</button>
+          <button id="btnRenderMp4" type="button" class="sec" style="margin-top:0">Render MP4</button>
         </div>
-        <div id="vDownload" style="margin-top:8px;"></div>
-        <pre id="vOut" style="margin-top:8px;">Listo para producir.</pre>
+        <div id="vDownload" style="margin-top:6px;"></div>
+        <pre id="vOut">Listo para producir.</pre>
       </div>
     </div>
 
-    <!-- TAB 5: CONTROL & HITL -->
+    <!-- TAB 6: CONTROL 24/7, HITL & PAIRING -->
     <div id="tab-ctrl" class="tab">
       <div class="card">
-        <h2>⚙️ Control Freefall, HITL & Token Saver</h2>
-        <label>PIN / Secret</label>
-        <input id="secret" value="{secret}" />
-        <label>Acción Rápida</label>
+        <h2>Control 24/7, HITL & Emparejamiento</h2>
+        <label for="tokenInput">Token de Acceso Móvil / Cloud</label>
+        <input id="tokenInput" type="password" placeholder="Token automático al escanear QR..." />
+        <div class="row">
+          <button id="btnSaveToken" type="button">Guardar Token</button>
+          <button id="btnCopyPair" type="button" class="sec" style="margin-top:0">Copiar Enlace Móvil</button>
+        </div>
+        <label for="action">Acción Rápida</label>
         <select id="action">
-          <option value="task">🖥️ Tarea Autónoma Freefall</option>
-          <option value="rag">📚 Buscar en Memoria RAG</option>
-          <option value="status">🛡️ Estado Watchdog & Costos</option>
+          <option value="status">Estado Watchdog & Costos</option>
+          <option value="schedules">Ver Crons 24/7 Activos</option>
+          <option value="rag">Buscar en Memoria RAG</option>
+          <option value="task">Tarea Autónoma Freefall</option>
         </select>
-        <textarea id="prompt" rows="2" placeholder="Orden directa..."></textarea>
-        <button onclick="runCmd()">Ejecutar Orden</button>
-        <button class="sec" onclick="resumeHitl()">✅ Aprobar / Reanudar Pausa HITL</button>
-        <button class="sec" onclick="checkTokenSaver()">⚡ Ver Ahorro de Tokens (lean-ctx)</button>
-        <pre id="out" style="margin-top:8px;">Listo.</pre>
+        <textarea id="prompt" rows="2" placeholder="Orden o consulta..."></textarea>
+        <button id="btnRunCtrl" type="button">Ejecutar</button>
+        <div class="row">
+          <button id="btnResumeHitl" type="button" class="sec">Aprobar HITL</button>
+          <button id="btnTokenSaver" type="button" class="sec">Ahorro lean-ctx</button>
+        </div>
+        <pre id="out">Listo.</pre>
       </div>
     </div>
   </div>
 
-  <div class="nav">
-    <button class="active" onclick="openTab('guide',this)">🧭<br>Guía/Voz</button>
-    <button onclick="openTab('council',this)">🧠<br>Consejo</button>
-    <button onclick="openTab('super',this)">🚀<br>Empresa</button>
-    <button onclick="openTab('video',this)">🎬<br>Video</button>
-    <button onclick="openTab('ctrl',this)">⚙️<br>Control</button>
-  </div>
+  <nav class="nav" aria-label="Navegación móvil">
+    <button type="button" class="active" data-tab="guide">Guía<br>Voz</button>
+    <button type="button" data-tab="super">Super<br>Empresa</button>
+    <button type="button" data-tab="labs">Ciencia<br>Cyber</button>
+    <button type="button" data-tab="council">Consejo<br>3-LLM</button>
+    <button type="button" data-tab="video">Video<br>Studio</button>
+    <button type="button" data-tab="ctrl">Control<br>24/7</button>
+  </nav>
 
 <script>
+const TOKEN_KEY = 'andromeda.mobile.token';
 let mediaRecorder = null;
 let audioChunks = [];
+let deferredInstallPrompt = null;
 
-function openTab(name, btn) {{
-  document.querySelectorAll('.tab').forEach(t => t.classList.remove('active'));
-  document.getElementById('tab-' + name).classList.add('active');
-  document.querySelectorAll('.nav button').forEach(b => b.classList.remove('active'));
-  if (btn) btn.classList.add('active');
+function initToken() {{
+  const params = new URLSearchParams(window.location.search);
+  const urlTok = (params.get('token') || '').trim();
+  if (urlTok) {{
+    localStorage.setItem(TOKEN_KEY, urlTok);
+    try {{ window.history.replaceState({{}}, '', '/mobile'); }} catch (_e) {{}}
+  }}
+  const saved = localStorage.getItem(TOKEN_KEY) || '';
+  const inp = document.getElementById('tokenInput');
+  if (inp) inp.value = saved;
+  return saved;
 }}
 
-async function loadModels() {{
-  try {{
-    const r = await fetch('/models/catalog');
-    const d = await r.json();
-    const models = d.models || [];
-    const opts = models.map(m => `<option value="${{m.id}}">${{m.label}}${{m.available ? '' : ' (configurar key)'}}</option>`).join('');
-    document.getElementById('globalModel').innerHTML = opts;
-    document.querySelectorAll('.m-pick').forEach(sel => sel.innerHTML = opts);
-  }} catch (e) {{}}
+function apiHeaders(extra) {{
+  const h = Object.assign({{}}, extra || {{}});
+  const tok = localStorage.getItem(TOKEN_KEY) || '';
+  if (tok) h['X-Andromeda-Token'] = tok;
+  return h;
 }}
+
+async function apiFetch(url, opts) {{
+  const cfg = Object.assign({{}}, opts || {{}});
+  cfg.headers = apiHeaders(cfg.headers);
+  return fetch(url, cfg);
+}}
+
+function setSelectOptions(sel, items) {{
+  sel.replaceChildren();
+  for (const it of items) {{
+    const opt = document.createElement('option');
+    opt.value = it.value;
+    opt.textContent = it.label;
+    sel.appendChild(opt);
+  }}
+}}
+
+function openTab(name) {{
+  document.querySelectorAll('.tab').forEach((t) => t.classList.remove('active'));
+  const target = document.getElementById('tab-' + name);
+  if (target) target.classList.add('active');
+  document.querySelectorAll('.nav button').forEach((b) => {{
+    b.classList.toggle('active', b.dataset.tab === name);
+  }});
+}}
+
+document.querySelectorAll('.nav button').forEach((btn) => {{
+  btn.addEventListener('click', () => openTab(btn.dataset.tab));
+}});
 
 function renderGuide(st) {{
   const box = document.getElementById('guideChat');
-  box.innerHTML = (st.messages || []).map(m => `<div class="msg ${{m.role === 'user' ? 'u' : 'a'}}">${{m.text}}</div>`).join('');
+  box.replaceChildren();
+  for (const m of (st.messages || [])) {{
+    const div = document.createElement('div');
+    div.className = 'msg ' + (m.role === 'user' ? 'u' : 'a');
+    div.textContent = String(m.text || '');
+    box.appendChild(div);
+  }}
   box.scrollTop = box.scrollHeight;
   const chips = document.getElementById('guideChips');
-  chips.innerHTML = (st.quickReplies || []).map(q => `<button class="chip" onclick="sendGuide(${{JSON.stringify(q)}})">${{q}}</button>`).join('');
+  chips.replaceChildren();
+  const replies = (st.quickReplies && st.quickReplies.length)
+    ? st.quickReplies
+    : ['Crear Super Empresa', 'Investigar ciencia multi-país', 'Estado modelos Ollama'];
+  for (const q of replies) {{
+    const b = document.createElement('button');
+    b.type = 'button';
+    b.className = 'chip';
+    b.textContent = String(q);
+    b.addEventListener('click', () => sendGuide(String(q)));
+    chips.appendChild(b);
+  }}
 }}
 
-async function loadGuide() {{
+async function loadInitial() {{
   try {{
-    const r = await fetch('/guide/state');
+    const r = await apiFetch('/models/catalog');
     const d = await r.json();
-    if (d.state) renderGuide(d.state);
-  }} catch (e) {{}}
+    const models = (d.models || []).map((m) => ({{
+      value: m.id,
+      label: m.label + (m.available ? '' : ' (key)')
+    }}));
+    if (models.length) {{
+      setSelectOptions(document.getElementById('globalModel'), models);
+      document.querySelectorAll('.m-pick').forEach((sel) => setSelectOptions(sel, models));
+    }}
+  }} catch (_e) {{}}
+
+  try {{
+    const lr = await apiFetch('/settings/language');
+    const ld = await lr.json();
+    if (ld.ok && ld.language) document.getElementById('langPick').value = ld.language;
+  }} catch (_e) {{}}
+
+  try {{
+    const gr = await apiFetch('/guide/state');
+    const gd = await gr.json();
+    if (gd.state) renderGuide(gd.state);
+  }} catch (_e) {{}}
+
+  try {{
+    const tr = await apiFetch('/guide/tools');
+    const td = await tr.json();
+    const tools = (td.tools || []).map((t) => ({{ value: t.tool, label: t.tool + ' (' + t.category + ')' }}));
+    if (tools.length) setSelectOptions(document.getElementById('directToolPick'), tools);
+  }} catch (_e) {{}}
+
+  try {{
+    const pr = await apiFetch('/research-lab/presets');
+    const pd = await pr.json();
+    const presets = (pd.presets || []).map((p) => ({{ value: p.id, label: p.label }}));
+    if (presets.length) setSelectOptions(document.getElementById('rlPreset'), presets);
+  }} catch (_e) {{}}
 }}
 
 async function sendGuide(presetMsg) {{
@@ -645,20 +906,90 @@ async function sendGuide(presetMsg) {{
   const msg = (presetMsg !== undefined ? presetMsg : inp.value).trim();
   if (!msg) return;
   inp.value = '';
-  const r = await fetch('/guide/chat', {{
-    method: 'POST', headers: {{'Content-Type': 'application/json'}},
-    body: JSON.stringify({{ message: msg, modelId: document.getElementById('globalModel').value }})
-  }});
-  const d = await r.json();
-  if (d.state) renderGuide(d.state);
+  const lang = document.getElementById('langPick').value || 'es';
+  const modelId = document.getElementById('globalModel').value || 'freellmapi/auto-free';
+  const box = document.getElementById('guideChat');
+
+  const uDiv = document.createElement('div');
+  uDiv.className = 'msg u';
+  uDiv.textContent = msg;
+  const aDiv = document.createElement('div');
+  aDiv.className = 'msg a';
+  aDiv.textContent = '...';
+  box.append(uDiv, aDiv);
+  box.scrollTop = box.scrollHeight;
+
+  try {{
+    const resp = await apiFetch('/guide/chat-stream', {{
+      method: 'POST',
+      headers: {{ 'Content-Type': 'application/json' }},
+      body: JSON.stringify({{ message: msg, modelId, language: lang }})
+    }});
+    if (!resp.ok || !resp.body) throw new Error('HTTP ' + resp.status);
+    const reader = resp.body.getReader();
+    const dec = new TextDecoder();
+    let buf = '';
+    let acc = '';
+    while (true) {{
+      const ch = await reader.read();
+      if (ch.done) break;
+      buf += dec.decode(ch.value, {{ stream: true }});
+      const lines = buf.split('\\n');
+      buf = lines.pop() || '';
+      for (const ln of lines) {{
+        if (!ln.startsWith('data:')) continue;
+        const raw = ln.slice(5).trim();
+        if (!raw || raw === '[DONE]') continue;
+        try {{
+          const ev = JSON.parse(raw);
+          if (ev.type === 'token' && ev.delta) {{
+            acc += ev.delta;
+            aDiv.textContent = acc;
+            box.scrollTop = box.scrollHeight;
+          }} else if (ev.type === 'done' && ev.state) {{
+            renderGuide(ev.state);
+          }}
+        }} catch (_e) {{}}
+      }}
+    }}
+  }} catch (_err) {{
+    const r = await apiFetch('/guide/chat', {{
+      method: 'POST',
+      headers: {{ 'Content-Type': 'application/json' }},
+      body: JSON.stringify({{ message: msg, modelId, language: lang }})
+    }});
+    const d = await r.json();
+    if (d.state) renderGuide(d.state);
+    else aDiv.textContent = d.error || 'Error de conexión';
+  }}
 }}
 
 async function execGuidePlan() {{
-  document.getElementById('voiceStatus').textContent = '⏳ Ejecutando plan del Guía Maestro...';
-  const r = await fetch('/guide/execute-all', {{ method: 'POST', headers: {{'Content-Type': 'application/json'}}, body: '{{}}' }});
+  const st = document.getElementById('voiceStatus');
+  st.textContent = 'Ejecutando plan del Guía Maestro...';
+  const r = await apiFetch('/guide/execute-plan', {{
+    method: 'POST',
+    headers: {{ 'Content-Type': 'application/json' }},
+    body: '{{}}'
+  }});
   const d = await r.json();
   if (d.state) renderGuide(d.state);
-  document.getElementById('voiceStatus').textContent = d.ok ? '✅ Plan ejecutado.' : (d.error || 'Sin pasos pendientes.');
+  st.textContent = d.ok ? 'Plan ejecutado correctamente.' : (d.error || 'Sin pasos pendientes.');
+}}
+
+async function runDirectTool() {{
+  const tool = document.getElementById('directToolPick').value;
+  if (!tool) return;
+  const st = document.getElementById('voiceStatus');
+  st.textContent = 'Ejecutando ' + tool + '...';
+  const r = await apiFetch('/guide/execute-step', {{
+    method: 'POST',
+    headers: {{ 'Content-Type': 'application/json' }},
+    body: JSON.stringify({{ tool, params: {{}} }})
+  }});
+  const d = await r.json();
+  if (d.state) renderGuide(d.state);
+  st.textContent = d.ok ? ('Herramienta ' + tool + ' ejecutada.') : (d.error || 'Error');
 }}
 
 async function toggleVoice() {{
@@ -667,129 +998,245 @@ async function toggleVoice() {{
   if (mediaRecorder && mediaRecorder.state === 'recording') {{
     mediaRecorder.stop();
     btn.classList.remove('rec');
-    btn.textContent = '🎤 Mantén o Toca para Hablar con Andromeda';
-    st.textContent = '⏳ Transcribiendo y ejecutando tu voz...';
+    btn.textContent = 'Hablar con Andromeda (Voz)';
+    st.textContent = 'Transcribiendo y ejecutando...';
     return;
   }}
   try {{
     const stream = await navigator.mediaDevices.getUserMedia({{ audio: true }});
     audioChunks = [];
     mediaRecorder = new MediaRecorder(stream);
-    mediaRecorder.ondataavailable = e => audioChunks.push(e.data);
+    mediaRecorder.ondataavailable = (e) => audioChunks.push(e.data);
     mediaRecorder.onstop = async () => {{
-      stream.getTracks().forEach(t => t.stop());
+      stream.getTracks().forEach((t) => t.stop());
       const blob = new Blob(audioChunks, {{ type: 'audio/webm' }});
       const reader = new FileReader();
       reader.onloadend = async () => {{
-        const r = await fetch('/voice/command', {{
-          method: 'POST', headers: {{'Content-Type': 'application/json'}},
-          body: JSON.stringify({{ audioBase64: reader.result, filename: 'mobile.webm', modelId: document.getElementById('globalModel').value, speakReply: true }})
+        const b64 = String(reader.result || '').split(',')[1] || '';
+        const r = await apiFetch('/voice/command', {{
+          method: 'POST',
+          headers: {{ 'Content-Type': 'application/json' }},
+          body: JSON.stringify({{ audioBase64: b64, modelId: document.getElementById('globalModel').value }})
         }});
         const d = await r.json();
         if (d.state) renderGuide(d.state);
-        st.textContent = d.ok ? ('🎙️ Dijiste: "' + d.transcript + '"') : ('❌ ' + (d.error || 'Error de voz'));
-        if (d.audioDataUri) {{
-          const aud = document.getElementById('voiceAudio');
-          aud.src = d.audioDataUri;
-          aud.style.display = 'block';
-          aud.play().catch(() => {{}});
+        st.textContent = d.transcript ? ('Escuché: "' + d.transcript + '"') : (d.error || 'Listo');
+        if (d.audioBase64) {{
+          const au = document.getElementById('voiceAudio');
+          au.src = 'data:audio/mp3;base64,' + d.audioBase64;
+          au.style.display = 'block';
+          au.play().catch(() => {{}});
         }}
       }};
       reader.readAsDataURL(blob);
     }};
     mediaRecorder.start();
     btn.classList.add('rec');
-    btn.textContent = '⏹️ Grabando... Toca para Enviar Orden';
-    st.textContent = '🔴 Escuchando tu micrófono...';
+    btn.textContent = 'Detener y Enviar Voz';
+    st.textContent = 'Grabando... toca de nuevo para enviar.';
   }} catch (e) {{
-    st.textContent = '❌ Permiso de micrófono requerido (en algunos navegadores móviles usa HTTPS o Tailscale Serve).';
+    st.textContent = 'Micrófono requiere HTTPS o permisos: ' + e.message;
   }}
+}}
+
+async function startSuperCompany() {{
+  const out = document.getElementById('seOut');
+  const bar = document.getElementById('seBar');
+  out.textContent = 'Iniciando creación de Super Empresa...';
+  bar.style.width = '15%';
+  const r = await apiFetch('/super-company/start', {{
+    method: 'POST',
+    headers: {{ 'Content-Type': 'application/json' }},
+    body: JSON.stringify({{
+      companyName: document.getElementById('seName').value.trim() || 'Mi Super Empresa',
+      objective: document.getElementById('seGoal').value.trim(),
+      modelId: document.getElementById('globalModel').value
+    }})
+  }});
+  const d = await r.json();
+  if (!d.jobId) {{ out.textContent = JSON.stringify(d, null, 2); return; }}
+  const jobId = d.jobId;
+  const poll = setInterval(async () => {{
+    const sr = await apiFetch('/super-company/status/' + jobId);
+    const sd = await sr.json();
+    const job = sd.job || sd;
+    bar.style.width = (job.progress || 25) + '%';
+    out.textContent = (job.logs || []).join('\\n') || JSON.stringify(job, null, 2);
+    if (job.status === 'completed' || job.status === 'error') clearInterval(poll);
+  }}, 2500);
+}}
+
+async function runResearch() {{
+  const out = document.getElementById('rlOut');
+  out.textContent = 'Buscando en PubMed, ClinicalTrials, OpenAlex, Europe PMC y arXiv...';
+  const r = await apiFetch('/research-lab/start', {{
+    method: 'POST',
+    headers: {{ 'Content-Type': 'application/json' }},
+    body: JSON.stringify({{
+      topic: document.getElementById('rlTopic').value.trim() || 'Oncología inmunoterapia',
+      presetId: document.getElementById('rlPreset').value || 'oncology-medicine',
+      targetLanguage: document.getElementById('langPick').value || 'es',
+      deployBots: false
+    }})
+  }});
+  const d = await r.json();
+  out.textContent = JSON.stringify(d, null, 2);
+}}
+
+async function runCyberSearch() {{
+  const out = document.getElementById('cyOut');
+  out.textContent = 'Buscando repositorios defensivos en GitHub...';
+  const r = await apiFetch('/cybersecurity-lab/search-repos', {{
+    method: 'POST',
+    headers: {{ 'Content-Type': 'application/json' }},
+    body: JSON.stringify({{ query: document.getElementById('cyQuery').value.trim() || 'owasp appsec' }})
+  }});
+  const d = await r.json();
+  out.textContent = JSON.stringify(d, null, 2);
 }}
 
 async function runCouncil() {{
   const out = document.getElementById('cOut');
-  out.textContent = '⏳ Los 3 modelos están debatiendo...';
-  const r = await fetch('/council/run', {{
-    method: 'POST', headers: {{'Content-Type': 'application/json'}},
+  out.textContent = 'Debatiendo con los 3 modelos...';
+  const r = await apiFetch('/council/run', {{
+    method: 'POST',
+    headers: {{ 'Content-Type': 'application/json' }},
     body: JSON.stringify({{
-      topic: document.getElementById('cTopic').value,
       preset: document.getElementById('cPreset').value,
+      topic: document.getElementById('cTopic').value.trim(),
       models: [document.getElementById('cM1').value, document.getElementById('cM2').value, document.getElementById('cM3').value],
       judgeModel: document.getElementById('cJudge').value
     }})
   }});
   const d = await r.json();
-  out.textContent = d.report || d.error || JSON.stringify(d, null, 2);
-}}
-
-async function startSuperCompany() {{
-  const out = document.getElementById('seOut');
-  out.textContent = '⏳ Iniciando Super Empresa...';
-  const r = await fetch('/super-company/start', {{
-    method: 'POST', headers: {{'Content-Type': 'application/json'}},
-    body: JSON.stringify({{ companyName: document.getElementById('seName').value, goal: document.getElementById('seGoal').value, botCount: 6, researchPillars: 2 }})
-  }});
-  const d = await r.json();
-  if (!d.jobId) {{ out.textContent = JSON.stringify(d, null, 2); return; }}
-  const poll = setInterval(async () => {{
-    const jr = await fetch('/super-company/jobs/' + d.jobId);
-    const jd = await jr.json();
-    const job = jd.job || jd;
-    document.getElementById('seBar').style.width = (job.progressPct || 0) + '%';
-    out.textContent = `Estado: ${{job.status}} (${{job.progressPct}}%) · ETA: ${{job.etaRemainingSeconds}}s\\nPaso: ${{job.currentStep}}`;
-    if (job.status === 'done' || job.status === 'error') clearInterval(poll);
-  }}, 2500);
+  out.textContent = d.verdict || JSON.stringify(d, null, 2);
 }}
 
 async function genYtScript() {{
   const out = document.getElementById('vOut');
-  out.textContent = '⏳ Generando paquete viral de YouTube...';
-  const r = await fetch('/video/youtube-script', {{
-    method: 'POST', headers: {{'Content-Type': 'application/json'}},
-    body: JSON.stringify({{ topic: document.getElementById('vTitle').value, format: document.getElementById('vRatio').value, modelId: document.getElementById('globalModel').value }})
+  out.textContent = 'Generando paquete viral...';
+  const r = await apiFetch('/video/youtube-script', {{
+    method: 'POST',
+    headers: {{ 'Content-Type': 'application/json' }},
+    body: JSON.stringify({{ topic: document.getElementById('vTitle').value.trim(), modelId: document.getElementById('globalModel').value }})
   }});
   const d = await r.json();
-  out.textContent = d.package || d.error || JSON.stringify(d, null, 2);
+  if (d.script) document.getElementById('vScript').value = d.script;
+  out.textContent = JSON.stringify(d, null, 2);
 }}
 
 async function renderMp4() {{
   const out = document.getElementById('vOut');
-  out.textContent = '⏳ Renderizando MP4 con edge-tts + FFmpeg...';
-  const r = await fetch('/video/render-quick', {{
-    method: 'POST', headers: {{'Content-Type': 'application/json'}},
-    body: JSON.stringify({{ title: document.getElementById('vTitle').value, scriptText: document.getElementById('vScript').value || document.getElementById('vTitle').value, aspectRatio: document.getElementById('vRatio').value }})
+  const dl = document.getElementById('vDownload');
+  dl.replaceChildren();
+  out.textContent = 'Renderizando MP4...';
+  const r = await apiFetch('/video/render-quick', {{
+    method: 'POST',
+    headers: {{ 'Content-Type': 'application/json' }},
+    body: JSON.stringify({{
+      title: document.getElementById('vTitle').value.trim() || 'ANDROMEDA Short',
+      script: document.getElementById('vScript').value.trim() || 'Demo móvil ANDROMEDA OS',
+      aspectRatio: document.getElementById('vRatio').value
+    }})
   }});
   const d = await r.json();
   out.textContent = JSON.stringify(d, null, 2);
-  if (d.downloadUrl) {{
-    document.getElementById('vDownload').innerHTML = `<a href="${{d.downloadUrl}}" download style="display:block;text-align:center;background:#38bdf8;color:#020617;padding:10px;border-radius:10px;font-weight:700;text-decoration:none;">⬇️ Descargar MP4 (${{d.sizeKb}} KB)</a>`;
+  if (d.ok && d.filename) {{
+    const a = document.createElement('a');
+    a.className = 'dl';
+    a.href = '/video/download/' + encodeURIComponent(d.filename);
+    a.download = d.filename;
+    a.textContent = 'Descargar MP4 (' + d.filename + ')';
+    dl.appendChild(a);
   }}
 }}
 
-async function runCmd() {{
+async function runCtrl() {{
   const out = document.getElementById('out');
-  out.textContent = '⏳ Ejecutando...';
-  const r = await fetch('/remote/webhook', {{
-    method: 'POST', headers: {{'Content-Type': 'application/json'}},
-    body: JSON.stringify({{ secret: document.getElementById('secret').value, action: document.getElementById('action').value, prompt: document.getElementById('prompt').value }})
+  const act = document.getElementById('action').value;
+  const prompt = document.getElementById('prompt').value.trim();
+  out.textContent = 'Ejecutando...';
+  if (act === 'status') {{
+    const d = await (await apiFetch('/watchdog/status')).json();
+    out.textContent = JSON.stringify(d, null, 2);
+  }} else if (act === 'schedules') {{
+    const d = await (await apiFetch('/schedules')).json();
+    out.textContent = JSON.stringify(d, null, 2);
+  }} else if (act === 'rag') {{
+    const d = await (await apiFetch('/rag/query', {{ method: 'POST', headers: {{ 'Content-Type': 'application/json' }}, body: JSON.stringify({{ query: prompt || 'andromeda' }}) }})).json();
+    out.textContent = JSON.stringify(d, null, 2);
+  }} else {{
+    const d = await (await apiFetch('/run-task', {{ method: 'POST', headers: {{ 'Content-Type': 'application/json' }}, body: JSON.stringify({{ prompt, live: false }}) }})).json();
+    out.textContent = d.report || JSON.stringify(d, null, 2);
+  }}
+}}
+
+document.getElementById('langPick').addEventListener('change', async (e) => {{
+  const code = e.target.value;
+  await apiFetch('/settings/language', {{
+    method: 'POST',
+    headers: {{ 'Content-Type': 'application/json' }},
+    body: JSON.stringify({{ language: code, resetWelcome: false }})
   }});
-  const d = await r.json();
-  out.textContent = d.report || JSON.stringify(d, null, 2);
+}});
+
+document.getElementById('btnSendGuide').addEventListener('click', () => sendGuide());
+document.getElementById('btnExecPlan').addEventListener('click', execGuidePlan);
+document.getElementById('btnRunDirect').addEventListener('click', runDirectTool);
+document.getElementById('micBtn').addEventListener('click', toggleVoice);
+document.getElementById('btnStartSe').addEventListener('click', startSuperCompany);
+document.getElementById('btnRunResearch').addEventListener('click', runResearch);
+document.getElementById('btnCyberSearch').addEventListener('click', runCyberSearch);
+document.getElementById('btnRunCouncil').addEventListener('click', runCouncil);
+document.getElementById('btnGenYt').addEventListener('click', genYtScript);
+document.getElementById('btnRenderMp4').addEventListener('click', renderMp4);
+document.getElementById('btnRunCtrl').addEventListener('click', runCtrl);
+
+document.getElementById('btnSaveToken').addEventListener('click', () => {{
+  const val = document.getElementById('tokenInput').value.trim();
+  localStorage.setItem(TOKEN_KEY, val);
+  document.getElementById('out').textContent = val ? 'Token guardado.' : 'Token limpiado.';
+  loadInitial();
+}});
+
+document.getElementById('btnCopyPair').addEventListener('click', async () => {{
+  const d = await (await apiFetch('/mobile/pair')).json();
+  if (d.mobileUrl && navigator.clipboard) {{
+    try {{ await navigator.clipboard.writeText(d.mobileUrl); }} catch (_e) {{}}
+  }}
+  document.getElementById('out').textContent = 'Enlace móvil: ' + (d.mobileUrl || JSON.stringify(d));
+}});
+
+document.getElementById('btnResumeHitl').addEventListener('click', async () => {{
+  await apiFetch('/hitl/resume', {{ method: 'POST', headers: {{ 'Content-Type': 'application/json' }}, body: JSON.stringify({{ note: 'Aprobado desde /mobile' }}) }});
+  document.getElementById('out').textContent = 'Pausa HITL reanudada.';
+}});
+
+document.getElementById('btnTokenSaver').addEventListener('click', async () => {{
+  const d = await (await apiFetch('/enterprise/token-saver')).json();
+  document.getElementById('out').textContent = JSON.stringify(d, null, 2);
+}});
+
+window.addEventListener('beforeinstallprompt', (e) => {{
+  e.preventDefault();
+  deferredInstallPrompt = e;
+  document.getElementById('installBar').style.display = 'flex';
+}});
+
+document.getElementById('installBtn').addEventListener('click', async () => {{
+  if (!deferredInstallPrompt) return;
+  deferredInstallPrompt.prompt();
+  await deferredInstallPrompt.userChoice;
+  deferredInstallPrompt = null;
+  document.getElementById('installBar').style.display = 'none';
+}});
+
+if ('serviceWorker' in navigator) {{
+  navigator.serviceWorker.register('/mobile/sw.js').catch(() => {{}});
 }}
 
-async function resumeHitl() {{
-  await fetch('/hitl/resume', {{ method:'POST', headers:{{'Content-Type':'application/json'}}, body: JSON.stringify({{note:'Aprobado desde /mobile'}}) }});
-  document.getElementById('out').textContent = '✅ Pausa HITL reanudada.';
-}}
-
-async function checkTokenSaver() {{
-  const r = await fetch('/enterprise/token-saver');
-  const d = await r.json();
-  document.getElementById('out').textContent = d.statusText || JSON.stringify(d, null, 2);
-}}
-
-loadModels();
-loadGuide();
+initToken();
+loadInitial();
 </script>
 </body>
 </html>"""

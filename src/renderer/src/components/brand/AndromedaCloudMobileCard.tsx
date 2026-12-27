@@ -1,0 +1,185 @@
+import React, { useCallback, useEffect, useState } from 'react'
+import { Cloud, Copy, Laptop, QrCode, RefreshCw, Smartphone } from 'lucide-react'
+import {
+  bridgeFetch,
+  connectCloudByLicense,
+  getBridgeConfig,
+  setBridgeConnection,
+  type BridgeConnectionConfig
+} from '@/lib/andromeda-bridge'
+
+export function AndromedaCloudMobileCard(): React.JSX.Element {
+  const [cfg, setCfg] = useState<BridgeConnectionConfig>(() => getBridgeConfig())
+  const [licenseKey, setLicenseKey] = useState('')
+  const [busy, setBusy] = useState(false)
+  const [statusMsg, setStatusMsg] = useState('')
+  const [pairUrl, setPairUrl] = useState('')
+  const [copied, setCopied] = useState(false)
+
+  const refreshPair = useCallback(async () => {
+    try {
+      const r = await bridgeFetch('/mobile/pair')
+      const d = (await r.json()) as { ok?: boolean; mobileUrl?: string }
+      if (d.ok && d.mobileUrl) {
+        setPairUrl(d.mobileUrl)
+      }
+    } catch {
+      // bridge offline
+    }
+  }, [])
+
+  useEffect(() => {
+    const onChanged = (): void => {
+      setCfg(getBridgeConfig())
+      void refreshPair()
+    }
+    window.addEventListener('andromeda:bridge-changed', onChanged)
+    void refreshPair()
+    return () => window.removeEventListener('andromeda:bridge-changed', onChanged)
+  }, [refreshPair])
+
+  const handleConnectCloud = async (): Promise<void> => {
+    if (!licenseKey.trim() || busy) return
+    setBusy(true)
+    setStatusMsg('Conectando con tu instancia Cloud 24/7...')
+    try {
+      const res = await connectCloudByLicense(licenseKey)
+      if (res.ok) {
+        setCfg(getBridgeConfig())
+        setStatusMsg(`Conectado a Cloud 24/7 (${res.slug || 'tenant'}) — ${res.url}`)
+        if (res.mobileUrl) setPairUrl(res.mobileUrl)
+      } else {
+        setStatusMsg(`Error: ${res.error || 'No se pudo conectar'}`)
+      }
+    } catch (err) {
+      setStatusMsg(`Error de red: ${String(err)}`)
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  const handleSwitchLocal = (): void => {
+    setBridgeConnection({ mode: 'local' })
+    setCfg(getBridgeConfig())
+    setStatusMsg('Modo Local restaurado (127.0.0.1:4849).')
+  }
+
+  const handleCopyMobile = async (): Promise<void> => {
+    const target = pairUrl || cfg.mobileUrl
+    if (!target) return
+    try {
+      await navigator.clipboard.writeText(target)
+      setCopied(true)
+      setTimeout(() => setCopied(false), 2000)
+    } catch {
+      // ignore clipboard restrictions
+    }
+  }
+
+  const activeMobileUrl = pairUrl || cfg.mobileUrl
+
+  return (
+    <div className="grid grid-cols-1 gap-3 rounded-xl border border-cyan-500/30 bg-[#090f1d] p-3 md:grid-cols-2">
+      {/* Cloud 1-Click */}
+      <div className="space-y-2">
+        <div className="flex items-center justify-between gap-2">
+          <div className="flex items-center gap-1.5 text-xs font-bold text-cyan-200">
+            <Cloud className="size-4 text-cyan-400" />
+            <span>Modo Cloud 24/7 (1-Clic, sin VPS ni SSH)</span>
+          </div>
+          <span
+            className={`rounded-full px-2 py-0.5 text-[10px] font-bold ${
+              cfg.mode === 'cloud'
+                ? 'border border-emerald-400/50 bg-emerald-500/20 text-emerald-300'
+                : 'border border-slate-500/40 bg-slate-700/40 text-slate-200'
+            }`}
+          >
+            {cfg.mode === 'cloud' ? `CLOUD 24/7 · ${cfg.slug || 'ONLINE'}` : 'LOCAL · 127.0.0.1:4849'}
+          </span>
+        </div>
+        <p className="text-[11px] text-slate-400">
+          Pega tu clave <code className="text-cyan-300">ANDR-CLOUD-...</code> o{' '}
+          <code className="text-cyan-300">ANDR-AGENCY-...</code> para correr todo el harness 24/7 en la nube aunque
+          apagues tu PC.
+        </p>
+        <div className="flex gap-1.5">
+          <input
+            value={licenseKey}
+            onChange={(e) => setLicenseKey(e.target.value)}
+            placeholder="ANDR-CLOUD-XXXX-XXXX..."
+            className="min-w-0 flex-1 rounded border border-white/15 bg-[#0f131c] px-2.5 py-1.5 text-xs text-white"
+          />
+          <button
+            type="button"
+            disabled={busy || !licenseKey.trim()}
+            onClick={() => void handleConnectCloud()}
+            className="rounded bg-gradient-to-r from-cyan-500 to-emerald-500 px-3 py-1.5 text-[11px] font-bold text-slate-950 disabled:opacity-50"
+          >
+            {busy ? 'Conectando...' : 'Conectar Cloud'}
+          </button>
+        </div>
+        <div className="flex items-center gap-2">
+          {cfg.mode === 'cloud' ? (
+            <button
+              type="button"
+              onClick={handleSwitchLocal}
+              className="flex items-center gap-1 rounded border border-white/15 bg-white/5 px-2.5 py-1 text-[11px] text-slate-200 hover:bg-white/10"
+            >
+              <Laptop className="size-3.5" /> Volver a Local
+            </button>
+          ) : null}
+          <span className="truncate font-mono text-[10px] text-slate-400">{cfg.url}</span>
+        </div>
+        {statusMsg ? <div className="text-[11px] text-emerald-300">{statusMsg}</div> : null}
+      </div>
+
+      {/* Mobile PWA Pairing */}
+      <div className="space-y-2 border-t border-white/10 pt-2 md:border-l md:border-t-0 md:pl-3 md:pt-0">
+        <div className="flex items-center justify-between gap-2">
+          <div className="flex items-center gap-1.5 text-xs font-bold text-emerald-200">
+            <Smartphone className="size-4 text-emerald-400" />
+            <span>App Móvil PWA (iOS & Android)</span>
+          </div>
+          <button
+            type="button"
+            onClick={() => void refreshPair()}
+            className="rounded border border-white/15 bg-white/5 p-1 text-slate-300 hover:bg-white/10"
+            title="Actualizar enlace móvil"
+          >
+            <RefreshCw className="size-3" />
+          </button>
+        </div>
+        <p className="text-[11px] text-slate-400">
+          Escanea el QR o abre el enlace en tu celular y pulsa <strong>Agregar a pantalla de inicio</strong> para
+          controlar voz, Guía Maestro, Super Empresas, Research y Cyber Lab.
+        </p>
+        <div className="flex items-center gap-3">
+          {activeMobileUrl ? (
+            <img
+              src={`https://api.qrserver.com/v1/create-qr-code/?size=110x110&data=${encodeURIComponent(activeMobileUrl)}`}
+              alt="QR App Móvil ANDROMEDA OS"
+              className="size-20 shrink-0 rounded-lg border border-cyan-400/40 bg-white p-1"
+            />
+          ) : (
+            <div className="flex size-20 shrink-0 items-center justify-center rounded-lg border border-white/10 bg-black/30 text-slate-500">
+              <QrCode className="size-7" />
+            </div>
+          )}
+          <div className="min-w-0 flex-1 space-y-1.5">
+            <div className="truncate rounded border border-white/10 bg-black/40 px-2 py-1 font-mono text-[10px] text-cyan-200">
+              {activeMobileUrl || 'Inicia el bridge o conecta Cloud para generar QR'}
+            </div>
+            <button
+              type="button"
+              disabled={!activeMobileUrl}
+              onClick={() => void handleCopyMobile()}
+              className="flex items-center gap-1 rounded border border-emerald-400/40 bg-emerald-500/15 px-2.5 py-1 text-[11px] font-semibold text-emerald-200 hover:bg-emerald-500/25 disabled:opacity-50"
+            >
+              <Copy className="size-3.5" /> {copied ? 'Enlace copiado' : 'Copiar enlace móvil'}
+            </button>
+          </div>
+        </div>
+      </div>
+    </div>
+  )
+}

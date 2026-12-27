@@ -12,8 +12,7 @@ import {
   X
 } from 'lucide-react'
 import { useAndromedaI18n } from '@/i18n/andromeda-i18n'
-
-const BRIDGE_URL = 'http://127.0.0.1:4849'
+import { bridgeFetch } from '@/lib/andromeda-bridge'
 const SIDE_STORAGE_KEY = 'andromeda.mascot.side'
 
 type GuideMessage = {
@@ -187,8 +186,8 @@ export function AndromedaFloatingMascot(): React.JSX.Element | null {
   const loadState = useCallback(async () => {
     try {
       const [sr, tr] = await Promise.all([
-        fetch(`${BRIDGE_URL}/guide/state`),
-        fetch(`${BRIDGE_URL}/guide/tools`)
+        bridgeFetch(`/guide/state`),
+        bridgeFetch(`/guide/tools`)
       ])
       const sd = (await sr.json()) as { ok?: boolean; state?: { messages?: GuideMessage[]; actionPlan?: PlanStep[] } }
       const td = (await tr.json()) as { ok?: boolean; tools?: ToolMeta[] }
@@ -208,7 +207,7 @@ export function AndromedaFloatingMascot(): React.JSX.Element | null {
   useEffect(() => {
     void (async () => {
       try {
-        const tr = await fetch(`${BRIDGE_URL}/guide/tools`)
+        const tr = await bridgeFetch(`/guide/tools`)
         const td = (await tr.json()) as { ok?: boolean; tools?: ToolMeta[] }
         if (td.ok && td.tools) {
           setTools(td.tools)
@@ -241,7 +240,7 @@ export function AndromedaFloatingMascot(): React.JSX.Element | null {
     setMessages((prev) => [...prev, userMsg, { id: botId, role: 'assistant', text: '...' }])
 
     try {
-      const resp = await fetch(`${BRIDGE_URL}/guide/chat-stream`, {
+      const resp = await bridgeFetch(`/guide/chat-stream`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ message: msg, modelId: 'freellmapi/auto-free', language: lang })
@@ -284,7 +283,7 @@ export function AndromedaFloatingMascot(): React.JSX.Element | null {
       }
     } catch {
       try {
-        const r = await fetch(`${BRIDGE_URL}/guide/chat`, {
+        const r = await bridgeFetch(`/guide/chat`, {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify({ message: msg, modelId: 'freellmapi/auto-free', language: lang })
@@ -312,7 +311,7 @@ export function AndromedaFloatingMascot(): React.JSX.Element | null {
       } catch {
         parsedParams = {}
       }
-      const r = await fetch(`${BRIDGE_URL}/guide/execute-step`, {
+      const r = await bridgeFetch(`/guide/execute-step`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ tool: selectedTool, params: parsedParams })
@@ -331,7 +330,7 @@ export function AndromedaFloatingMascot(): React.JSX.Element | null {
     if (busy) return
     setBusy(true)
     try {
-      const r = await fetch(`${BRIDGE_URL}/guide/execute-plan`, {
+      const r = await bridgeFetch(`/guide/execute-plan`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: '{}'
@@ -348,7 +347,7 @@ export function AndromedaFloatingMascot(): React.JSX.Element | null {
 
   const resetChat = async (): Promise<void> => {
     try {
-      const r = await fetch(`${BRIDGE_URL}/guide/reset`, {
+      const r = await bridgeFetch(`/guide/reset`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ language: lang })
