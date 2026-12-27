@@ -1,5 +1,5 @@
 import React from 'react'
-import { Building2, Compass, Cpu, Globe, KeyRound, Microscope, Plug, Rocket, Settings2, ShieldAlert, ShieldCheck } from 'lucide-react'
+import { Building2, Compass, Cpu, Globe, KeyRound, Microscope, Plug, Rocket, Settings2, ShieldAlert, ShieldCheck, Smartphone } from 'lucide-react'
 import { ANDROMEDA_LANGUAGES, type AndromedaLang, useAndromedaI18n } from '@/i18n/andromeda-i18n'
 import { FreefallWindowsButton } from '../native-chat/composer/controls/FreefallWindowsButton'
 import { AndromedaLogo } from './AndromedaBrand'
@@ -118,6 +118,16 @@ export function AndromedaTopBar(): React.JSX.Element {
         </button>
 
         {/* 1-Click Global Language Switcher */}
+        <button
+          type="button"
+          onClick={() => openTab('enterprise')}
+          className="flex items-center gap-1 rounded-md border border-emerald-500/40 bg-emerald-500/15 px-2 py-0.5 text-[10.5px] font-semibold text-emerald-200 transition hover:bg-emerald-500/25"
+          title="App Móvil PWA & Código QR"
+        >
+          <Smartphone className="size-3" />
+          <span className="hidden lg:inline">Móvil QR</span>
+        </button>
+
         <label
           className="flex items-center gap-1 rounded-md border border-sky-400/40 bg-sky-500/15 px-1.5 py-0.5 text-[11px] text-sky-100 transition hover:bg-sky-500/25"
           title="Change full harness language"

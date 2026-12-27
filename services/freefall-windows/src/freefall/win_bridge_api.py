@@ -710,6 +710,10 @@ class FreefallWinHandler(BaseHTTPRequestHandler):
         clean_path = self.path.split("?", 1)[0]
         if clean_path in ("/health", "/mobile", "/mobile/manifest.json", "/mobile/sw.js", "/mobile/icon.svg"):
             return True
+        # Localhost desktop app on the same host is trusted unless tenant strict mode is set
+        client_ip = (self.client_address[0] if getattr(self, "client_address", None) else "")
+        if client_ip in ("127.0.0.1", "::1") and not os.environ.get("ANDROMEDA_TENANT_SLUG"):
+            return True
         got = (self.headers.get("X-Andromeda-Token") or "").strip()
         if not got:
             auth = (self.headers.get("Authorization") or "").strip()

@@ -15,12 +15,9 @@ import {
 } from './mobile-settings-search'
 import { useTranslate } from '@/i18n/use-translate'
 import { useAppStoreKey } from '@/store/use-app-store-keys'
-import { MobileRelayBetaNotice } from '../../mobile/pairing/MobileRelayBetaNotice'
-import { openAppHttpLink } from '@/lib/browser/navigation/app-http-link-open'
 import { appStoreActions } from '@/store/actions'
+import { AndromedaCloudMobileCard } from '@/components/brand/AndromedaCloudMobileCard'
 
-const ORCA_IOS_APP_STORE_URL = 'https://apps.apple.com/app/orca-ide/id6766130217'
-const ORCA_ANDROID_APK_URL = 'https://andromeda-os.ai'
 
 export function MobileSettingsPane({
   hostScope = LOCAL_SETTINGS_HOST_SCOPE
@@ -50,31 +47,8 @@ export function MobileSettingsPane({
           keywords={getMobileOverviewSearchEntry().keywords}
           className="py-3"
         >
-          <div className="space-y-2 text-xs text-muted-foreground">
-            <p>
-              {t(
-                'auto.components.settings.MobileSettingsPane.installIntro',
-                'Install Andromeda Mobile from the'
-              )}{' '}
-              <button
-                type="button"
-                onClick={(event) => openAppHttpLink(ORCA_IOS_APP_STORE_URL, { event })}
-                className="cursor-pointer underline underline-offset-2 hover:text-foreground"
-              >
-                {t('auto.components.settings.MobileSettingsPane.b5a2ed83ff', 'App Store')}
-              </button>
-              {' · '}
-              <button
-                type="button"
-                // Link the pinned release APK until Android distribution moves to Google Play.
-                onClick={(event) => openAppHttpLink(ORCA_ANDROID_APK_URL, { event })}
-                className="cursor-pointer underline underline-offset-2 hover:text-foreground"
-              >
-                {t('auto.components.settings.MobileSettingsPane.androidApkLabel', 'Android APK')}
-              </button>
-              {t('auto.components.settings.MobileSettingsPane.installOutro', ', then pair below.')}
-            </p>
-            <MobileRelayBetaNotice />
+          <div className="pt-2">
+            <AndromedaCloudMobileCard />
           </div>
         </SearchableSetting>
 

@@ -639,6 +639,10 @@ def render_mobile_dashboard_html() -> str:
     <span>Instala ANDROMEDA OS como app en tu pantalla de inicio</span>
     <button id="installBtn" type="button">Instalar App</button>
   </div>
+  <div id="authBanner" class="install-bar" style="border-color:#f59e0b88;background:#1c1406;">
+    <span>Acceso protegido: escanea el QR desde Ajustes → Mobile en ANDROMEDA OS o pega tu token en Control 24/7.</span>
+    <button id="btnGoToken" type="button" style="background:#f59e0b;color:#070b14;">Ingresar Token</button>
+  </div>
 
   <div class="wrap">
     <!-- TAB 1: GUIA MAESTRO + VOZ + 44 TOOLS -->
@@ -809,7 +813,13 @@ function apiHeaders(extra) {{
 async function apiFetch(url, opts) {{
   const cfg = Object.assign({{}}, opts || {{}});
   cfg.headers = apiHeaders(cfg.headers);
-  return fetch(url, cfg);
+  const resp = await fetch(url, cfg);
+  const ab = document.getElementById('authBanner');
+  if (ab) {{
+    if (resp.status === 401) ab.style.display = 'flex';
+    else if (resp.ok) ab.style.display = 'none';
+  }}
+  return resp;
 }}
 
 function setSelectOptions(sel, items) {{
@@ -1235,6 +1245,7 @@ if ('serviceWorker' in navigator) {{
   navigator.serviceWorker.register('/mobile/sw.js').catch(() => {{}});
 }}
 
+document.getElementById('btnGoToken')?.addEventListener('click', () => openTab('ctrl'));
 initToken();
 loadInitial();
 </script>
