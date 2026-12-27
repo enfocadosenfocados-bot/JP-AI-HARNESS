@@ -185,11 +185,11 @@ SEED_MARKETPLACE_ITEMS = [
 ]
 
 DEFAULT_CONFIG = {
-    "latest_version": "2.0.8",
-    "release_notes": "ANDROMEDA OS v2.0.8: Sistema transaccional de correo de bienvenida y entrega de licencias (Resend + SMTP + outbox), auditoría estricta Loop Engineer 9 Compuertas (129/129 checks PASS) y verificación nativa de binarios en Windows, macOS Apple Silicon y Linux.",
-    "win_url": f"{GITHUB_RELEASES}/latest/download/ANDROMEDA-OS-Setup-2.0.8.exe",
-    "linux_url": f"{GITHUB_RELEASES}/latest/download/ANDROMEDA-OS-2.0.8.AppImage",
-    "mac_url": f"{GITHUB_RELEASES}/latest/download/ANDROMEDA-OS-2.0.8.dmg",
+    "latest_version": "2.0.9",
+    "release_notes": "ANDROMEDA OS v2.0.9: Mascota flotante Andromeda posicionada sobre todos los modales (z-10050) y sobre la barra inferior de iconos, formato enriquecido y accesos rápidos sin scrollbar en su chat, modal único de la Suite, idioma español sincronizado desde backend, sistema de correo transaccional y verificación nativa Win/Mac/Linux.",
+    "win_url": f"{GITHUB_RELEASES}/latest/download/ANDROMEDA-OS-Setup-2.0.9.exe",
+    "linux_url": f"{GITHUB_RELEASES}/latest/download/ANDROMEDA-OS-2.0.9.AppImage",
+    "mac_url": f"{GITHUB_RELEASES}/latest/download/ANDROMEDA-OS-2.0.9.dmg",
     "stripe_secret_key": os.environ.get("STRIPE_SECRET_KEY", ""),
     "stripe_webhook_secret": os.environ.get("STRIPE_WEBHOOK_SECRET", ""),
     "stripe_price_pro": os.environ.get("STRIPE_PRICE_PRO", ""),

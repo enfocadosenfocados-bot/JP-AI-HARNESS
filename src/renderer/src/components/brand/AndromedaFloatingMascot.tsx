@@ -33,6 +33,20 @@ type PlanStep = {
 
 type ToolMeta = { tool: string; category: string; desc: string }
 
+function renderFormattedText(text: string): React.ReactNode {
+  const parts = text.split(/(\*\*[^*]+\*\*)/g)
+  return parts.map((part, idx) => {
+    if (part.startsWith('**') && part.endsWith('**') && part.length > 4) {
+      return (
+        <strong key={idx} className="font-semibold text-white">
+          {part.slice(2, -2)}
+        </strong>
+      )
+    }
+    return part
+  })
+}
+
 function AndromedaMascotSvg({ size = 52 }: { size?: number }): React.JSX.Element {
   return (
     <svg width={size} height={size} viewBox="0 0 72 72" fill="none" aria-hidden="true">
@@ -371,12 +385,12 @@ export function AndromedaFloatingMascot(): React.JSX.Element | null {
   return createPortal(
     <div
       data-andromeda-mascot="true"
-      className={`pointer-events-none fixed bottom-5 z-[10050] flex flex-col gap-2 ${anchorClass}`}
+      className={`pointer-events-none fixed bottom-11 z-[10050] flex flex-col gap-2 ${anchorClass}`}
     >
       {open ? (
         <section
           aria-label="Andromeda Virtual Assistant"
-          className="pointer-events-auto flex max-h-[78vh] w-[400px] max-w-[calc(100vw-2rem)] flex-col overflow-hidden rounded-2xl border border-cyan-400/50 bg-[#070b14]/95 text-xs text-slate-100 shadow-2xl shadow-cyan-950/60 backdrop-blur-xl"
+          className="pointer-events-auto flex max-h-[74vh] w-[400px] max-w-[calc(100vw-2rem)] flex-col overflow-hidden rounded-2xl border border-cyan-400/50 bg-[#070b14]/95 text-xs text-slate-100 shadow-2xl shadow-cyan-950/60 backdrop-blur-xl"
         >
           {/* Header */}
           <div className="flex items-center justify-between gap-2 border-b border-white/10 bg-gradient-to-r from-indigo-950/90 via-slate-900/90 to-cyan-950/90 px-3 py-2.5">
@@ -486,7 +500,7 @@ export function AndromedaFloatingMascot(): React.JSX.Element | null {
                     : 'mr-4 border border-white/10 bg-white/[0.04] text-slate-100'
                 }`}
               >
-                {m.text}
+                {renderFormattedText(m.text)}
               </div>
             ))}
 
@@ -521,7 +535,7 @@ export function AndromedaFloatingMascot(): React.JSX.Element | null {
           </div>
 
           {/* Quick Starters */}
-          <div className="flex gap-1 overflow-x-auto border-t border-white/10 bg-[#090e1a] px-2.5 py-1.5">
+          <div className="flex flex-wrap gap-1.5 border-t border-white/10 bg-[#090e1a] px-2.5 py-1.5">
             {quickActions.map((q) => (
               <button
                 key={q}
