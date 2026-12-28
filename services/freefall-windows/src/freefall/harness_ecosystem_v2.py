@@ -1047,9 +1047,10 @@ async function toggleVoice() {{
         const d = await r.json();
         if (d.state) renderGuide(d.state);
         st.textContent = d.transcript ? ('Escuché: "' + d.transcript + '"') : (d.error || 'Listo');
-        if (d.audioBase64) {{
+        const audioSrc = d.audioDataUri || (d.audioBase64 ? ('data:audio/mp3;base64,' + d.audioBase64) : '');
+        if (audioSrc) {{
           const au = document.getElementById('voiceAudio');
-          au.src = 'data:audio/mp3;base64,' + d.audioBase64;
+          au.src = audioSrc;
           au.style.display = 'block';
           au.play().catch(() => {{}});
         }}

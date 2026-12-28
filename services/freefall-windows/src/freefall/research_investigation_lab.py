@@ -65,6 +65,21 @@ REGION_CONFIG: dict[str, dict[str, str]] = {
 
 RESEARCH_PRESETS: list[dict[str, Any]] = [
     {
+        "id": "custom-any-topic",
+        "label": "Tema Libre — Cualquier Disciplina o Industria",
+        "description": "Investiga cualquier tema del mundo (negocios, ciencia, ingeniería, derecho, energía, salud, historia, finanzas, IA, agricultura, etc.) cruzando literatura global multilingüe.",
+        "defaultTopic": "",
+        "sources": ["openalex", "arxiv", "crossref", "pubmed", "europepmc", "multilingual_web"],
+        "roles": [
+            ("LEAD-RESEARCHER", "Investigador Principal Multidisciplinario", "Define hipótesis, sintetiza hallazgos globales de China, Asia, Europa y América, y estructura conclusiones accionables."),
+            ("DOMAIN-SPECIALIST", "Especialista Técnico del Tema", "Profundiza en mecanismos, metodologías, patentes, casos reales y estado del arte del tema elegido por el usuario."),
+            ("DATA-ANALYST", "Analista Cuantitativo y Evidencia", "Evalúa métricas, datos empíricos, comparativas internacionales y rigor de las fuentes."),
+            ("GLOBAL-LIT-MINER", "Minero de Fuentes Multilingües", "Busca investigaciones, papers y reportes en español, inglés, chino (Baidu), francés, alemán y japonés."),
+            ("STRATEGY-ARCHITECT", "Arquitecto de Aplicaciones y Avances", "Convierte los descubrimientos en innovaciones prácticas, prototipos o skills ejecutables."),
+            ("VERIFICATION-AUDITOR", "Auditor de Fuentes y Reproducibilidad", "Verifica citas DOI/PMID/arXiv/URLs, detecta brechas y propone la siguiente iteración de investigación."),
+        ],
+    },
+    {
         "id": "oncology-medicine",
         "label": "🧬 Oncología, Curas y Biomedicina",
         "description": "Cáncer, inmunoterapia, CAR-T, biomarcadores, ensayos clínicos globales (China/Asia, Europa, América).",
