@@ -708,11 +708,12 @@ class FreefallWinHandler(BaseHTTPRequestHandler):
         if not expected:
             return True
         clean_path = self.path.split("?", 1)[0]
-        if clean_path in ("/health", "/mobile", "/mobile/manifest.json", "/mobile/sw.js", "/mobile/icon.svg"):
+        if clean_path in ("/health", "/mobile", "/mobile/manifest.json", "/mobile/sw.js", "/mobile/icon.svg", "/mobile/icon-192.png", "/mobile/icon-512.png"):
             return True
         # Localhost desktop app on the same host is trusted unless tenant strict mode is set
         client_ip = (self.client_address[0] if getattr(self, "client_address", None) else "")
-        if client_ip in ("127.0.0.1", "::1") and not os.environ.get("ANDROMEDA_TENANT_SLUG"):
+        is_proxied = bool(self.headers.get("CF-Connecting-IP") or self.headers.get("X-Forwarded-For"))
+        if client_ip in ("127.0.0.1", "::1") and not is_proxied and not os.environ.get("ANDROMEDA_TENANT_SLUG"):
             return True
         got = (self.headers.get("X-Andromeda-Token") or "").strip()
         if not got:
@@ -767,6 +768,17 @@ class FreefallWinHandler(BaseHTTPRequestHandler):
             self.send_header("Content-Length", str(len(raw)))
             self.end_headers()
             return
+        if clean_path in ("/mobile/icon-192.png", "/mobile/icon-512.png"):
+            fname = clean_path.rsplit("/", 1)[1]
+            p = Path(__file__).resolve().parent / "pwa_assets" / fname
+            if p.exists():
+                raw = p.read_bytes()
+                self.send_response(200)
+                self._cors_headers()
+                self.send_header("Content-Type", "image/png")
+                self.send_header("Content-Length", str(len(raw)))
+                self.end_headers()
+                return
         self.send_response(404)
         self._cors_headers()
         self.end_headers()
@@ -1100,6 +1112,18 @@ class FreefallWinHandler(BaseHTTPRequestHandler):
             self.end_headers()
             self.wfile.write(raw)
             return
+        if clean_mob_path in ("/mobile/icon-192.png", "/mobile/icon-512.png"):
+            fname = clean_mob_path.rsplit("/", 1)[1]
+            p = Path(__file__).resolve().parent / "pwa_assets" / fname
+            if p.exists():
+                raw = p.read_bytes()
+                self.send_response(200)
+                self._cors_headers()
+                self.send_header("Content-Type", "image/png")
+                self.send_header("Content-Length", str(len(raw)))
+                self.end_headers()
+                self.wfile.write(raw)
+                return
         if clean_mob_path == "/mobile/pair":
             self._send_json(200, get_mobile_pair_info(self.headers.get("Host") or ""))
             return

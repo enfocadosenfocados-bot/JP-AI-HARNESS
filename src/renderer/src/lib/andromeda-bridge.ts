@@ -1,5 +1,5 @@
 export const DEFAULT_BRIDGE_URL = 'http://127.0.0.1:4849'
-export const DEFAULT_WEB_URL = 'http://77.216.162.95:4880'
+export const DEFAULT_WEB_URL = 'https://andromeda-os.com'
 
 const KEY_MODE = 'andromeda.bridge.mode'
 const KEY_URL = 'andromeda.bridge.url'

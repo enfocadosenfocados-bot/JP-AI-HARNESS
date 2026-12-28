@@ -1,9 +1,9 @@
 """ANDROMEDA OS — Transactional Welcome & License Delivery Email Service.
 
 Supports:
-1. Resend API (when `resend_api_key` is configured in /admin or env)
-2. Standard SMTP TLS/STARTTLS (when `smtp_host` is configured — Gmail, Brevo, Zoho, Hostinger, SES, or local test SMTP)
-3. Safe Outbox Queue (when no provider is configured yet — checkout never fails; HTML stored in `email_outbox`)
+- Resend API (HTTPS POST https://api.resend.com/emails) — recommended free tier (3,000/mo)
+- Standard SMTP (TLS/STARTTLS on port 587 or SSL on port 465)
+- Safe SQLite `email_outbox` persistence so no welcome email is ever lost when unconfigured
 """
 
 from __future__ import annotations
@@ -20,9 +20,237 @@ from email.mime.text import MIMEText
 from pathlib import Path
 from typing import Any
 
+SUPPORT_EMAIL = "support@andromeda-os.com"
+
 
 def _now_iso() -> str:
     return datetime.now(timezone.utc).isoformat()
+
+
+def _render_welcome_email(
+    *,
+    name: str,
+    plan: str,
+    license_key: str,
+    portal_url: str,
+    base_url: str,
+    version: str,
+    is_sub_license: bool = False,
+) -> tuple[str, str, str]:
+    safe_name = html.escape(name or "there")
+    safe_plan = html.escape(plan or "PRO")
+    safe_key = html.escape(license_key)
+    safe_portal = html.escape(portal_url)
+    base = base_url.rstrip("/")
+    download_url = html.escape(f"{base}/download")
+    mobile_url = "https://app.andromeda-os.com/mobile" if "andromeda-os.com" in base else html.escape(base.replace(":4880", ":4849") + "/mobile")
+
+    subject = (
+        f"Your ANDROMEDA OS Client License ({plan}) is Ready"
+        if is_sub_license
+        else f"Welcome to ANDROMEDA OS ({plan}) — Your License Key & Download"
+    )
+    headline = "Your Client License is Ready" if is_sub_license else f"Welcome to ANDROMEDA OS {safe_plan}"
+
+    html_body = f"""<!doctype html>
+<html lang="en">
+<head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"></head>
+<body style="margin:0;padding:0;background:#040711;color:#edf2ff;font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,sans-serif;">
+  <div style="max-width:600px;margin:0 auto;padding:32px 20px;">
+    <div style="background:#0c1426;border:1px solid #1e3a5f;border-radius:18px;padding:28px;">
+      <div style="font-size:13px;font-weight:700;letter-spacing:1.4px;color:#38bdf8;text-transform:uppercase;">ANDROMEDA OS · v{html.escape(version)}</div>
+      <h1 style="margin:10px 0 8px;font-size:24px;color:#ffffff;">{headline}</h1>
+      <p style="margin:0 0 18px;color:#cbd5e1;font-size:15px;line-height:1.55;">
+        Hi <strong>{safe_name}</strong>, thank you for choosing <strong>ANDROMEDA OS</strong>. Your <strong>{safe_plan}</strong> license is now active and ready to use across Desktop, Cloud 24/7, and Mobile PWA.
+      </p>
+
+      <div style="background:#050811;border:1px solid #34d39966;border-radius:12px;padding:16px;margin:18px 0;">
+        <div style="font-size:11px;text-transform:uppercase;letter-spacing:1px;color:#34d399;font-weight:700;">Your License Key</div>
+        <div style="margin-top:6px;font-family:ui-monospace,SFMono-Regular,Menlo,monospace;font-size:17px;font-weight:700;color:#ffffff;word-break:break-all;">{safe_key}</div>
+      </div>
+
+      <div style="margin:22px 0;">
+        <a href="{safe_portal}" style="display:inline-block;background:linear-gradient(90deg,#34d399,#38bdf8);color:#031016;font-weight:700;text-decoration:none;padding:12px 22px;border-radius:10px;font-size:14px;">Open Customer Portal &rarr;</a>
+        <a href="{download_url}" style="display:inline-block;margin-left:10px;background:#111c33;border:1px solid #38bdf855;color:#e2e8f0;font-weight:600;text-decoration:none;padding:12px 18px;border-radius:10px;font-size:14px;">Download App</a>
+      </div>
+
+      <h3 style="margin:22px 0 8px;font-size:14px;color:#38bdf8;">Quick Start (3 Steps)</h3>
+      <ol style="margin:0 0 18px;padding-left:20px;color:#cbd5e1;font-size:14px;line-height:1.65;">
+        <li>Download ANDROMEDA OS for Windows, macOS, or Linux at <a href="{download_url}" style="color:#34d399;">{download_url}</a>.</li>
+        <li>Open the app &rarr; <strong>Enterprise &amp; Plan</strong> (or <strong>My Plan</strong>) and paste your license key <code>{safe_key}</code>.</li>
+        <li>Pair your phone in 1 scan via <strong>Settings &rarr; Mobile</strong> or open <a href="{mobile_url}" style="color:#34d399;">{mobile_url}</a>.</li>
+      </ol>
+
+      <hr style="border:0;border-top:1px solid #1e293b;margin:20px 0;" />
+      <p style="margin:0;color:#94a3b8;font-size:12px;line-height:1.5;">
+        Need help? Simply reply to this email or contact us at <a href="mailto:{SUPPORT_EMAIL}" style="color:#38bdf8;">{SUPPORT_EMAIL}</a>.<br/>
+        &copy; 2026 ANDROMEDA OS &middot; Autonomous Multi-Agent Operating System
+      </p>
+    </div>
+  </div>
+</body>
+</html>"""
+
+    text_body = (
+        f"Welcome to ANDROMEDA OS ({plan})!\n\n"
+        f"Hi {name or 'there'},\n"
+        f"Thank you for joining ANDROMEDA OS. Your {plan} license is active.\n\n"
+        f"License Key: {license_key}\n"
+        f"Customer Portal: {portal_url}\n"
+        f"Downloads (Windows / macOS / Linux): {base}/download\n"
+        f"Mobile PWA: {mobile_url}\n\n"
+        f"Need help? Reply to this email or write to {SUPPORT_EMAIL}.\n"
+    )
+    return subject, html_body, text_body
+
+
+def _send_via_resend(api_key: str, from_addr: str, to_email: str, subject: str, html_body: str, text_body: str) -> tuple[bool, str]:
+    payload = json.dumps(
+        {
+            "from": from_addr,
+            "to": [to_email],
+            "reply_to": SUPPORT_EMAIL,
+            "subject": subject,
+            "html": html_body,
+            "text": text_body,
+        }
+    ).encode("utf-8")
+    req = urllib.request.Request(
+        "https://api.resend.com/emails",
+        data=payload,
+        headers={
+            "Authorization": f"Bearer {api_key}",
+            "Content-Type": "application/json",
+            "User-Agent": "andromeda-os-mailer/2.1",
+        },
+        method="POST",
+    )
+    try:
+        with urllib.request.urlopen(req, timeout=15) as resp:
+            return (200 <= resp.status < 300), resp.read().decode("utf-8", errors="ignore")[:240]
+    except urllib.error.HTTPError as exc:
+        body = exc.read().decode("utf-8", errors="ignore")[:240]
+        return False, f"Resend HTTP {exc.code}: {body}"
+    except Exception as exc:
+        return False, f"Resend error: {exc}"
+
+
+def _send_via_smtp(
+    host: str,
+    port: int,
+    user: str,
+    password: str,
+    from_addr: str,
+    use_tls: bool,
+    to_email: str,
+    subject: str,
+    html_body: str,
+    text_body: str,
+) -> tuple[bool, str]:
+    msg = MIMEMultipart("alternative")
+    msg["Subject"] = subject
+    msg["From"] = from_addr
+    msg["To"] = to_email
+    msg["Reply-To"] = SUPPORT_EMAIL
+    msg.attach(MIMEText(text_body, "plain", "utf-8"))
+    msg.attach(MIMEText(html_body, "html", "utf-8"))
+    try:
+        if port == 465:
+            server: smtplib.SMTP = smtplib.SMTP_SSL(host, port, timeout=15)
+        else:
+            server = smtplib.SMTP(host, port, timeout=15)
+            server.ehlo()
+            if use_tls:
+                try:
+                    server.starttls()
+                    server.ehlo()
+                except smtplib.SMTPNotSupportedError:
+                    pass
+        if user and password:
+            server.login(user, password)
+        server.sendmail(from_addr, [to_email], msg.as_string())
+        server.quit()
+        return True, "sent_smtp"
+    except Exception as exc:
+        return False, f"SMTP error: {exc}"
+
+
+def send_welcome_email(
+    *,
+    db_path: Path,
+    cfg: dict[str, str],
+    to_email: str,
+    name: str,
+    plan: str,
+    license_key: str,
+    portal_url: str,
+    is_sub_license: bool = False,
+) -> dict[str, Any]:
+    base_url = (cfg.get("public_base_url") or "https://andromeda-os.com").strip().rstrip("/")
+    version = (cfg.get("latest_version") or "2.1.0").strip()
+    from_addr = (cfg.get("smtp_from") or "ANDROMEDA OS <no-reply@andromeda-os.com>").strip()
+    subject, html_body, text_body = _render_welcome_email(
+        name=name,
+        plan=plan,
+        license_key=license_key,
+        portal_url=portal_url,
+        base_url=base_url,
+        version=version,
+        is_sub_license=is_sub_license,
+    )
+
+    resend_key = (cfg.get("resend_api_key") or "").strip()
+    smtp_host = (cfg.get("smtp_host") or "").strip()
+    smtp_port = int((cfg.get("smtp_port") or "587").strip() or "587")
+    smtp_user = (cfg.get("smtp_user") or "").strip()
+    smtp_pass = (cfg.get("smtp_pass") or "").strip()
+    smtp_tls = (cfg.get("smtp_use_tls") or "true").strip().lower() not in ("0", "false", "no")
+
+    provider = "none"
+    status = "queued_no_provider"
+    err = ""
+
+    if resend_key:
+        provider = "resend"
+        ok, detail = _send_via_resend(resend_key, from_addr, to_email, subject, html_body, text_body)
+        status = "sent" if ok else "failed"
+        err = "" if ok else detail
+    elif smtp_host:
+        provider = "smtp"
+        ok, detail = _send_via_smtp(
+            smtp_host, smtp_port, smtp_user, smtp_pass, from_addr, smtp_tls, to_email, subject, html_body, text_body
+        )
+        status = "sent" if ok else "failed"
+        err = "" if ok else detail
+
+    with sqlite3.connect(str(db_path)) as conn:
+        conn.execute(
+            """
+            INSERT INTO email_outbox (recipient, subject, license_key, plan, provider, status, error, html_body, created_at)
+            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
+            """,
+            (to_email, subject, license_key, plan, provider, status, err, html_body, _now_iso()),
+        )
+        conn.commit()
+
+    return {
+        "ok": status in ("sent", "queued_no_provider"),
+        "provider": provider,
+        "status": status,
+        "error": err,
+        "recipient": to_email,
+        "subject": subject,
+    }
+
+
+def list_outbox_emails(db_path: Path, limit: int = 50) -> list[dict[str, Any]]:
+    with sqlite3.connect(str(db_path)) as conn:
+        conn.row_factory = sqlite3.Row
+        rows = conn.execute(
+            "SELECT id, recipient, subject, license_key, plan, provider, status, error, created_at FROM email_outbox ORDER BY id DESC LIMIT ?",
+            (limit,),
+        ).fetchall()
+    return [dict(r) for r in rows]
 
 
 def ensure_outbox_table(conn: sqlite3.Connection) -> None:
@@ -39,267 +267,29 @@ def ensure_outbox_table(conn: sqlite3.Connection) -> None:
             error TEXT NOT NULL DEFAULT '',
             html_body TEXT NOT NULL DEFAULT '',
             created_at TEXT NOT NULL
-        )
+        );
         """
     )
-
-
-def render_welcome_email(
-    name: str,
-    email: str,
-    plan: str,
-    license_key: str,
-    portal_url: str,
-    cfg: dict[str, Any],
-    is_sub_license: bool = False,
-) -> tuple[str, str, str]:
-    safe_name = html.escape(name or "Cliente")
-    safe_plan = html.escape(plan or "PRO")
-    safe_key = html.escape(license_key or "")
-    safe_portal = html.escape(portal_url or "")
-    win_url = html.escape(str(cfg.get("win_url") or ""))
-    mac_url = html.escape(str(cfg.get("mac_url") or ""))
-    linux_url = html.escape(str(cfg.get("linux_url") or ""))
-    base_url = str(cfg.get("public_base_url") or "http://77.216.162.95:4880").rstrip("/")
-    mobile_url = html.escape(base_url.replace(":4880", ":4849") + "/mobile")
-    ver = html.escape(str(cfg.get("latest_version") or "2.0.8"))
-
-    if is_sub_license:
-        subject = f"Tu acceso a ANDROMEDA OS ({plan}) — Clave de licencia lista"
-        headline = f"¡Bienvenido a ANDROMEDA OS, {safe_name}!"
-        intro = "Tu agencia ha emitido una sub-licencia dedicada para que empieces a operar hoy mismo."
-    else:
-        subject = f"Gracias por tu compra de ANDROMEDA OS ({plan}) — Tu licencia y descargas"
-        headline = f"¡Gracias por tu compra, {safe_name}!"
-        intro = f"Tu suscripción al plan <strong>{safe_plan}</strong> está activa. Aquí tienes tu clave personal, acceso al portal y descargas directas."
-
-    plain_text = (
-        f"ANDROMEDA OS v{ver}\n\n"
-        f"{'Bienvenido' if is_sub_license else 'Gracias por tu compra'}, {name or 'Cliente'}!\n"
-        f"Plan: {plan}\n"
-        f"Correo: {email}\n"
-        f"Clave de licencia: {license_key}\n\n"
-        f"Portal del Cliente: {portal_url}\n\n"
-        f"Descargas directas:\n"
-        f"- Windows (.exe): {cfg.get('win_url', '')}\n"
-        f"- macOS (.dmg): {cfg.get('mac_url', '')}\n"
-        f"- Linux (.AppImage): {cfg.get('linux_url', '')}\n"
-        f"- Panel Móvil PWA: {base_url.replace(':4880', ':4849')}/mobile\n\n"
-        "Pasos rápidos:\n"
-        "1. Descarga e instala ANDROMEDA OS para tu sistema operativo.\n"
-        "2. Abre la pestaña Enterprise / Mi Plan y pega tu clave ANDR-...\n"
-        "3. Abre la Mascota Flotante o el Guía Maestro para crear tu primera empresa, investigación o automatización.\n"
-    )
-
-    portal_block = (
-        f'<a href="{safe_portal}" style="display:inline-block;background:linear-gradient(90deg,#06b6d4,#10b981);color:#041016;font-weight:700;text-decoration:none;padding:12px 24px;border-radius:10px;margin:14px 0;">Abrir Mi Portal de Cliente</a>'
-        if portal_url
-        else ""
-    )
-
-    html_body = f"""<!doctype html>
-<html lang="es"><head><meta charset="utf-8"><title>{html.escape(subject)}</title></head>
-<body style="margin:0;padding:24px;background:#050811;color:#e2e8f0;font-family:system-ui,-apple-system,Segoe UI,Roboto,sans-serif;">
-  <div style="max-width:600px;margin:0 auto;background:#0b1120;border:1px solid #1e293b;border-radius:16px;padding:28px;">
-    <div style="font-size:13px;font-weight:800;letter-spacing:2px;color:#38bdf8;margin-bottom:8px;">ANDROMEDA OS · v{ver}</div>
-    <h1 style="margin:0 0 12px;font-size:24px;color:#f8fafc;">{headline}</h1>
-    <p style="margin:0 0 18px;font-size:14px;line-height:1.6;color:#cbd5e1;">{intro}</p>
-
-    <div style="background:#050a14;border:1px solid #0ea5e9;border-radius:12px;padding:16px;margin-bottom:18px;">
-      <div style="font-size:11px;text-transform:uppercase;letter-spacing:1px;color:#7dd3fc;margin-bottom:6px;">Plan {safe_plan} · Tu Clave de Licencia</div>
-      <div style="font-family:ui-monospace,SFMono-Regular,Consolas,monospace;font-size:15px;font-weight:700;color:#34d399;word-break:break-all;">{safe_key}</div>
-    </div>
-
-    {portal_block}
-
-    <h2 style="font-size:15px;color:#f8fafc;margin:20px 0 8px;">Descargas directas</h2>
-    <ul style="margin:0 0 18px;padding-left:18px;font-size:13px;line-height:1.8;color:#cbd5e1;">
-      <li>Windows (x64): <a href="{win_url}" style="color:#38bdf8;">Descargar .exe</a></li>
-      <li>macOS (Apple Silicon): <a href="{mac_url}" style="color:#38bdf8;">Descargar .dmg</a></li>
-      <li>Linux (AppImage): <a href="{linux_url}" style="color:#38bdf8;">Descargar .AppImage</a></li>
-      <li>Celular (PWA): <a href="{mobile_url}" style="color:#34d399;">Abrir Panel Móvil</a></li>
-    </ul>
-
-    <div style="border-top:1px solid #1e293b;padding-top:14px;font-size:12px;color:#94a3b8;line-height:1.6;">
-      <strong style="color:#e2e8f0;">Inicio rápido en 3 pasos:</strong><br/>
-      1. Instala ANDROMEDA OS en tu equipo.<br/>
-      2. Ve a <strong>Mi Plan / Enterprise</strong> y pega tu clave <code>{safe_key}</code>.<br/>
-      3. Pulsa la <strong>Mascota Flotante Andromeda</strong> en la esquina inferior derecha para construir todo con 1 mensaje.
-    </div>
-  </div>
-</body></html>"""
-
-    return subject, plain_text, html_body
-
-
-def _save_outbox(
-    db_path: Path,
-    recipient: str,
-    subject: str,
-    license_key: str,
-    plan: str,
-    provider: str,
-    status: str,
-    error: str,
-    html_body: str,
-) -> int:
-    conn = sqlite3.connect(str(db_path))
-    try:
-        ensure_outbox_table(conn)
-        cur = conn.execute(
-            """
-            INSERT INTO email_outbox (recipient, subject, license_key, plan, provider, status, error, html_body, created_at)
-            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
-            """,
-            (recipient[:180], subject[:240], license_key[:120], plan[:40], provider[:40], status[:40], error[:400], html_body, _now_iso()),
-        )
-        conn.commit()
-        return int(cur.lastrowid or 0)
-    finally:
-        conn.close()
-
-
-def _send_via_resend(cfg: dict[str, Any], recipient: str, subject: str, plain_text: str, html_body: str) -> None:
-    api_key = str(cfg.get("resend_api_key") or "").strip()
-    sender = str(cfg.get("smtp_from") or "ANDROMEDA OS <onboarding@resend.dev>").strip()
-    payload = json.dumps(
-        {
-            "from": sender,
-            "to": [recipient],
-            "subject": subject,
-            "text": plain_text,
-            "html": html_body,
-        }
-    ).encode("utf-8")
-    req = urllib.request.Request(
-        "https://api.resend.com/emails",
-        data=payload,
-        method="POST",
-        headers={
-            "Authorization": f"Bearer {api_key}",
-            "Content-Type": "application/json",
-            "User-Agent": "ANDROMEDA-OS-Mailer/2.0.8",
-        },
-    )
-    with urllib.request.urlopen(req, timeout=15) as resp:
-        if resp.status >= 400:
-            raise RuntimeError(f"Resend HTTP {resp.status}")
-
-
-def _send_via_smtp(cfg: dict[str, Any], recipient: str, subject: str, plain_text: str, html_body: str) -> None:
-    host = str(cfg.get("smtp_host") or "").strip()
-    port = int(str(cfg.get("smtp_port") or "587").strip() or "587")
-    user = str(cfg.get("smtp_user") or "").strip()
-    password = str(cfg.get("smtp_pass") or "").strip()
-    sender = str(cfg.get("smtp_from") or user or "ANDROMEDA OS <no-reply@andromeda-os.local>").strip()
-    use_tls = str(cfg.get("smtp_use_tls") or "true").strip().lower() in ("1", "true", "yes", "on")
-
-    msg = MIMEMultipart("alternative")
-    msg["Subject"] = subject
-    msg["From"] = sender
-    msg["To"] = recipient
-    msg["X-Mailer"] = "ANDROMEDA-OS/2.0.8"
-    msg.attach(MIMEText(plain_text, "plain", "utf-8"))
-    msg.attach(MIMEText(html_body, "html", "utf-8"))
-
-    if port == 465 and use_tls:
-        with smtplib.SMTP_SSL(host, port, timeout=15) as server:
-            if user and password:
-                server.login(user, password)
-            server.sendmail(sender, [recipient], msg.as_string())
-    else:
-        with smtplib.SMTP(host, port, timeout=15) as server:
-            server.ehlo()
-            if use_tls and server.has_extn("starttls"):
-                server.starttls()
-                server.ehlo()
-            if user and password:
-                server.login(user, password)
-            server.sendmail(sender, [recipient], msg.as_string())
+    conn.commit()
 
 
 def send_welcome_license_email(
     db_path: Path,
-    cfg: dict[str, Any],
+    cfg: dict[str, str],
     name: str,
-    email: str,
+    to_email: str,
     plan: str,
     license_key: str,
     portal_url: str,
     is_sub_license: bool = False,
 ) -> dict[str, Any]:
-    recipient = (email or "").strip()
-    if not recipient or "@" not in recipient:
-        return {"ok": False, "status": "invalid_email", "error": "Correo inválido"}
-
-    subject, plain_text, html_body = render_welcome_email(
+    return send_welcome_email(
+        db_path=db_path,
+        cfg=cfg,
+        to_email=to_email,
         name=name,
-        email=recipient,
         plan=plan,
         license_key=license_key,
         portal_url=portal_url,
-        cfg=cfg,
         is_sub_license=is_sub_license,
     )
-
-    resend_key = str(cfg.get("resend_api_key") or "").strip()
-    smtp_host = str(cfg.get("smtp_host") or "").strip()
-
-    provider = "outbox-pending"
-    status = "queued_no_provider"
-    error_msg = ""
-
-    if resend_key:
-        provider = "resend"
-        try:
-            _send_via_resend(cfg, recipient, subject, plain_text, html_body)
-            status = "sent"
-        except Exception as exc:
-            status = "error"
-            error_msg = str(exc)
-    elif smtp_host:
-        provider = "smtp"
-        try:
-            _send_via_smtp(cfg, recipient, subject, plain_text, html_body)
-            status = "sent"
-        except Exception as exc:
-            status = "error"
-            error_msg = str(exc)
-
-    outbox_id = _save_outbox(db_path, recipient, subject, license_key, plan, provider, status, error_msg, html_body)
-    return {
-        "ok": status in ("sent", "queued_no_provider"),
-        "outboxId": outbox_id,
-        "provider": provider,
-        "status": status,
-        "recipient": recipient,
-        "subject": subject,
-        "error": error_msg,
-    }
-
-
-def list_outbox_emails(db_path: Path, limit: int = 50) -> list[dict[str, Any]]:
-    conn = sqlite3.connect(str(db_path))
-    conn.row_factory = sqlite3.Row
-    try:
-        ensure_outbox_table(conn)
-        rows = conn.execute(
-            "SELECT id, recipient, subject, license_key, plan, provider, status, error, created_at FROM email_outbox ORDER BY id DESC LIMIT ?",
-            (max(1, min(100, int(limit or 50))),),
-        ).fetchall()
-        return [
-            {
-                "id": r["id"],
-                "recipient": r["recipient"],
-                "subject": r["subject"],
-                "licenseKey": r["license_key"],
-                "plan": r["plan"],
-                "provider": r["provider"],
-                "status": r["status"],
-                "error": r["error"],
-                "createdAt": r["created_at"],
-            }
-            for r in rows
-        ]
-    finally:
-        conn.close()

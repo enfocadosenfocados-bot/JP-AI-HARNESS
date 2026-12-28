@@ -43,7 +43,7 @@ ADMIN_KEY = os.environ.get("ANDROMEDA_ADMIN_KEY", "andromeda-admin-2026")
 PUBLIC_HOST = os.environ.get("ANDROMEDA_PUBLIC_HOST", "77.216.162.95")
 GITHUB_REPO = "https://github.com/enfocadosenfocados-bot/JP-AI-HARNESS"
 GITHUB_RELEASES = f"{GITHUB_REPO}/releases"
-MOBILE_PWA_URL = f"http://{PUBLIC_HOST}:4849/mobile"
+MOBILE_PWA_URL = os.environ.get("ANDROMEDA_MOBILE_URL", "https://app.andromeda-os.com/mobile")
 MAX_BODY_BYTES = 262_144  # 256 KB
 
 ALLOWED_CORS_ORIGINS = {

@@ -490,18 +490,30 @@ def get_mobile_manifest_json() -> dict[str, Any]:
         "theme_color": "#070b14",
         "icons": [
             {
+                "src": "/mobile/icon-192.png",
+                "sizes": "192x192",
+                "type": "image/png",
+                "purpose": "any maskable",
+            },
+            {
+                "src": "/mobile/icon-512.png",
+                "sizes": "512x512",
+                "type": "image/png",
+                "purpose": "any maskable",
+            },
+            {
                 "src": "/mobile/icon.svg",
                 "sizes": "any",
                 "type": "image/svg+xml",
-                "purpose": "any maskable",
-            }
+                "purpose": "any",
+            },
         ],
     }
 
 
 def get_mobile_sw_js() -> str:
     return """const CACHE = 'andromeda-pwa-v210';
-const ASSETS = ['/mobile', '/mobile/manifest.json', '/mobile/icon.svg'];
+const ASSETS = ['/mobile', '/mobile/manifest.json', '/mobile/icon.svg', '/mobile/icon-192.png', '/mobile/icon-512.png'];
 self.addEventListener('install', (e) => {
   e.waitUntil(caches.open(CACHE).then((c) => c.addAll(ASSETS)).catch(() => {}));
   self.skipWaiting();
@@ -541,11 +553,15 @@ def get_mobile_pair_info(host_header: str = "") -> dict[str, Any]:
     lan_ip = _detect_lan_ip()
     public_host = os.environ.get("ANDROMEDA_PUBLIC_HOST", "").strip()
     host = (host_header or "").strip()
-    if not host or host.startswith("127.0.0.1") or host.startswith("localhost"):
+    if public_host and not public_host[0].isdigit():
+        base_host = public_host
+        scheme = "https"
+    elif not host or host.startswith("127.0.0.1") or host.startswith("localhost"):
         base_host = f"{public_host}:{port}" if public_host else f"{lan_ip}:{port}"
+        scheme = "http"
     else:
         base_host = host
-    scheme = "https" if (":443" in base_host or (public_host and not base_host[0].isdigit())) else "http"
+        scheme = "https" if (":443" in base_host or not base_host[0].isdigit()) else "http"
     mobile_url = f"{scheme}://{base_host}/mobile?token={secret}"
     return {
         "ok": True,
@@ -572,7 +588,7 @@ def render_mobile_dashboard_html() -> str:
 <meta name="theme-color" content="#070b14" />
 <link rel="manifest" href="/mobile/manifest.json" />
 <link rel="icon" type="image/svg+xml" href="/mobile/icon.svg" />
-<link rel="apple-touch-icon" href="/mobile/icon.svg" />
+<link rel="apple-touch-icon" href="/mobile/icon-192.png" />
 <title>ANDROMEDA OS — App Móvil</title>
 <style>
   :root {{ --bg:#070b14; --card:#0f172a; --border:#1e293b; --accent:#34d399; --accent2:#38bdf8; --accent3:#818cf8; --txt:#e2e8f0; --muted:#94a3b8; --danger:#f87171; }}
