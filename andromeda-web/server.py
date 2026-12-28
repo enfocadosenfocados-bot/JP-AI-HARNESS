@@ -185,11 +185,11 @@ SEED_MARKETPLACE_ITEMS = [
 ]
 
 DEFAULT_CONFIG = {
-    "latest_version": "2.1.0",
+    "latest_version": "2.1.1",
     "release_notes": "ANDROMEDA OS v2.1.0: Modo Cloud 24/7 1-Clic invisible desde el escritorio (sin VPS ni SSH), App Móvil PWA instalable con QR/token, cero innerHTML, 6 pestañas (Guía/Voz SSE, Super Empresa, Research, Cyber, Consejo, Video, Control) y Loop Engineer Móvil & Cloud 41/41 PASS. Incluye además mejoras de v2.0.9: Mascota flotante Andromeda posicionada sobre todos los modales (z-10050) y sobre la barra inferior de iconos, formato enriquecido y accesos rápidos sin scrollbar en su chat, modal único de la Suite, idioma español sincronizado desde backend, sistema de correo transaccional y verificación nativa Win/Mac/Linux.",
-    "win_url": f"{GITHUB_RELEASES}/latest/download/ANDROMEDA-OS-Setup-2.1.0.exe",
-    "linux_url": f"{GITHUB_RELEASES}/latest/download/ANDROMEDA-OS-2.1.0.AppImage",
-    "mac_url": f"{GITHUB_RELEASES}/latest/download/ANDROMEDA-OS-2.1.0.dmg",
+    "win_url": f"{GITHUB_RELEASES}/latest/download/ANDROMEDA-OS-Setup-2.1.1.exe",
+    "linux_url": f"{GITHUB_RELEASES}/latest/download/ANDROMEDA-OS-2.1.1.AppImage",
+    "mac_url": f"{GITHUB_RELEASES}/latest/download/ANDROMEDA-OS-2.1.1.dmg",
     "stripe_secret_key": os.environ.get("STRIPE_SECRET_KEY", ""),
     "stripe_webhook_secret": os.environ.get("STRIPE_WEBHOOK_SECRET", ""),
     "stripe_price_pro": os.environ.get("STRIPE_PRICE_PRO", ""),
@@ -206,6 +206,7 @@ DEFAULT_CONFIG = {
     "public_base_url": os.environ.get("PUBLIC_BASE_URL", f"http://{PUBLIC_HOST}:4880"),
 }
 
+PLAN_MAX_DEVICES = {"COMMUNITY": 1, "PRO": 2, "CLOUD": 3, "AGENCY": 5, "CLIENT": 2}
 VALID_PLANS = {"COMMUNITY", "PRO", "CLOUD", "AGENCY", "CLIENT"}
 
 
@@ -231,6 +232,21 @@ def _db() -> sqlite3.Connection:
             stripe_customer_id TEXT NOT NULL DEFAULT '',
             stripe_subscription_id TEXT NOT NULL DEFAULT '',
             created_at TEXT NOT NULL
+        );
+        CREATE TABLE IF NOT EXISTS license_devices (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            license_key TEXT NOT NULL,
+            device_id TEXT NOT NULL,
+            device_name TEXT NOT NULL DEFAULT '',
+            platform TEXT NOT NULL DEFAULT '',
+            active INTEGER NOT NULL DEFAULT 1,
+            first_seen_at TEXT NOT NULL,
+            last_seen_at TEXT NOT NULL,
+            UNIQUE(license_key, device_id)
+        );
+        CREATE TABLE IF NOT EXISTS revoked_licenses (
+            license_key TEXT PRIMARY KEY,
+            revoked_at TEXT NOT NULL
         );
         CREATE TABLE IF NOT EXISTS cloud_instances (
             slug TEXT PRIMARY KEY,
@@ -358,23 +374,101 @@ def issue_license(plan: str, slug: str) -> str:
     return f"{payload}-{sig}"
 
 
-def verify_license_full(license_key: str) -> dict[str, Any]:
+def _bind_or_check_device(
+    conn: sqlite3.Connection,
+    license_key: str,
+    plan: str,
+    device_id: str,
+    device_name: str,
+    platform: str,
+) -> dict[str, Any]:
+    max_dev = PLAN_MAX_DEVICES.get(plan.upper(), 2)
+    dev_id = (device_id or "").strip()[:120]
+    if not dev_id:
+        cnt = conn.execute(
+            "SELECT COUNT(*) AS c FROM license_devices WHERE UPPER(license_key) = ? AND active = 1",
+            (license_key,),
+        ).fetchone()["c"]
+        return {"ok": True, "valid": True, "activeDevices": int(cnt), "maxDevices": max_dev}
+
+    now = _now_iso()
+    existing = conn.execute(
+        "SELECT id, active FROM license_devices WHERE UPPER(license_key) = ? AND device_id = ?",
+        (license_key, dev_id),
+    ).fetchone()
+    active_cnt = int(
+        conn.execute(
+            "SELECT COUNT(*) AS c FROM license_devices WHERE UPPER(license_key) = ? AND active = 1",
+            (license_key,),
+        ).fetchone()["c"]
+    )
+    if existing and int(existing["active"]) == 1:
+        conn.execute(
+            "UPDATE license_devices SET last_seen_at = ?, device_name = COALESCE(NULLIF(?, ''), device_name), platform = COALESCE(NULLIF(?, ''), platform) WHERE id = ?",
+            (now, (device_name or "")[:120], (platform or "")[:60], existing["id"]),
+        )
+        return {"ok": True, "valid": True, "activeDevices": active_cnt, "maxDevices": max_dev, "deviceId": dev_id}
+
+    if active_cnt >= max_dev:
+        return {
+            "ok": False,
+            "valid": False,
+            "seatLimitReached": True,
+            "activeDevices": active_cnt,
+            "maxDevices": max_dev,
+            "error": f"Device seat limit reached ({active_cnt}/{max_dev}). Revoke an old device in your Customer Portal (https://andromeda-os.com/portal) to activate this machine.",
+        }
+
+    if existing:
+        conn.execute(
+            "UPDATE license_devices SET active = 1, last_seen_at = ?, device_name = ?, platform = ? WHERE id = ?",
+            (now, (device_name or "")[:120], (platform or "")[:60], existing["id"]),
+        )
+    else:
+        conn.execute(
+            """
+            INSERT INTO license_devices (license_key, device_id, device_name, platform, active, first_seen_at, last_seen_at)
+            VALUES (?, ?, ?, ?, 1, ?, ?)
+            """,
+            (license_key, dev_id, (device_name or "")[:120], (platform or "")[:60], now, now),
+        )
+    return {"ok": True, "valid": True, "activeDevices": active_cnt + 1, "maxDevices": max_dev, "deviceId": dev_id}
+
+
+def verify_license_full(
+    license_key: str,
+    device_id: str = "",
+    device_name: str = "",
+    platform: str = "",
+) -> dict[str, Any]:
     raw = (license_key or "").strip().upper()
     parts = raw.split("-")
     if len(parts) != 4 or parts[0] != "ANDR":
-        return {"ok": False, "valid": False, "error": "Formato inválido. Debe ser ANDR-PLAN-TENANT-FIRMA."}
+        return {"ok": False, "valid": False, "error": "Invalid format. Expected ANDR-PLAN-TENANT-SIGNATURE."}
     _, plan, tenant, sig = parts
     if plan not in VALID_PLANS:
-        return {"ok": False, "valid": False, "error": f"Plan desconocido: {plan}"}
+        return {"ok": False, "valid": False, "error": f"Unknown plan: {plan}"}
     expected = hmac.new(
         LICENSE_SECRET.encode("utf-8"),
         f"ANDR-{plan}-{tenant}".encode("utf-8"),
         hashlib.sha256,
     ).hexdigest()[:10].upper()
     if not hmac.compare_digest(sig, expected):
-        return {"ok": False, "valid": False, "error": "Firma criptográfica inválida."}
+        return {"ok": False, "valid": False, "error": "Invalid cryptographic signature."}
 
     with _db() as conn:
+        rev = conn.execute("SELECT revoked_at FROM revoked_licenses WHERE UPPER(license_key) = ?", (raw,)).fetchone()
+        if rev:
+            return {
+                "ok": False,
+                "valid": False,
+                "revoked": True,
+                "status": "revoked",
+                "plan": plan,
+                "tenant": tenant,
+                "error": "This license key was revoked or rotated. Use your new key from the Customer Portal.",
+            }
+
         row = conn.execute("SELECT status, plan, slug FROM tenants WHERE UPPER(license_key) = ?", (raw,)).fetchone()
         if row:
             if row["status"] != "active":
@@ -384,9 +478,12 @@ def verify_license_full(license_key: str) -> dict[str, Any]:
                     "status": row["status"],
                     "plan": row["plan"],
                     "tenant": row["slug"],
-                    "error": f"Licencia en estado '{row['status']}'. Renueva tu suscripción para reactivar.",
+                    "error": f"License status is '{row['status']}'. Renew your subscription to reactivate.",
                 }
-            return {"ok": True, "valid": True, "status": "active", "plan": row["plan"], "tenant": row["slug"]}
+            seat = _bind_or_check_device(conn, raw, row["plan"], device_id, device_name, platform)
+            if not seat.get("valid"):
+                return {**seat, "status": "active", "plan": row["plan"], "tenant": row["slug"]}
+            return {"ok": True, "valid": True, "status": "active", "plan": row["plan"], "tenant": row["slug"], **seat}
 
         sub = conn.execute(
             "SELECT status, sub_slug, agency_slug FROM agency_sub_licenses WHERE UPPER(license_key) = ?",
@@ -400,7 +497,7 @@ def verify_license_full(license_key: str) -> dict[str, Any]:
                     "status": sub["status"],
                     "plan": "CLIENT",
                     "tenant": sub["sub_slug"],
-                    "error": "Sub-licencia Agency suspendida.",
+                    "error": "Agency sub-license is suspended.",
                 }
             agency = conn.execute("SELECT status FROM tenants WHERE slug = ?", (sub["agency_slug"],)).fetchone()
             if agency and agency["status"] != "active":
@@ -410,11 +507,17 @@ def verify_license_full(license_key: str) -> dict[str, Any]:
                     "status": "suspended",
                     "plan": "CLIENT",
                     "tenant": sub["sub_slug"],
-                    "error": "La cuenta Agency principal está suspendida.",
+                    "error": "Parent Agency account is suspended.",
                 }
-            return {"ok": True, "valid": True, "status": "active", "plan": "CLIENT", "tenant": sub["sub_slug"]}
+            seat = _bind_or_check_device(conn, raw, "CLIENT", device_id, device_name, platform)
+            if not seat.get("valid"):
+                return {**seat, "status": "active", "plan": "CLIENT", "tenant": sub["sub_slug"]}
+            return {"ok": True, "valid": True, "status": "active", "plan": "CLIENT", "tenant": sub["sub_slug"], **seat}
 
-    return {"ok": True, "valid": True, "status": "active", "plan": plan, "tenant": tenant}
+        seat = _bind_or_check_device(conn, raw, plan, device_id, device_name, platform)
+        if not seat.get("valid"):
+            return {**seat, "status": "active", "plan": plan, "tenant": tenant}
+        return {"ok": True, "valid": True, "status": "active", "plan": plan, "tenant": tenant, **seat}
 
 
 def _verify_stripe_signature(raw_body: bytes, sig_header: str, secret: str) -> bool:
@@ -1250,6 +1353,15 @@ def render_portal_html(nonce: str) -> str:
       </div>
     </div>
 
+    <div class="card" id="devicesCard">
+      <span class="badge">ANTI-PIRACY &amp; ACTIVE DEVICES</span>
+      <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:8px">
+        <div id="devQuota" style="font-size:13px;color:#cbd5e1">Loading active devices...</div>
+        <button type="button" class="btn btn-danger btn-sm" id="rotateKeyBtn">Rotate Leaked Key</button>
+      </div>
+      <div id="devList" style="display:flex;flex-direction:column;gap:8px;margin-top:6px;font-size:13px"></div>
+    </div>
+
     <div class="card" id="cloudCard" style="display:none">
       <span class="badge">☁️ INSTANCIA CLOUD 24/7 DEDICADA</span>
       <div id="cloudBody" style="font-size:13.5px;color:#cbd5e1"></div>
@@ -1298,6 +1410,74 @@ document.getElementById('resendEmailBtn')?.addEventListener('click', async () =>
   const st = (rd.emailDelivery && rd.emailDelivery.status) || 'error';
   msgEl.textContent = st === 'sent' ? 'Correo reenviado ✓' : (st === 'queued_no_provider' ? 'Correo guardado en cola (pendiente configurar SMTP/Resend en /admin)' : 'Error: ' + (rd.emailDelivery?.error || rd.error || st));
 }});
+async function loadPortalDevices() {{
+  const devQuota = document.getElementById('devQuota');
+  const devList = document.getElementById('devList');
+  if (!devQuota || !devList || !token) return;
+  try {{
+    const r = await fetch('/api/portal/devices?token=' + encodeURIComponent(token));
+    const d = await r.json();
+    if (!d.ok) {{ devQuota.textContent = d.error || 'Unable to load devices'; return; }}
+    devQuota.textContent = 'Active Devices: ' + d.activeDevices + ' / ' + d.maxDevices + ' seats used';
+    devList.replaceChildren();
+    if (!d.devices || !d.devices.length) {{
+      const empty = document.createElement('div');
+      empty.style.color = '#94a3b8';
+      empty.textContent = 'No devices activated yet. Paste your license key in ANDROMEDA OS Desktop to bind this seat.';
+      devList.appendChild(empty);
+      return;
+    }}
+    for (const dev of d.devices) {{
+      const row = document.createElement('div');
+      row.style.cssText = 'display:flex;justify-content:space-between;align-items:center;gap:8px;padding:8px 10px;border:1px solid #1e293b;border-radius:10px;background:#050811';
+      const info = document.createElement('div');
+      const strong = document.createElement('strong');
+      strong.textContent = (dev.deviceName || dev.deviceId) + ' (' + (dev.platform || 'Desktop') + ') ';
+      const pill = document.createElement('span');
+      pill.className = dev.active ? 'pill-ok' : 'pill-bad';
+      pill.textContent = dev.active ? 'ACTIVE' : 'REVOKED';
+      info.append(strong, pill);
+      row.appendChild(info);
+      if (dev.active) {{
+        const btn = document.createElement('button');
+        btn.type = 'button';
+        btn.className = 'btn btn-danger btn-sm';
+        btn.textContent = 'Revoke';
+        btn.addEventListener('click', async () => {{
+          btn.disabled = true;
+          await fetch('/api/portal/devices/revoke', {{
+            method: 'POST', headers: {{ 'Content-Type': 'application/json' }},
+            body: JSON.stringify({{ token, deviceId: dev.deviceId }})
+          }});
+          loadPortalDevices();
+        }});
+        row.appendChild(btn);
+      }}
+      devList.appendChild(row);
+    }}
+  }} catch (_e) {{ devQuota.textContent = 'Error loading devices'; }}
+}}
+document.getElementById('rotateKeyBtn')?.addEventListener('click', async () => {{
+  const btn = document.getElementById('rotateKeyBtn');
+  btn.disabled = true;
+  btn.textContent = 'Rotating...';
+  try {{
+    const r = await fetch('/api/portal/license/rotate', {{
+      method: 'POST', headers: {{ 'Content-Type': 'application/json' }},
+      body: JSON.stringify({{ token }})
+    }});
+    const d = await r.json();
+    if (d.ok && d.licenseKey) {{
+      document.getElementById('pKey').textContent = d.licenseKey;
+      document.getElementById('resendMsg').textContent = 'New license key issued & old key revoked ✓';
+      loadPortalDevices();
+    }}
+  }} finally {{
+    btn.disabled = false;
+    btn.textContent = 'Rotate Leaked Key';
+  }}
+}});
+if (token) loadPortalDevices();
 document.getElementById('copyKeyBtn').addEventListener('click', (e) => {{
   navigator.clipboard?.writeText(document.getElementById('pKey').textContent);
   e.currentTarget.textContent = '¡Copiada! ✓';
@@ -1784,6 +1964,41 @@ class AndromedaWebHandler(BaseHTTPRequestHandler):
                 },
             )
             return
+        if path == "/api/portal/devices":
+            qs = urllib.parse.parse_qs(urllib.parse.urlparse(self.path).query)
+            tok = (qs.get("token") or [""])[0]
+            t = self._tenant_by_token(tok)
+            if not t:
+                self._send_json(404, {"ok": False, "error": "Invalid portal token"})
+                return
+            lkey = str(t["license_key"]).upper()
+            max_dev = PLAN_MAX_DEVICES.get(str(t["plan"]).upper(), 2)
+            with _db() as conn:
+                rows = conn.execute(
+                    "SELECT device_id, device_name, platform, active, first_seen_at, last_seen_at FROM license_devices WHERE UPPER(license_key) = ? ORDER BY active DESC, last_seen_at DESC",
+                    (lkey,),
+                ).fetchall()
+            active_cnt = sum(1 for r in rows if int(r["active"]) == 1)
+            self._send_json(
+                200,
+                {
+                    "ok": True,
+                    "maxDevices": max_dev,
+                    "activeDevices": active_cnt,
+                    "devices": [
+                        {
+                            "deviceId": r["device_id"],
+                            "deviceName": r["device_name"] or r["device_id"][:12],
+                            "platform": r["platform"],
+                            "active": bool(r["active"]),
+                            "firstSeenAt": r["first_seen_at"],
+                            "lastSeenAt": r["last_seen_at"],
+                        }
+                        for r in rows
+                    ],
+                },
+            )
+            return
         if path == "/api/admin/emails":
             if not self._check_admin():
                 self._send_json(401, {"ok": False, "error": "Unauthorized admin key"})
@@ -1890,7 +2105,14 @@ class AndromedaWebHandler(BaseHTTPRequestHandler):
         path = urllib.parse.urlparse(self.path).path
 
         if path == "/api/license/verify":
-            self._send_json(200, verify_license_full(str(body.get("licenseKey") or "")))
+            vres = verify_license_full(
+                str(body.get("licenseKey") or ""),
+                device_id=str(body.get("deviceId") or ""),
+                device_name=str(body.get("deviceName") or ""),
+                platform=str(body.get("platform") or ""),
+            )
+            http_code = 403 if (vres.get("seatLimitReached") or vres.get("revoked")) else 200
+            self._send_json(http_code, vres)
             return
 
         if path == "/api/cloud/connect":
@@ -2159,6 +2381,45 @@ class AndromedaWebHandler(BaseHTTPRequestHandler):
                             (k, str(v or "")),
                         )
             self._send_json(200, {"ok": True, "config": get_config()})
+            return
+
+        if path == "/api/portal/devices/revoke":
+            t = self._tenant_by_token(str(body.get("token") or ""))
+            if not t:
+                self._send_json(404, {"ok": False, "error": "Invalid portal token"})
+                return
+            dev_id = str(body.get("deviceId") or "").strip()
+            if not dev_id:
+                self._send_json(400, {"ok": False, "error": "deviceId required"})
+                return
+            with _db() as conn:
+                conn.execute(
+                    "UPDATE license_devices SET active = 0 WHERE UPPER(license_key) = ? AND device_id = ?",
+                    (str(t["license_key"]).upper(), dev_id),
+                )
+            self._send_json(200, {"ok": True, "revokedDeviceId": dev_id})
+            return
+
+        if path == "/api/portal/license/rotate":
+            t = self._tenant_by_token(str(body.get("token") or ""))
+            if not t:
+                self._send_json(404, {"ok": False, "error": "Invalid portal token"})
+                return
+            old_key = str(t["license_key"]).upper()
+            plan = str(t["plan"]).upper()
+            rot_slug = f"{str(t['slug'])[:8]}{secrets.token_hex(2)}".upper()
+            new_key = issue_license(plan, rot_slug)
+            now = _now_iso()
+            with _db() as conn:
+                conn.execute("INSERT OR IGNORE INTO revoked_licenses (license_key, revoked_at) VALUES (?, ?)", (old_key, now))
+                conn.execute("UPDATE license_devices SET active = 0 WHERE UPPER(license_key) = ?", (old_key,))
+                conn.execute("UPDATE tenants SET license_key = ? WHERE id = ?", (new_key, t["id"]))
+            cfg_now = get_config()
+            base_pub = str(cfg_now.get("public_base_url") or "https://andromeda-os.com").rstrip("/")
+            em_res = send_welcome_license_email(
+                DB_PATH, cfg_now, t["name"], t["email"], plan, new_key, f"{base_pub}/portal?token={t['access_token']}", is_sub_license=False
+            )
+            self._send_json(200, {"ok": True, "oldKeyRevoked": True, "licenseKey": new_key, "emailDelivery": em_res})
             return
 
         if path == "/api/portal/resend-email":

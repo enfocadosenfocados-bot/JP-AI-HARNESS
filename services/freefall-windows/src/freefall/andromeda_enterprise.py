@@ -472,23 +472,76 @@ def verify_license_key(license_key: str) -> dict[str, Any]:
 ANDROMEDA_WEB_URL = os.environ.get("ANDROMEDA_WEB_URL", "http://127.0.0.1:4880").rstrip("/")
 
 
-def _verify_license_online(license_key: str) -> dict[str, Any] | None:
-    """Ask andromeda-web if this license is still active (catches revoked/suspended keys).
-    Returns None if the web server is unreachable (offline grace fallback).
+def get_hardware_device_id() -> str:
+    """Stable anonymized SHA-256 hardware fingerprint for anti-piracy seat binding."""
+    import platform as _plat
+    import socket as _sock
+    import uuid as _uuid
+
+    parts = [_plat.system(), _plat.machine(), _sock.gethostname()]
+    mid_path = Path("/etc/machine-id")
+    if mid_path.exists():
+        try:
+            parts.append(mid_path.read_text(encoding="utf-8").strip())
+        except Exception:
+            parts.append(str(_uuid.getnode()))
+    else:
+        parts.append(str(_uuid.getnode()))
+    raw = "|".join(parts).encode("utf-8", errors="ignore")
+    return "dev_" + hashlib.sha256(raw).hexdigest()[:24]
+
+
+def get_device_metadata() -> dict[str, str]:
+    import platform as _plat
+    import socket as _sock
+
+    return {
+        "deviceId": get_hardware_device_id(),
+        "deviceName": _sock.gethostname()[:80],
+        "platform": f"{_plat.system()} {_plat.machine()}"[:60],
+    }
+
+
+def _verify_license_online(
+    license_key: str,
+    device_id: str | None = None,
+    device_name: str | None = None,
+) -> dict[str, Any] | None:
+    """Ask andromeda-web if this license is active and within device seat limits.
+    Strictly propagates HTTP 401/403 (revoked / seatLimitReached) without falling back to offline mode.
+    Returns None ONLY if the web server is unreachable.
     """
+    import urllib.error
     import urllib.request
 
+    meta = get_device_metadata()
     try:
-        payload = json.dumps({"licenseKey": license_key.strip().upper()}).encode("utf-8")
+        payload = json.dumps(
+            {
+                "licenseKey": license_key.strip().upper(),
+                "deviceId": (device_id or meta["deviceId"]).strip(),
+                "deviceName": (device_name or meta["deviceName"]).strip(),
+                "platform": meta["platform"],
+            }
+        ).encode("utf-8")
         req = urllib.request.Request(
             f"{ANDROMEDA_WEB_URL}/api/license/verify",
             data=payload,
             headers={"Content-Type": "application/json"},
             method="POST",
         )
-        with urllib.request.urlopen(req, timeout=3) as resp:
+        with urllib.request.urlopen(req, timeout=5) as resp:
             if resp.status == 200:
                 return json.loads(resp.read().decode("utf-8"))
+    except urllib.error.HTTPError as exc:
+        try:
+            err_body = json.loads(exc.read().decode("utf-8"))
+            if isinstance(err_body, dict):
+                err_body.setdefault("valid", False)
+                err_body.setdefault("ok", False)
+                return err_body
+        except Exception:
+            return {"ok": False, "valid": False, "error": f"License server HTTP {exc.code}"}
     except Exception:
         return None
     return None
@@ -544,31 +597,49 @@ def check_app_updates(current_version: str | None = None) -> dict[str, Any]:
         }
 
 
-def activate_license(license_key: str) -> dict[str, Any]:
+def activate_license(
+    license_key: str,
+    device_id: str | None = None,
+    device_name: str | None = None,
+) -> dict[str, Any]:
     res = verify_license_key(license_key)
     if not res.get("valid"):
         return res
-    online = _verify_license_online(license_key)
+    meta = get_device_metadata()
+    eff_device_id = (device_id or meta["deviceId"]).strip()
+    eff_device_name = (device_name or meta["deviceName"]).strip()
+    online = _verify_license_online(license_key, device_id=eff_device_id, device_name=eff_device_name)
     verification_mode = "offline-hmac"
+    active_devices = 1
+    max_devices = 2
     if online is not None:
         if not online.get("valid"):
             return {
                 "ok": False,
                 "valid": False,
-                "error": online.get("error") or "Licencia suspendida o revocada en el servidor.",
+                "seatLimitReached": bool(online.get("seatLimitReached")),
+                "revoked": bool(online.get("revoked")),
+                "activeDevices": online.get("activeDevices"),
+                "maxDevices": online.get("maxDevices"),
+                "error": online.get("error") or "License suspended, revoked, or device seat limit reached.",
                 "verificationMode": "online",
             }
         verification_mode = "online"
+        active_devices = int(online.get("activeDevices") or 1)
+        max_devices = int(online.get("maxDevices") or 2)
     ANDROMEDA_HOME.mkdir(parents=True, exist_ok=True)
     record = {
         "licenseKey": license_key.strip().upper(),
         "plan": res["plan"],
         "tenant": res["tenant"],
+        "deviceId": eff_device_id,
+        "activeDevices": active_devices,
+        "maxDevices": max_devices,
         "activatedAt": _now_iso(),
         "verificationMode": verification_mode,
     }
     LICENSE_PATH.write_text(json.dumps(record, indent=2, ensure_ascii=False), encoding="utf-8")
-    audit_record(res["tenant"], "user", "license.activate", "ok", f"Licencia {res['plan']} activada para {res['tenant']} ({verification_mode})")
+    audit_record(res["tenant"], "user", "license.activate", "ok", f"License {res['plan']} activated for {res['tenant']} ({verification_mode}, seats {active_devices}/{max_devices})")
     return {"ok": True, **record, "entitlements": res["entitlements"]}
 
 

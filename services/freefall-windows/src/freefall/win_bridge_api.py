@@ -1693,7 +1693,13 @@ class FreefallWinHandler(BaseHTTPRequestHandler):
             )
             return
         if self.path == "/license/activate":
-            self._send_json(200, activate_license(str(body.get("licenseKey", ""))))
+            lres = activate_license(
+                str(body.get("licenseKey", "")),
+                device_id=body.get("deviceId"),
+                device_name=body.get("deviceName"),
+            )
+            lcode = 403 if (lres.get("seatLimitReached") or lres.get("revoked")) else 200
+            self._send_json(lcode, lres)
             return
         if self.path == "/hub/publish":
             self._send_json(
