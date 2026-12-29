@@ -266,11 +266,11 @@ SEED_MARKETPLACE_ITEMS = [
 ]
 
 DEFAULT_CONFIG = {
-    "latest_version": "2.1.1",
-    "release_notes": "ANDROMEDA OS v2.1.0: Modo Cloud 24/7 1-Clic invisible desde el escritorio (sin VPS ni SSH), App Móvil PWA instalable con QR/token, cero innerHTML, 6 pestañas (Guía/Voz SSE, Super Empresa, Research, Cyber, Consejo, Video, Control) y Loop Engineer Móvil & Cloud 41/41 PASS. Incluye además mejoras de v2.0.9: Mascota flotante Andromeda posicionada sobre todos los modales (z-10050) y sobre la barra inferior de iconos, formato enriquecido y accesos rápidos sin scrollbar en su chat, modal único de la Suite, idioma español sincronizado desde backend, sistema de correo transaccional y verificación nativa Win/Mac/Linux.",
-    "win_url": f"{GITHUB_RELEASES}/latest/download/ANDROMEDA-OS-Setup-2.1.1.exe",
-    "linux_url": f"{GITHUB_RELEASES}/latest/download/ANDROMEDA-OS-2.1.1.AppImage",
-    "mac_url": f"{GITHUB_RELEASES}/latest/download/ANDROMEDA-OS-2.1.1.dmg",
+    "latest_version": "2.1.2",
+    "release_notes": "ANDROMEDA OS v2.1.2: Dedicated admin subdomain security, Cloud-first Download Center & Portal Magic Link, Cloud 24/7 daemons + OpenModel/Ollama Cron fallback, Creator Mode & Skill Learner fixes, OpenAlex multilingual recall, and Stripe webhook/revocation hardening.",
+    "win_url": f"{GITHUB_RELEASES}/latest/download/ANDROMEDA-OS-Setup-2.1.2.exe",
+    "linux_url": f"{GITHUB_RELEASES}/latest/download/ANDROMEDA-OS-2.1.2.AppImage",
+    "mac_url": f"{GITHUB_RELEASES}/latest/download/ANDROMEDA-OS-2.1.2.dmg",
     "stripe_secret_key": os.environ.get("STRIPE_SECRET_KEY", ""),
     "stripe_webhook_secret": os.environ.get("STRIPE_WEBHOOK_SECRET", ""),
     "stripe_price_pro": os.environ.get("STRIPE_PRICE_PRO", ""),
@@ -2378,7 +2378,7 @@ async function loadAll() {{
     document.getElementById('kMrr').textContent = '$' + d.totalMrrUsd;
     document.getElementById('kClients').textContent = String(d.activeClients);
     document.getElementById('kCloud').textContent = String(d.instances.length);
-    document.getElementById('kVer').textContent = 'v' + (d.config.latest_version || '2.1.1');
+    document.getElementById('kVer').textContent = 'v' + (d.config.latest_version || '2.1.2');
 
     const tb = document.getElementById('tenantsBody');
     tb.replaceChildren();

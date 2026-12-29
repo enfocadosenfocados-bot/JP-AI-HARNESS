@@ -1,7 +1,7 @@
 {
   "name": "andromeda-os",
-  "version": "2.1.1",
-  "description": "ANDROMEDA OS \u2014 Autonomous Multi-Agent Company Engine",
+  "version": "2.1.2",
+  "description": "ANDROMEDA OS — Autonomous Multi-Agent Company Engine",
   "homepage": "https://github.com/enfocadosenfocados-bot/JP-AI-HARNESS",
   "author": "Andromeda OS",
   "bin": {
@@ -427,6 +427,7 @@
   },
   "packageManager": "pnpm@12.18.0+sha512.9d7882d5dc82147ecfc4e062aa34834e0ad0296710a1837a1115ae012127d36b7109e321ac1598a1dd0a65597681b1e99917e12ed0d749eae91187943363beb3",
   "desktopName": "orca-ide.desktop",
+  "productName": "ANDROMEDA OS",
   "reactDoctor": {
     "ignore": {
       "overrides": [
@@ -472,6 +473,5 @@
       "react-doctor/no-initialize-state": "off",
       "react-doctor/no-unstable-nested-components": "off"
     }
-  },
-  "productName": "ANDROMEDA OS"
+  }
 }
