@@ -1531,6 +1531,7 @@ class FreefallWinHandler(BaseHTTPRequestHandler):
                     goal=str(body.get("goal", "")),
                     company_name=str(body.get("companyName", "")),
                     bot_count=int(body.get("botCount", 10) or 10),
+                    target_language=str(body.get("targetLanguage", "es")),
                 ),
             )
             return
@@ -1810,10 +1811,9 @@ class FreefallWinHandler(BaseHTTPRequestHandler):
             self._send_json(
                 200,
                 run_fal_ai_generation(
-                    model_endpoint=str(body.get("modelEndpoint", "fal-ai/flux/schnell")),
+                    model_alias=str(body.get("modelAlias") or body.get("modelEndpoint") or "fal-ai/flux/schnell"),
                     prompt=str(body.get("prompt", "")),
-                    extra_input=body.get("extraInput") if isinstance(body.get("extraInput"), dict) else None,
-                    workspace=str(body.get("workspace", "default") or "default"),
+                    extra_params=(body.get("extraParams") or body.get("extraInput")) if isinstance(body.get("extraParams") or body.get("extraInput"), dict) else None,
                 ),
             )
             return

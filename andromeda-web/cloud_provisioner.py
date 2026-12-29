@@ -109,6 +109,39 @@ def _provision_local_systemd(slug: str, reserved_ports: set[int] | None = None, 
     if not skills_mem.exists():
         skills_mem.write_text("[]", encoding="utf-8")
 
+    # Per-tenant allow-listed LLM/runtime env ONLY — never expose host GITHUB_TOKEN, admin tokens, or billing keys
+    SAFE_TENANT_ENV_KEYS = ("DEEPSEEK_API_KEY", "OPENROUTER_API_KEY", "FREEFALL_PROVIDER", "OLLAMA_DEFAULT_MODEL", "OLLAMA_HOST")
+    host_env: dict[str, str] = {}
+    host_env_file = Path("/root/JP-AI-HARNESS/.env.vps")
+    if host_env_file.exists():
+        for raw_ln in host_env_file.read_text(encoding="utf-8", errors="ignore").splitlines():
+            ln = raw_ln.strip()
+            if not ln or ln.startswith("#") or "=" not in ln:
+                continue
+            k, v = ln.split("=", 1)
+            k = k.strip()
+            if k in SAFE_TENANT_ENV_KEYS:
+                host_env[k] = v.strip().strip('"').strip("'")
+    tenant_env_map: dict[str, str] = {}
+    tenant_env_path = tenant_dir / "tenant.env"
+    if tenant_env_path.exists():
+        for raw_ln in tenant_env_path.read_text(encoding="utf-8", errors="ignore").splitlines():
+            ln = raw_ln.strip()
+            if not ln or ln.startswith("#") or "=" not in ln:
+                continue
+            k, v = ln.split("=", 1)
+            k = k.strip()
+            if k in SAFE_TENANT_ENV_KEYS and v.strip():
+                tenant_env_map[k] = v.strip()
+    for k in SAFE_TENANT_ENV_KEYS:
+        if not tenant_env_map.get(k):
+            val = host_env.get(k) or os.environ.get(k, "").strip()
+            if val:
+                tenant_env_map[k] = val
+    env_lines = [f"{k}={tenant_env_map[k]}" for k in SAFE_TENANT_ENV_KEYS if tenant_env_map.get(k)]
+    tenant_env_path.write_text("\n".join(env_lines) + ("\n" if env_lines else ""), encoding="utf-8")
+    os.chmod(tenant_env_path, 0o600)
+
     python_bin = str(UV_PYTHON) if UV_PYTHON.exists() else "python3"
     # Inline safe launcher ensures tenant bridge listens on assigned port with isolated HOME
     launcher = tenant_dir / "run_tenant_bridge.py"
@@ -119,11 +152,18 @@ sys.path.insert(0, "{BRIDGE_DIR / 'src'}")
 os.environ["HOME"] = "{tenant_dir}"
 os.environ["FREEFALL_BRIDGE_HOST"] = "0.0.0.0"
 os.environ["FREEFALL_BRIDGE_PORT"] = "{port}"
+os.environ["FREEFALL_WIN_HOST"] = "0.0.0.0"
+os.environ["FREEFALL_WIN_PORT"] = "{port}"
 os.environ["ANDROMEDA_TENANT_SLUG"] = "{slug}"
 os.environ["ANDROMEDA_WEB_URL"] = "http://127.0.0.1:4880"
 os.environ["ANDROMEDA_ACCESS_TOKEN"] = "{tok}"
 from http.server import ThreadingHTTPServer
 from freefall import win_bridge_api as api
+cron_runner = lambda task_prompt: api.run_freefall_task(task_prompt, live=True, mode="autonomous")
+api.SCHEDULER.start(cron_runner)
+api.WATCHDOG.start(cron_runner)
+api.SUPER_REFRESH_DAEMON.start()
+api.RESEARCH_REFRESH_DAEMON.start()
 port = {port}
 server = ThreadingHTTPServer(("0.0.0.0", port), api.FreefallWinHandler)
 print(f"ANDROMEDA tenant '{slug}' listening on 0.0.0.0:{{port}}", flush=True)
@@ -141,6 +181,7 @@ Type=simple
 User=root
 WorkingDirectory={tenant_dir}
 Environment=HOME={tenant_dir}
+EnvironmentFile=-{tenant_dir}/tenant.env
 Environment=PYTHONPATH={BRIDGE_DIR / 'src'}
 ExecStart={python_bin} {launcher}
 Restart=always
@@ -155,7 +196,8 @@ WantedBy=multi-user.target
     unit_path.write_text(unit_content, encoding="utf-8")
 
     _run(["systemctl", "daemon-reload"])
-    rc, out = _run(["systemctl", "enable", "--now", _unit_name(slug)])
+    _run(["systemctl", "enable", _unit_name(slug)])
+    rc, out = _run(["systemctl", "restart", _unit_name(slug)])
     if rc != 0:
         return {"ok": False, "error": f"No se pudo iniciar systemd unit: {out}"}
 

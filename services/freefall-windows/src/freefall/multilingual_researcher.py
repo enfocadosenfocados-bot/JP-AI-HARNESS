@@ -211,12 +211,21 @@ def _wikipedia_multilang_extract(query: str, lang: str, max_articles: int = 2) -
                 return []
             hits = (sr.json().get("query") or {}).get("search") or []
             if not hits:
-                short_tokens = query.split()[:3]
-                short_q = " ".join(short_tokens) if len(short_tokens) >= 2 else query[:12]
-                if short_q and short_q != query:
-                    sr2 = client.get(api, params={"action": "query", "list": "search", "srsearch": short_q, "srlimit": max_articles, "format": "json"})
-                    if sr2.status_code == 200:
-                        hits = (sr2.json().get("query") or {}).get("search") or []
+                toks = [t.strip() for t in query.split() if len(t.strip()) >= 2]
+                candidates = []
+                if len(toks) >= 2:
+                    candidates.append(" ".join(toks[:2]))
+                if toks:
+                    best_tok = max(toks, key=len)
+                    if best_tok not in candidates:
+                        candidates.append(best_tok)
+                for cand in candidates:
+                    if cand and cand != query:
+                        sr2 = client.get(api, params={"action": "query", "list": "search", "srsearch": cand, "srlimit": max_articles, "format": "json"})
+                        if sr2.status_code == 200:
+                            hits = (sr2.json().get("query") or {}).get("search") or []
+                            if hits:
+                                break
             for h in hits[:max_articles]:
                 title = str(h.get("title") or "").strip()
                 if not title:
@@ -423,6 +432,50 @@ def _harvest_single_language(
                     "engine": "youtube-ytdlp",
                 })
                 engines_hit.add("youtube-ytdlp")
+
+    # 6. Zero-key OpenAlex open-knowledge fallback when DDG/Baidu/Wiki all return 0 (prevents rate-limit dead-ends)
+    if not collected:
+        try:
+            oa_toks = [t.strip() for t in query.split() if len(t.strip()) >= 2]
+            oa_candidates: list[str] = []
+            if oa_toks:
+                for cand in (
+                    " ".join(oa_toks[:4]),
+                    " ".join(oa_toks[:2]),
+                    max(oa_toks, key=len),
+                ):
+                    if cand and cand not in oa_candidates:
+                        oa_candidates.append(cand)
+            with httpx.Client(timeout=12.0, follow_redirects=True, headers={"User-Agent": "ANDROMEDA-OS/2.1 (mailto:support@andromeda-os.com)"}) as oa_cl:
+                for short_oa in oa_candidates:
+                    oar = oa_cl.get("https://api.openalex.org/works", params={"search": short_oa, "per-page": 2})
+                    if oar.status_code != 200:
+                        continue
+                    results = (oar.json().get("results") or [])[:2]
+                    for w in results:
+                        title = str(w.get("title") or "").strip()
+                        doi = str(w.get("doi") or w.get("id") or "").strip()
+                        yr = w.get("publication_year") or ""
+                        inv = w.get("abstract_inverted_index") or {}
+                        words: dict[int, str] = {}
+                        for tok, idxs in (inv.items() if isinstance(inv, dict) else []):
+                            for ix in (idxs or []):
+                                words[int(ix)] = str(tok)
+                        abst = " ".join(words[k] for k in sorted(words))[:2500]
+                        if title and doi:
+                            collected.append({
+                                "url": doi,
+                                "title": f"{title} ({yr})",
+                                "snippet": abst[:300],
+                                "content": abst or title,
+                                "lang": lang,
+                                "engine": "openalex",
+                            })
+                            engines_hit.add("openalex")
+                    if collected:
+                        break
+        except Exception:
+            pass
 
     return {"lang": lang, "query": query, "items": collected, "engines": sorted(engines_hit)}
 

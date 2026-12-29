@@ -904,7 +904,32 @@ def run_autonomous_task(
     """Run a complete, self-equipping autonomous ReAct loop until 100% of the user's request is done."""
     ds_key = _load_deepseek_key()
     if not ds_key:
-        return {"ok": False, "error": "No se encontró DEEPSEEK_API_KEY para el ejecutor autónomo."}
+        try:
+            from freefall.model_router_catalog import call_llm_with_model
+
+            learned_ctx = _select_relevant_skills(prompt)
+            sys_fb = (
+                "Eres el Agente Autónomo de ANDROMEDA OS. Cumple la tarea programada o solicitud del usuario "
+                "de forma precisa, accionable y en el mismo idioma del prompt."
+                + (f"\n{learned_ctx}\n" if learned_ctx else "")
+            )
+            provider_used, reply_text = call_llm_with_model(
+                sys_fb, prompt, model_id=provider_override or "auto", use_cache=False
+            )
+            if reply_text and not str(reply_text).startswith("[ERROR"):
+                return {
+                    "ok": True,
+                    "returncode": 0,
+                    "provider": provider_used,
+                    "actions": [f"llm_router({provider_used})"],
+                    "downloadedFiles": [],
+                    "openedUrls": [],
+                    "report": reply_text.strip(),
+                    "doneSummary": f"Tarea autónoma completada vía {provider_used} (modo OpenModel/Ollama).",
+                }
+        except Exception as _fb_exc:
+            return {"ok": False, "error": f"No se encontró DEEPSEEK_API_KEY y falló el router OpenModel/Ollama: {_fb_exc}"}
+        return {"ok": False, "error": "No se encontró DEEPSEEK_API_KEY ni modelo OpenModel/Ollama activo."}
 
     learned_context = _select_relevant_skills(prompt)
     system_prompt = (

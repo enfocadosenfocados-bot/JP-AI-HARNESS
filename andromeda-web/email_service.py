@@ -36,6 +36,7 @@ def _render_welcome_email(
     base_url: str,
     version: str,
     is_sub_license: bool = False,
+    email_kind: str = "",
 ) -> tuple[str, str, str]:
     safe_name = html.escape(name or "there")
     safe_plan = html.escape(plan or "PRO")
@@ -45,12 +46,60 @@ def _render_welcome_email(
     download_url = html.escape(f"{base}/download")
     mobile_url = "https://app.andromeda-os.com/mobile" if "andromeda-os.com" in base else html.escape(base.replace(":4880", ":4849") + "/mobile")
 
-    subject = (
-        f"Your ANDROMEDA OS Client License ({plan}) is Ready"
-        if is_sub_license
-        else f"Welcome to ANDROMEDA OS ({plan}) — Your License Key & Download"
-    )
-    headline = "Your Client License is Ready" if is_sub_license else f"Welcome to ANDROMEDA OS {safe_plan}"
+    kind = (email_kind or ("sub_license" if is_sub_license else "welcome")).strip().lower()
+    if kind == "rotated":
+        subject = f"Security Notice: New ANDROMEDA OS ({plan}) License Key (Previous Key Revoked)"
+        headline = "Your License Key Has Been Rotated"
+        intro_html = (
+            f"Hi <strong>{safe_name}</strong>, a new <strong>{safe_plan}</strong> license key has been issued from your Customer Portal."
+        )
+        notice_html = (
+            '<div style="background:#3b1f07;border:1px solid #f59e0b88;border-radius:10px;padding:12px 14px;margin:14px 0;color:#fde68a;font-size:13px;line-height:1.5;">'
+            "<strong>Security notice:</strong> Your previous license key has been <strong>permanently revoked</strong> and all previously bound device seats were cleared. "
+            "Paste the new key below into ANDROMEDA OS Desktop to reactivate."
+            "</div>"
+        )
+        text_intro = (
+            f"Security Notice — ANDROMEDA OS ({plan}) License Rotated\n\n"
+            f"Hi {name or 'there'},\n"
+            f"Your previous license key has been permanently revoked and old device seats were cleared. Use your new key below:"
+        )
+    elif kind == "resend":
+        subject = f"ANDROMEDA OS ({plan}) — Your License Key & Portal Access"
+        headline = "Your License Key & Portal Access"
+        intro_html = (
+            f"Hi <strong>{safe_name}</strong>, here is the copy of your active <strong>{safe_plan}</strong> license key and Customer Portal link you requested."
+        )
+        notice_html = ""
+        text_intro = (
+            f"ANDROMEDA OS ({plan}) — License Key & Portal Access\n\n"
+            f"Hi {name or 'there'},\n"
+            f"Here are your active {plan} license details as requested:"
+        )
+    elif kind == "sub_license" or is_sub_license:
+        subject = f"Your ANDROMEDA OS Client License ({plan}) is Ready"
+        headline = "Your Client License is Ready"
+        intro_html = (
+            f"Hi <strong>{safe_name}</strong>, your agency has issued an isolated <strong>{safe_plan}</strong> ANDROMEDA OS license ready to use."
+        )
+        notice_html = ""
+        text_intro = (
+            f"Your ANDROMEDA OS Client License ({plan}) is Ready\n\n"
+            f"Hi {name or 'there'},\n"
+            f"Your isolated {plan} license is now active:"
+        )
+    else:
+        subject = f"Welcome to ANDROMEDA OS ({plan}) — Your License Key & Download"
+        headline = f"Welcome to ANDROMEDA OS {safe_plan}"
+        intro_html = (
+            f"Hi <strong>{safe_name}</strong>, thank you for choosing <strong>ANDROMEDA OS</strong>. Your <strong>{safe_plan}</strong> license is now active and ready to use across Desktop, Cloud 24/7, and Mobile PWA."
+        )
+        notice_html = ""
+        text_intro = (
+            f"Welcome to ANDROMEDA OS ({plan})!\n\n"
+            f"Hi {name or 'there'},\n"
+            f"Thank you for joining ANDROMEDA OS. Your {plan} license is active."
+        )
 
     html_body = f"""<!doctype html>
 <html lang="en">
@@ -61,8 +110,9 @@ def _render_welcome_email(
       <div style="font-size:13px;font-weight:700;letter-spacing:1.4px;color:#38bdf8;text-transform:uppercase;">ANDROMEDA OS · v{html.escape(version)}</div>
       <h1 style="margin:10px 0 8px;font-size:24px;color:#ffffff;">{headline}</h1>
       <p style="margin:0 0 18px;color:#cbd5e1;font-size:15px;line-height:1.55;">
-        Hi <strong>{safe_name}</strong>, thank you for choosing <strong>ANDROMEDA OS</strong>. Your <strong>{safe_plan}</strong> license is now active and ready to use across Desktop, Cloud 24/7, and Mobile PWA.
+        {intro_html}
       </p>
+      {notice_html}
 
       <div style="background:#050811;border:1px solid #34d39966;border-radius:12px;padding:16px;margin:18px 0;">
         <div style="font-size:11px;text-transform:uppercase;letter-spacing:1px;color:#34d399;font-weight:700;">Your License Key</div>
@@ -92,9 +142,7 @@ def _render_welcome_email(
 </html>"""
 
     text_body = (
-        f"Welcome to ANDROMEDA OS ({plan})!\n\n"
-        f"Hi {name or 'there'},\n"
-        f"Thank you for joining ANDROMEDA OS. Your {plan} license is active.\n\n"
+        f"{text_intro}\n\n"
         f"License Key: {license_key}\n"
         f"Customer Portal: {portal_url}\n"
         f"Downloads (Windows / macOS / Linux): {base}/download\n"
@@ -185,6 +233,7 @@ def send_welcome_email(
     license_key: str,
     portal_url: str,
     is_sub_license: bool = False,
+    email_kind: str = "",
 ) -> dict[str, Any]:
     base_url = (cfg.get("public_base_url") or "https://andromeda-os.com").strip().rstrip("/")
     version = (cfg.get("latest_version") or "2.1.0").strip()
@@ -197,6 +246,7 @@ def send_welcome_email(
         base_url=base_url,
         version=version,
         is_sub_license=is_sub_license,
+        email_kind=email_kind,
     )
 
     resend_key = (cfg.get("resend_api_key") or "").strip()
@@ -282,6 +332,7 @@ def send_welcome_license_email(
     license_key: str,
     portal_url: str,
     is_sub_license: bool = False,
+    email_kind: str = "",
 ) -> dict[str, Any]:
     return send_welcome_email(
         db_path=db_path,
@@ -292,4 +343,5 @@ def send_welcome_license_email(
         license_key=license_key,
         portal_url=portal_url,
         is_sub_license=is_sub_license,
+        email_kind=email_kind,
     )

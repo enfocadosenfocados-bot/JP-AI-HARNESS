@@ -2533,7 +2533,7 @@ class AndromedaWebHandler(BaseHTTPRequestHandler):
                 device_name=str(body.get("deviceName") or ""),
                 platform=str(body.get("platform") or ""),
             )
-            http_code = 403 if (vres.get("seatLimitReached") or vres.get("revoked")) else 200
+            http_code = 403 if (vres.get("seatLimitReached") or vres.get("revoked") or (vres.get("status") and vres.get("status") != "active")) else 200
             self._send_json(http_code, vres)
             return
 
@@ -2665,8 +2665,9 @@ class AndromedaWebHandler(BaseHTTPRequestHandler):
                 em_addr = str(obj.get("customer_email") or meta.get("email") or "").strip()
                 if "@" in em_addr:
                     send_welcome_license_email(
-                        DB_PATH, cfg_now, str(meta.get("name") or "Cliente"), em_addr,
-                        str(meta.get("plan") or "PRO"), "", f"{base_pub}/portal", is_sub_license=False
+                        DB_PATH, cfg_now, str(meta.get("name") or "Customer"), em_addr,
+                        res["plan"], res["licenseKey"], f"{base_pub}/portal?token={res['accessToken']}",
+                        is_sub_license=False, email_kind="welcome"
                     )
                 provision_res = None
                 if res["plan"] == "CLOUD":
@@ -2839,7 +2840,8 @@ class AndromedaWebHandler(BaseHTTPRequestHandler):
             cfg_now = get_config()
             base_pub = str(cfg_now.get("public_base_url") or "https://andromeda-os.com").rstrip("/")
             em_res = send_welcome_license_email(
-                DB_PATH, cfg_now, t["name"], t["email"], plan, new_key, f"{base_pub}/portal?token={t['access_token']}", is_sub_license=False
+                DB_PATH, cfg_now, t["name"], t["email"], plan, new_key, f"{base_pub}/portal?token={t['access_token']}",
+                is_sub_license=False, email_kind="rotated"
             )
             self._send_json(200, {"ok": True, "oldKeyRevoked": True, "licenseKey": new_key, "emailDelivery": em_res})
             return
@@ -2853,7 +2855,8 @@ class AndromedaWebHandler(BaseHTTPRequestHandler):
             base_pub = str(cfg_now.get("public_base_url") or f"http://{PUBLIC_HOST}:4880").rstrip("/")
             portal_full = f"{base_pub}/portal?token={t['access_token']}"
             em_res = send_welcome_license_email(
-                DB_PATH, cfg_now, t["name"], t["email"], t["plan"], t["license_key"], portal_full, is_sub_license=False
+                DB_PATH, cfg_now, t["name"], t["email"], t["plan"], t["license_key"], portal_full,
+                is_sub_license=False, email_kind="resend"
             )
             self._send_json(200, {"ok": em_res.get("ok", False), "emailDelivery": em_res})
             return

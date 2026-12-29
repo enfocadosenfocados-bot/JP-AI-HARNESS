@@ -364,6 +364,10 @@ def learn_skills_from_sources(
     skill_name_hint: str = "",
     target_bots: list[str] | None = None,
     target_group: str = "",
+    target_language: str = "es",
+    search_languages: list[str] | None = None,
+    include_baidu: bool = True,
+    use_browser: bool = True,
 ) -> dict[str, Any]:
     """Extract knowledge from PDFs, texts, images, videos, YouTube, and URLs -> SKILL.md + auto-clean temp."""
     run_id = uuid.uuid4().hex[:10]
@@ -474,6 +478,7 @@ def learn_skills_from_sources(
             "\n\n".join(extracted_chunks),
             topic_hint=skill_name_hint or (sources_summary[0] if sources_summary else "skill-aprendida"),
             sources_summary=sources_summary,
+            target_language=target_language,
         )
 
         # Save globally to ~/.agents/skills/<slug>/SKILL.md

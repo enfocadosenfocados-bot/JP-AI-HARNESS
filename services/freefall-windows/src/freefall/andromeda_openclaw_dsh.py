@@ -125,7 +125,7 @@ def _strip_code_fences(raw: str) -> str:
 # ---------------------------------------------------------------------------
 # 3. DeepSeek Harness Creator Mode (Hot Micro-Plugins) & OpenClaw Canvas/A2UI
 # ---------------------------------------------------------------------------
-def creator_mode_build_plugin(prompt: str, plugin_name: str = "", model_id: str = "auto") -> dict[str, Any]:
+def creator_mode_build_plugin(prompt: str, plugin_name: str = "", model_id: str = "auto", language: str = "", auto_execute: bool = False) -> dict[str, Any]:
     """Generate and hot-install an interactive HTML/CSS/JS micro-plugin widget for Andromeda Canvas."""
     clean = (prompt or "").strip()
     if not clean:
@@ -139,15 +139,24 @@ def creator_mode_build_plugin(prompt: str, plugin_name: str = "", model_id: str 
         "con estética moderna modo oscuro (#0b1020, acentos #34d399 y #38bdf8), totalmente interactivo y funcional. "
         "Devuelve SOLO el código HTML completo empezando por <!doctype html>."
     )
-    llm_used, out = _quick_llm_call(sys_p, f"Crea este micro-plugin interactivo: {clean}", model_id=model_id)
+    lang_code = (language or "es").strip().lower().split("-", 1)[0]
+    if lang_code == "en":
+        sys_p += " Write ALL visible UI labels and headings in English."
+    elif lang_code == "fr":
+        sys_p += " Redigez TOUS les textes de l interface en francais."
+    user_req = f"Build this interactive micro-plugin: {clean}" if lang_code == "en" else f"Crea este micro-plugin interactivo: {clean}"
+    llm_used, out = _quick_llm_call(sys_p, user_req, model_id=model_id)
     html = _strip_code_fences(out)
     if "<html" not in html.lower():
+        import html as _h
+        safe_title = _h.escape(title)
+        safe_clean = _h.escape(clean)
         html = f"""<!doctype html>
-<html lang="es"><head><meta charset="utf-8"><style>
+<html lang="{_h.escape(lang_code)}"><head><meta charset="utf-8"><style>
 body{{margin:0;font-family:system-ui,sans-serif;background:#0b1020;color:#e2e8f0;padding:20px}}
 .card{{background:#111827;border:1px solid #34d39955;border-radius:12px;padding:18px;max-width:640px;margin:auto}}
 h2{{margin-top:0;color:#34d399}}
-</style></head><body><div class="card"><h2>✨ {title}</h2><p>{clean}</p></div></body></html>"""
+</style></head><body><div class="card"><h2>✨ {safe_title}</h2><p>{safe_clean}</p></div></body></html>"""
 
     p_dir = PLUGINS_DIR / slug
     p_dir.mkdir(parents=True, exist_ok=True)
@@ -163,7 +172,7 @@ h2{{margin-top:0;color:#34d399}}
         "createdAt": datetime.now(timezone.utc).isoformat(),
     }
     _save_json(p_dir / "plugin.json", meta)
-    return {"ok": True, "plugin": meta, "html": html}
+    return {"ok": True, "slug": slug, "pluginPath": str(p_dir), "autoExecute": bool(auto_execute), "plugin": meta, "html": html}
 
 
 def list_andromeda_plugins() -> list[dict[str, Any]]:
