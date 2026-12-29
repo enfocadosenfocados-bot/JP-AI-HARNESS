@@ -102,6 +102,15 @@ SLASH_COMMANDS_CATALOG: list[dict[str, str]] = [
         "exampleEs": "/compact",
         "exampleEn": "/compact",
     },
+    {
+        "command": "/swarm-scale",
+        "labelEs": "Enjambre 6 Etapas",
+        "labelEn": "6-Stage Swarm",
+        "descEs": "Lanza el harness masivo de 6 etapas (5 tablas SQL, cola atómica, work stealing y Git Worktrees).",
+        "descEn": "Launches the 6-stage massive swarm harness (5 SQL tables, atomic queue, work stealing & Git Worktrees).",
+        "exampleEs": "/swarm-scale crews=2 helpers=2 diseñar arquitectura y tests de billing SaaS",
+        "exampleEn": "/swarm-scale crews=2 helpers=2 design SaaS billing architecture and tests",
+    },
 ]
 
 _KNOWN_CMDS = {x["command"] for x in SLASH_COMMANDS_CATALOG}
@@ -717,5 +726,55 @@ def dispatch_slash_command(
             else f"🗜️ **`/compact` Guardado en Memoria Episódica (`{ep.get('episodeId','')}`):**\n\n{summary}"
         )
         return {"ok": True, "command": cmd, "reply": reply, "data": {"summary": summary, "episodeId": ep.get("episodeId", ""), "compactedCount": len(hist)}, "plan": None}
+
+    if cmd == "/swarm-scale":
+        from freefall.massive_swarm_harness import start_massive_swarm
+
+        raw_arg = arg.strip()
+        crews_n = 2
+        helpers_n = 2
+        repo_p = ""
+        verify_c = ""
+        lead_m = model_id
+        helper_m = model_id
+        m_crews = re.search(r"\bcrews=(\d+)", raw_arg)
+        if m_crews:
+            crews_n = max(1, min(60, int(m_crews.group(1))))
+            raw_arg = raw_arg.replace(m_crews.group(0), "")
+        m_help = re.search(r"\bhelpers=(\d+)", raw_arg)
+        if m_help:
+            helpers_n = max(1, min(16, int(m_help.group(1))))
+            raw_arg = raw_arg.replace(m_help.group(0), "")
+        m_repo = re.search(r"\brepo=([^\s]+)", raw_arg)
+        if m_repo:
+            repo_p = m_repo.group(1)
+            raw_arg = raw_arg.replace(m_repo.group(0), "")
+        m_lead = re.search(r"\blead=([^\s]+)", raw_arg)
+        if m_lead:
+            lead_m = m_lead.group(1)
+            raw_arg = raw_arg.replace(m_lead.group(0), "")
+        m_hlp = re.search(r"\bhelper=([^\s]+)", raw_arg)
+        if m_hlp:
+            helper_m = m_hlp.group(1)
+            raw_arg = raw_arg.replace(m_hlp.group(0), "")
+        goal_txt = re.sub(r"\s+", " ", raw_arg).strip() or ("Build and verify multi-crew execution plan" if lang == "en" else "Diseñar y verificar plan multi-crew")
+        res = start_massive_swarm(
+            goal=goal_txt,
+            lead_model=lead_m,
+            helper_model=helper_m,
+            crews_count=crews_n,
+            helpers_per_crew=helpers_n,
+            repo_path=repo_p,
+            verify_command=verify_c,
+            language=lang,
+            async_run=True,
+        )
+        rid = res.get("runId", "")
+        reply = (
+            f"🚀 **`/swarm-scale` 6-Stage Swarm Launched (`{rid}`)** — {crews_n} crews × {helpers_n} helpers · 5 shared SQL tables + atomic lease queue active.\nGoal: {goal_txt}"
+            if lang == "en"
+            else f"🚀 **`/swarm-scale` Enjambre de 6 Etapas Iniciado (`{rid}`)** — {crews_n} crews × {helpers_n} helpers · 5 tablas SQL compartidas + cola atómica activa.\nObjetivo: {goal_txt}"
+        )
+        return {"ok": bool(res.get("ok")), "command": cmd, "reply": reply, "data": res, "plan": None}
 
     return None

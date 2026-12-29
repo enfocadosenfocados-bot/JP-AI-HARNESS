@@ -126,6 +126,7 @@ GUIDE_TOOLS_CATALOG: list[dict[str, str]] = [
     {"tool": "slash_goal", "category": "Power Workflows", "desc": "Crea y avanza una misión autónoma persistente en SQLite WAL."},
     {"tool": "episodic_memory_export", "category": "Enterprise & Memoria", "desc": "Busca recuerdos episódicos FTS5 o exporta trayectorias RL (.jsonl: atropos/sharegpt/openai)."},
     {"tool": "git_worktrees_create", "category": "Automatización", "desc": "Crea o lista Git worktrees paralelos aislados por rol de agente."},
+    {"tool": "massive_swarm_scale", "category": "Power Workflows", "desc": "Lanza o consulta el enjambre masivo de 6 etapas (/swarm-scale: 5 tablas SQL, cola atómica, work stealing y grader)."},
 ]
 
 AVAILABLE_TOOLS_DOC = "\n".join(
@@ -137,7 +138,7 @@ _WELCOME_COPY: dict[str, dict[str, Any]] = {
     "es": {
         "text": (
             "¡Hola! Soy **Andromeda**, tu **Asistente Virtual y Guía Maestro**.\n\n"
-            "Estoy conectado a **TODAS las funciones de ANDROMEDA OS (50 herramientas en 27 módulos)**: "
+            "Estoy conectado a **TODAS las funciones de ANDROMEDA OS (51 herramientas en 28 módulos)**: "
             "Super Empresas, Research Científico Multi-País, Ciberseguridad + GitHub/Ollama Uncensored, "
             "Blood Browser, OpenModel & Ollama, MCP & APIs, Automatizaciones (Cron, Setup HITL, Macros, Swarm, Karpathy), "
             "Vault, Finanzas, Video Studio y cambio de idioma.\n\n"
@@ -153,7 +154,7 @@ _WELCOME_COPY: dict[str, dict[str, Any]] = {
     "en": {
         "text": (
             "Hi! I am **Andromeda**, your **Virtual Assistant and Master Guide**.\n\n"
-            "I am connected to **ALL ANDROMEDA OS features (50 tools across 27 modules)**: "
+            "I am connected to **ALL ANDROMEDA OS features (51 tools across 28 modules)**: "
             "Super Companies, Multi-Country Scientific Research, Cybersecurity + GitHub/Ollama Uncensored, "
             "Blood Browser, OpenModel & Ollama, MCP & APIs, Automations (Cron, Setup HITL, Macros, Swarm, Karpathy), "
             "Vault, Finance, Video Studio, and instant language switching.\n\n"
@@ -828,6 +829,29 @@ def execute_tool_by_name(tool: str, params: dict[str, Any] | None = None) -> dic
             else:
                 res = create_agent_worktrees(repo, p.get("roles"), base_branch=str(p.get("baseBranch") or ""), task_slug=str(p.get("taskSlug") or ""))
                 summary = f"Worktrees aislados creados: {len(res.get('created') or [])}."
+        elif t == "massive_swarm_scale":
+            from freefall.massive_swarm_harness import get_massive_swarm_status, list_massive_swarms, start_massive_swarm
+
+            act = str(p.get("action") or "start").lower()
+            if act == "list":
+                res = list_massive_swarms()
+                summary = f"Enjambres masivos registrados: {res.get('count', 0)}."
+            elif act == "status" and p.get("runId"):
+                res = get_massive_swarm_status(str(p.get("runId")))
+                summary = f"Estado del enjambre `{p.get('runId')}`: {(res.get('run') or {}).get('status', 'unknown')}."
+            else:
+                res = start_massive_swarm(
+                    goal=str(p.get("goal") or "Autonomous 6-stage execution plan"),
+                    lead_model=str(p.get("leadModel") or "auto"),
+                    helper_model=str(p.get("helperModel") or "auto"),
+                    crews_count=int(p.get("crewsCount", 2) or 2),
+                    helpers_per_crew=int(p.get("helpersPerCrew", 2) or 2),
+                    repo_path=str(p.get("repoPath") or ""),
+                    verify_command=str(p.get("verifyCommand") or ""),
+                    language=str(p.get("language") or "es"),
+                    async_run=bool(p.get("asyncRun", True)),
+                )
+                summary = f"Enjambre masivo 6 etapas iniciado: `{res.get('runId', '')}`."
         else:
             return {"ok": False, "tool": t, "error": f"Herramienta desconocida: {tool}. Consulta GET /guide/tools."}
 

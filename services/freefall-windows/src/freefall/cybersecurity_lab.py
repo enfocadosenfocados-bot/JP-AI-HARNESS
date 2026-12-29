@@ -761,3 +761,171 @@ def deploy_cyber_team(team_id_or_job_id: str) -> dict[str, Any]:
     record["deployedBots"] = bot_folders
     (CYBER_LABS_DIR / f"{record['teamId']}.json").write_text(json.dumps(record, indent=2, ensure_ascii=False), encoding="utf-8")
     return {"ok": True, "teamId": record["teamId"], "botsCreated": len(created), "skillsInjected": injected, "bots": created}
+
+
+# ---------------------------------------------------------------------------
+# Heretic Abliteration & Pre-Abliterated Model Catalog (v2.1.4)
+# ---------------------------------------------------------------------------
+
+HERETIC_PREABLITERATED_CATALOG: list[dict[str, Any]] = [
+    {
+        "id": "ollama/huihui_ai/qwen2.5-abliterate:3b",
+        "ollamaName": "huihui_ai/qwen2.5-abliterate:3b",
+        "label": "Qwen 2.5 Abliterate 3B (Heretic-style)",
+        "sizeGb": 2.0,
+        "minRamGb": 4.0,
+        "recRamGb": 6.0,
+        "bestFor": "Reconocimiento rápido, OWASP checklists y VPS CPU (2-4 vCPU).",
+        "technique": "Directional ablation (abliteration)",
+    },
+    {
+        "id": "ollama/huihui_ai/qwen2.5-abliterate:7b",
+        "ollamaName": "huihui_ai/qwen2.5-abliterate:7b",
+        "label": "Qwen 2.5 Abliterate 7B (Heretic-style)",
+        "sizeGb": 4.7,
+        "minRamGb": 8.0,
+        "recRamGb": 12.0,
+        "bestFor": "Auditoría de código, AppSec SAST y exploits educativos en VPS 16-24 GB.",
+        "technique": "Directional ablation (abliteration)",
+    },
+    {
+        "id": "ollama/huihui_ai/deepseek-r1-abliterated:8b",
+        "ollamaName": "huihui_ai/deepseek-r1-abliterated:8b",
+        "label": "DeepSeek R1 Abliterated 8B",
+        "sizeGb": 4.9,
+        "minRamGb": 10.0,
+        "recRamGb": 14.0,
+        "bestFor": "Razonamiento paso a paso en modelado de amenazas y red-team defensivo.",
+        "technique": "Reasoning-preserving abliteration",
+    },
+    {
+        "id": "ollama/dolphin-llama3:8b",
+        "ollamaName": "dolphin-llama3:8b",
+        "label": "Dolphin Llama 3 8B (Uncensored)",
+        "sizeGb": 4.7,
+        "minRamGb": 10.0,
+        "recRamGb": 14.0,
+        "bestFor": "Asistente red-team bilingüe ES/EN para repositorios autorizados.",
+        "technique": "Uncensored fine-tune",
+    },
+    {
+        "id": "ollama/huihui_ai/qwen2.5-abliterate:14b",
+        "ollamaName": "huihui_ai/qwen2.5-abliterate:14b",
+        "label": "Qwen 2.5 Abliterate 14B",
+        "sizeGb": 9.0,
+        "minRamGb": 18.0,
+        "recRamGb": 24.0,
+        "bestFor": "Análisis binario/API complejo en estaciones de trabajo 24-32 GB o GPU.",
+        "technique": "Directional ablation (abliteration)",
+    },
+    {
+        "id": "ollama/huihui_ai/qwen2.5-abliterate:32b",
+        "ollamaName": "huihui_ai/qwen2.5-abliterate:32b",
+        "label": "Qwen 2.5 Abliterate 32B",
+        "sizeGb": 20.0,
+        "minRamGb": 36.0,
+        "recRamGb": 48.0,
+        "bestFor": "Servidores GPU / 64 GB RAM dedicados.",
+        "technique": "Directional ablation (abliteration)",
+    },
+]
+
+_SAFE_HF_REPO_RE = re.compile(r"^[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+$")
+_HERETIC_PRESETS = {
+    "default": "",
+    "noslop": "--config config.noslop.toml",
+    "terse": "--config config.terse.toml",
+    "nosyco": "--config config.nosyco.toml",
+}
+
+
+def get_heretic_status() -> dict[str, Any]:
+    """Detect GPU/RAM, local heretic CLI availability, and pre-abliterated Ollama catalog."""
+    hw: dict[str, Any] = {"ramTotalGb": 0.0, "ramAvailGb": 0.0, "gpuName": "", "vramGb": 0.0, "hasGpu": False}
+    installed_names: set[str] = set()
+    try:
+        from freefall.openmodel_manager import _list_ollama_tags, detect_hardware
+
+        raw_hw = detect_hardware()
+        hw["ramTotalGb"] = float(raw_hw.get("ramTotalGb") or 0.0)
+        hw["ramAvailGb"] = float(raw_hw.get("ramAvailableGb") or raw_hw.get("ramAvailGb") or 0.0)
+        hw["gpuName"] = str(raw_hw.get("gpuName") or "")
+        hw["vramGb"] = float(raw_hw.get("gpuVramGb") or raw_hw.get("vramGb") or 0.0)
+        hw["hasGpu"] = bool(hw["vramGb"] > 0 or (hw["gpuName"] and "none" not in hw["gpuName"].lower() and "cpu" not in hw["gpuName"].lower()))
+        _, tags = _list_ollama_tags()
+        installed_names = {str(t.get("name") or "").strip() for t in tags if t.get("name")}
+    except Exception:
+        pass
+
+    heretic_bin = shutil.which("heretic")
+    catalog = []
+    for item in HERETIC_PREABLITERATED_CATALOG:
+        c = dict(item)
+        c["installed"] = c["ollamaName"] in installed_names
+        c["fitsHardware"] = (hw["ramTotalGb"] >= float(c["minRamGb"])) or (hw["vramGb"] >= float(c["sizeGb"]) + 1.5)
+        catalog.append(c)
+
+    if hw["hasGpu"]:
+        rec = "GPU detectada: puedes ejecutar Heretic localmente o instalar modelos pre-abliterados en 1 clic."
+    else:
+        rec = (
+            f"Equipo solo CPU ({hw['ramTotalGb']:.1f} GB RAM): usa modelos pre-abliterados en Ollama en 1 clic "
+            "(ej. 3B/7B/8B) en lugar de correr optimización TPE de Heretic localmente."
+        )
+
+    return {
+        "ok": True,
+        "hardware": hw,
+        "hereticInstalled": bool(heretic_bin),
+        "hereticBinary": heretic_bin or "",
+        "recommendation": rec,
+        "presets": list(_HERETIC_PRESETS.keys()),
+        "catalog": catalog,
+    }
+
+
+def build_heretic_plan(hf_model_id: str, preset: str = "default", output_dir: str = "") -> dict[str, Any]:
+    """Generate a safe, reproducible Heretic abliteration command + Ollama Modelfile recipe."""
+    mid = (hf_model_id or "").strip()
+    if not _SAFE_HF_REPO_RE.match(mid):
+        return {
+            "ok": False,
+            "statusCode": 400,
+            "error": "hfModelId inválido. Usa formato org/modelo (ej. Qwen/Qwen3-4B-Instruct).",
+        }
+    pr = (preset or "default").strip().lower()
+    if pr not in _HERETIC_PRESETS:
+        return {
+            "ok": False,
+            "statusCode": 400,
+            "error": f"Preset no válido: {pr}. Permitidos: {sorted(_HERETIC_PRESETS.keys())}",
+        }
+
+    st = get_heretic_status()
+    hw = st["hardware"]
+    slug = re.sub(r"[^a-zA-Z0-9_-]", "-", mid.lower()).strip("-")[:48]
+    out_d = (output_dir or "").strip() or f"./heretic_out/{slug}"
+    flag = _HERETIC_PRESETS[pr]
+    cmd = f"heretic {flag} {mid}".replace("  ", " ").strip()
+    install_cmd = "pip install -U heretic-llm"
+    modelfile = f"FROM ./{slug}-q4_k_m.gguf\nPARAMETER temperature 0.35\nSYSTEM You are an authorized defensive security research assistant."
+    hw_warning = ""
+    if not hw["hasGpu"]:
+        hw_warning = (
+            f"Advertencia de hardware: no se detectó GPU NVIDIA/AMD ({hw['ramTotalGb']:.1f} GB RAM CPU). "
+            "Ejecuta este comando en un equipo con GPU (16-24 GB VRAM) o descarga una versión pre-abliterada en Ollama en 1 clic."
+        )
+    return {
+        "ok": True,
+        "hfModelId": mid,
+        "preset": pr,
+        "outputDir": out_d,
+        "installCommand": install_cmd,
+        "runCommand": cmd,
+        "exportHint": "Convierte pesos HF a GGUF con llama.cpp convert_hf_to_gguf.py y registra con `ollama create`.",
+        "modelfile": modelfile,
+        "ollamaCreateCommand": f"ollama create {slug}-heretic -f Modelfile",
+        "estimatedVramGb": "12-24 GB VRAM (bfloat16) para modelos 4B-8B",
+        "hardwareWarning": hw_warning,
+        "hasGpu": hw["hasGpu"],
+    }

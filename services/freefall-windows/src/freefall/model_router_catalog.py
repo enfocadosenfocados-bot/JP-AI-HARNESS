@@ -124,6 +124,7 @@ def get_models_catalog() -> dict[str, Any]:
         {"id": "openrouter/openai/gpt-4o-mini", "label": "🌐 OpenRouter · GPT-4o mini", "provider": "openrouter", "cost": "api", "available": or_ok},
         {"id": "openrouter/google/gemini-2.0-flash-001", "label": "🌐 OpenRouter · Gemini 2.0 Flash", "provider": "openrouter", "cost": "api", "available": or_ok},
         {"id": "openrouter/deepseek/deepseek-r1:free", "label": "🆓 OpenRouter · DeepSeek R1 Free", "provider": "openrouter", "cost": "$0", "available": or_ok},
+        {"id": "openrouter/inclusionai/ling-3.3-flash", "label": "🌐 OpenRouter · Ling-3.3-flash (560B MoE · 1M · MIT)", "provider": "openrouter", "cost": "api", "available": or_ok},
     ])
 
     for oid, olabel in [
@@ -159,6 +160,26 @@ def _endpoint_for_model(model_id: str) -> tuple[str, str, str, str] | None:
     mid = (model_id or "").strip()
     if not mid or mid == "auto":
         return None
+    if mid.startswith("vllm/"):
+        vm = mid.split("/", 1)[1]
+        v_url = os.getenv("VLLM_BASE_URL", "").strip().rstrip("/")
+        v_key = os.getenv("VLLM_API_KEY", "").strip()
+        v_proto = "auto"
+        try:
+            from freefall.openmodel_manager import _load_vllm_config
+
+            vcfg = _load_vllm_config()
+            if vcfg.get("baseUrl"):
+                v_url = str(vcfg["baseUrl"]).rstrip("/")
+                v_key = str(vcfg.get("apiKey") or v_key)
+                v_proto = str(vcfg.get("apiProtocol") or "auto").lower()
+        except Exception:
+            pass
+        if v_url:
+            base_v1 = v_url if v_url.endswith("/v1") else f"{v_url}/v1"
+            if v_proto == "anthropic":
+                return ("vllm-anthropic", f"{base_v1}/messages", v_key or "EMPTY", vm)
+            return ("vllm", f"{base_v1}/chat/completions", v_key or "EMPTY", vm)
     if mid.startswith("ollama/"):
         return ("ollama", f"{OLLAMA_BASE}/v1/chat/completions", "ollama", mid.split("/", 1)[1])
     if mid.startswith("freellmapi/"):
@@ -238,6 +259,40 @@ def call_llm_with_model(
 
     for provider, url, key, model in _build_endpoints(model_id):
         try:
+            if provider == "vllm-anthropic":
+                a_body: dict[str, Any] = {
+                    "model": model,
+                    "max_tokens": int(max_tokens) if (max_tokens is not None and int(max_tokens) > 0) else 1024,
+                    "system": system_prompt,
+                    "messages": [{"role": "user", "content": user_prompt}],
+                    "temperature": temperature,
+                }
+                with httpx.Client(timeout=timeout) as client:
+                    r = client.post(
+                        url,
+                        headers={
+                            "x-api-key": key or "EMPTY",
+                            "Authorization": f"Bearer {key or 'EMPTY'}",
+                            "anthropic-version": "2023-06-01",
+                            "Content-Type": "application/json",
+                        },
+                        json=a_body,
+                    )
+                    if r.status_code == 200:
+                        data = r.json()
+                        blocks = data.get("content") or []
+                        content = "".join(str(b.get("text") or "") for b in blocks if isinstance(b, dict)).strip()
+                        if content:
+                            provider_used = f"vllm-anthropic/{model}"
+                            if use_cache:
+                                try:
+                                    from freefall.semantic_cache import cache_store
+
+                                    cache_store(model_id, system_prompt, user_prompt, content, provider_used, int((time.monotonic() - t0) * 1000))
+                                except Exception:
+                                    pass
+                            return provider_used, content
+                continue
             body: dict[str, Any] = {
                 "model": model,
                 "messages": [

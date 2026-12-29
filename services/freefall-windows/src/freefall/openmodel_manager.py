@@ -224,6 +224,27 @@ CURATED_OPEN_MODELS: list[dict[str, Any]] = [
         "tag": "Uncensored · 8B",
         "description": "Basado en Llama 3 8B fine-tuned sin restricciones innecesarias. Gran calidad en español e inglés.",
     },
+    {
+        "id": "openrouter/inclusionai/ling-3.3-flash",
+        "ollamaName": "",
+        "label": "inclusionAI · Ling-3.3-flash (560B MoE · 1M ctx)",
+        "provider": "openrouter",
+        "kind": "cloud-api",
+        "category": "cloud-api",
+        "sizeGb": 320.0,
+        "sizeLabel": "Cloud API (~320 GB local)",
+        "minRamGb": 280.0,
+        "recRamGb": 360.0,
+        "activeParams": "25B",
+        "totalParams": "560B",
+        "contextWindow": "1M",
+        "license": "MIT",
+        "cloudApiOnly": True,
+        "uncensored": False,
+        "cost": "OpenRouter / vLLM GPU",
+        "tag": "560B MoE · 25B activos · MIT",
+        "description": "Modelo multimodal nativo (texto/imagen/video) con 1M contexto y licencia MIT. Requiere ~320 GB RAM/VRAM si se auto-aloja; úsalo vía OpenRouter API o servidor vLLM 0.36.0 remoto.",
+    },
 ]
 
 _PULL_LOCK = threading.Lock()
@@ -348,6 +369,16 @@ def evaluate_compatibility(model: dict[str, Any], hw: dict[str, Any]) -> dict[st
         }
 
     effective_mem = max(ram_total, vram_gb)
+    if model.get("kind") == "cloud-api":
+        if effective_mem >= min_ram:
+            return {
+                "status": "recommended",
+                "reason": f"Compatible vía API remota o auto-alojamiento vLLM ({ram_total:.1f} GB RAM).",
+            }
+        return {
+            "status": "cloud-api",
+            "reason": f"Solo vía Cloud API (OpenRouter / vLLM remoto): auto-alojar requiere ~{min_ram:.0f} GB RAM/VRAM (equipo: {ram_total:.1f} GB).",
+        }
     if effective_mem > 0 and effective_mem < min_ram:
         return {
             "status": "incompatible",
@@ -416,9 +447,12 @@ def get_openmodels_status() -> dict[str, Any]:
     seen_ollama: set[str] = set()
     for base in CURATED_OPEN_MODELS:
         m = dict(base)
-        if m["kind"] in ("router", "cloud-free"):
-            m["installed"] = True
+        if m["kind"] in ("router", "cloud-free", "cloud-api"):
+            m["installed"] = m["kind"] != "cloud-api"
             m["installedBytes"] = 0
+            if m.get("cloudApiOnly"):
+                eff = max(float(hw.get("ramTotalGb") or 0.0), float(hw.get("gpuVramGb") or 0.0))
+                m["fitsLocalHardware"] = eff >= float(m.get("minRamGb") or 280.0)
             m["compatibility"] = evaluate_compatibility(m, hw)
             m["activeDownload"] = None
         else:
@@ -462,12 +496,39 @@ def get_openmodels_status() -> dict[str, Any]:
         extra["compatibility"] = evaluate_compatibility(extra, hw)
         models.append(extra)
 
+    vllm_st = get_vllm_status()
+    if vllm_st.get("connected"):
+        for vm in vllm_st.get("models") or []:
+            models.append(
+                {
+                    "id": f"vllm/{vm}",
+                    "ollamaName": "",
+                    "label": f"vLLM Remoto · {vm}",
+                    "provider": "vllm",
+                    "kind": "vllm",
+                    "category": "vllm",
+                    "sizeGb": 0.0,
+                    "sizeLabel": "Remoto GPU",
+                    "minRamGb": 0.0,
+                    "recRamGb": 0.0,
+                    "uncensored": False,
+                    "cost": "Tu servidor vLLM",
+                    "tag": f"vLLM ({vllm_st.get('apiProtocol', 'auto')})",
+                    "description": f"Modelo servido por {vllm_st.get('baseUrl', '')}.",
+                    "installed": True,
+                    "installedBytes": 0,
+                    "activeDownload": None,
+                    "compatibility": {"status": "recommended", "reason": "Conectado vía servidor vLLM 0.36.0 remoto."},
+                }
+            )
+
     return {
         "ok": True,
         "hardware": hw,
         "installedOllamaModels": installed_names,
         "downloads": downloads,
         "selectedModel": get_selected_model(),
+        "vllm": vllm_st,
         "models": models,
     }
 
@@ -703,6 +764,135 @@ def test_openmodel(model_id: str) -> dict[str, Any]:
         }
     except Exception as exc:
         return {"ok": False, "model": mid, "error": str(exc), "latencyMs": int((time.monotonic() - t0) * 1000)}
+
+
+
+
+# ---------------------------------------------------------------------------
+# Remote vLLM 0.36.0 Server Connector (OpenAI + Anthropic /v1/messages)
+# ---------------------------------------------------------------------------
+
+VLLM_CONFIG_FILE = ANDROMEDA_DIR / "vllm_config.json"
+
+
+def validate_vllm_url(raw_url: str) -> str:
+    """Validate remote vLLM base URL safely (blocks file://, javascript:, metadata IP)."""
+    from urllib.parse import urlparse
+
+    u = (raw_url or "").strip().rstrip("/")
+    if not u:
+        raise ValueError("baseUrl es obligatorio.")
+    if any(ch in u for ch in (" ", "\n", "\r", "\t", ";", "|", "`", "$")):
+        raise ValueError("baseUrl contiene caracteres no permitidos.")
+    parsed = urlparse(u)
+    if parsed.scheme not in ("http", "https"):
+        raise ValueError("Solo se permiten esquemas http:// o https:// para vLLM.")
+    host = (parsed.hostname or "").strip().lower()
+    if not host:
+        raise ValueError("baseUrl no tiene host válido.")
+    if host in ("169.254.169.254", "metadata.google.internal", "metadata"):
+        raise ValueError("Host bloqueado por seguridad (metadata endpoint).")
+    return u
+
+
+def _load_vllm_config() -> dict[str, Any]:
+    if not VLLM_CONFIG_FILE.exists():
+        return {}
+    try:
+        data = json.loads(VLLM_CONFIG_FILE.read_text(encoding="utf-8"))
+        return data if isinstance(data, dict) else {}
+    except Exception:
+        return {}
+
+
+def _save_vllm_config(data: dict[str, Any]) -> None:
+    VLLM_CONFIG_FILE.parent.mkdir(parents=True, exist_ok=True)
+    VLLM_CONFIG_FILE.write_text(json.dumps(data, indent=2, ensure_ascii=False), encoding="utf-8")
+    try:
+        os.chmod(VLLM_CONFIG_FILE, 0o600)
+    except Exception:
+        pass
+
+
+def get_vllm_status() -> dict[str, Any]:
+    cfg = _load_vllm_config()
+    if not cfg.get("baseUrl"):
+        return {
+            "ok": True,
+            "connected": False,
+            "baseUrl": "",
+            "apiProtocol": "auto",
+            "hasApiKey": False,
+            "models": [],
+        }
+    return {
+        "ok": True,
+        "connected": True,
+        "baseUrl": str(cfg.get("baseUrl") or ""),
+        "apiProtocol": str(cfg.get("apiProtocol") or "auto"),
+        "hasApiKey": bool(cfg.get("apiKey")),
+        "models": list(cfg.get("models") or []),
+        "connectedAt": str(cfg.get("connectedAt") or ""),
+    }
+
+
+def connect_vllm_server(base_url: str, api_key: str = "", api_protocol: str = "auto") -> dict[str, Any]:
+    try:
+        clean_url = validate_vllm_url(base_url)
+    except ValueError as exc:
+        return {"ok": False, "statusCode": 400, "error": str(exc)}
+
+    proto = (api_protocol or "auto").strip().lower()
+    if proto not in ("auto", "openai", "anthropic"):
+        return {"ok": False, "statusCode": 400, "error": "apiProtocol inválido (auto, openai, anthropic)."}
+
+    key = (api_key or "").strip() or "EMPTY"
+    models_url = clean_url if clean_url.endswith("/v1") else f"{clean_url}/v1"
+    hdrs = {"Authorization": f"Bearer {key}", "x-api-key": key}
+    t0 = time.monotonic()
+    try:
+        with httpx.Client(timeout=15.0) as client:
+            r = client.get(f"{models_url}/models", headers=hdrs)
+            if r.status_code != 200:
+                return {
+                    "ok": False,
+                    "statusCode": 502,
+                    "error": f"vLLM /v1/models respondió HTTP {r.status_code}: {r.text[:240]}",
+                }
+            payload = r.json()
+    except Exception as exc:
+        return {"ok": False, "statusCode": 502, "error": f"No se pudo conectar a vLLM ({clean_url}): {exc}"}
+
+    raw_list = payload.get("data") if isinstance(payload, dict) else []
+    discovered = []
+    for item in (raw_list or []):
+        mid = str((item or {}).get("id") or "").strip()
+        if mid:
+            discovered.append(mid)
+    latency_ms = int((time.monotonic() - t0) * 1000)
+    cfg = {
+        "baseUrl": clean_url,
+        "apiKey": (api_key or "").strip(),
+        "apiProtocol": proto,
+        "models": discovered,
+        "connectedAt": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime()),
+    }
+    _save_vllm_config(cfg)
+    return {
+        "ok": True,
+        "connected": True,
+        "baseUrl": clean_url,
+        "apiProtocol": proto,
+        "hasApiKey": bool(cfg["apiKey"]),
+        "models": discovered,
+        "latencyMs": latency_ms,
+    }
+
+
+def disconnect_vllm_server() -> dict[str, Any]:
+    if VLLM_CONFIG_FILE.exists():
+        VLLM_CONFIG_FILE.unlink(missing_ok=True)
+    return {"ok": True, "connected": False, "models": []}
 
 
 def get_install_ollama_info() -> dict[str, Any]:

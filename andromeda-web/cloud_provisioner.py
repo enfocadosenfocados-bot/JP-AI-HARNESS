@@ -208,6 +208,7 @@ WantedBy=multi-user.target
 
     healthy = _health_check(port)
     status = "online" if healthy else "starting"
+    _write_state(slug, {"slug": slug, "status": "running" if healthy else "starting", "port": port, "lastActivityAt": time.time(), "sleepCount": 0, "wakeCount": 0})
     return {
         "ok": True,
         "slug": slug,
@@ -341,3 +342,202 @@ def control_instance(slug: str, action: str) -> dict[str, Any]:
         return {"ok": True, "slug": clean, "action": "delete", "status": "deleted"}
 
     return {"ok": False, "error": f"Acción no soportada: {act}"}
+
+
+# ---------------------------------------------------------------------------
+# Sandstorm-Style Auto-Sleep / Wake-on-Demand & Runtime Capabilities (v2.1.4)
+# ---------------------------------------------------------------------------
+
+def _state_file(slug: str) -> Path:
+    return TENANTS_ROOT / _safe_slug(slug) / "state.json"
+
+
+def _read_state(slug: str) -> dict[str, Any]:
+    sf = _state_file(slug)
+    if sf.exists():
+        try:
+            d = json.loads(sf.read_text(encoding="utf-8"))
+            if isinstance(d, dict):
+                return d
+        except Exception:
+            pass
+    return {"slug": _safe_slug(slug), "status": "unknown", "lastActivityAt": time.time(), "sleepCount": 0, "wakeCount": 0}
+
+
+def _write_state(slug: str, data: dict[str, Any]) -> None:
+    sf = _state_file(slug)
+    sf.parent.mkdir(parents=True, exist_ok=True)
+    sf.write_text(json.dumps(data, indent=2), encoding="utf-8")
+
+
+def touch_tenant_activity(slug: str) -> dict[str, Any]:
+    clean = _safe_slug(slug)
+    st = _read_state(clean)
+    st["slug"] = clean
+    st["lastActivityAt"] = time.time()
+    _write_state(clean, st)
+    return st
+
+
+def get_cloud_runtime_capabilities() -> dict[str, Any]:
+    """Detect /dev/kvm, Sandstorm/Firecracker binaries, host RAM/CPU, and tenant sleep telemetry."""
+    kvm_path = Path("/dev/kvm")
+    kvm_exists = kvm_path.exists()
+    kvm_readable = bool(kvm_exists and os.access(kvm_path, os.R_OK | os.W_OK))
+    sandstorm_bin = shutil.which("sandstorm") or ""
+    firecracker_bin = shutil.which("firecracker") or ""
+
+    mem_total_gb = 0.0
+    mem_avail_gb = 0.0
+    try:
+        for line in Path("/proc/meminfo").read_text(encoding="utf-8").splitlines():
+            if line.startswith("MemTotal:"):
+                mem_total_gb = round(int(line.split()[1]) / (1024 * 1024), 2)
+            elif line.startswith("MemAvailable:"):
+                mem_avail_gb = round(int(line.split()[1]) / (1024 * 1024), 2)
+    except Exception:
+        pass
+
+    running_cnt = 0
+    sleeping_cnt = 0
+    tenants_summary: list[dict[str, Any]] = []
+    if TENANTS_ROOT.exists():
+        for d in sorted(TENANTS_ROOT.iterdir()):
+            if not d.is_dir():
+                continue
+            slug = d.name
+            unit = _unit_name(slug)
+            _, act_st = _run(["systemctl", "is-active", unit])
+            st = _read_state(slug)
+            is_running = act_st == "active"
+            if is_running:
+                running_cnt += 1
+            else:
+                sleeping_cnt += 1
+            tenants_summary.append(
+                {
+                    "slug": slug,
+                    "active": is_running,
+                    "stateStatus": "running" if is_running else ("sleeping" if st.get("status") == "sleeping" else act_st),
+                    "lastActivityAt": st.get("lastActivityAt", 0),
+                    "sleepCount": int(st.get("sleepCount") or 0),
+                    "wakeCount": int(st.get("wakeCount") or 0),
+                }
+            )
+
+    rec_mode = (
+        "hetzner-baremetal-sandstorm-kvm"
+        if (kvm_readable and (sandstorm_bin or firecracker_bin))
+        else "local-systemd + sandstorm-autosleep"
+    )
+    return {
+        "ok": True,
+        "kvmExists": kvm_exists,
+        "kvmReadable": kvm_readable,
+        "sandstormInstalled": bool(sandstorm_bin),
+        "firecrackerInstalled": bool(firecracker_bin),
+        "cpuCores": os.cpu_count() or 1,
+        "ramTotalGb": mem_total_gb,
+        "ramAvailGb": mem_avail_gb,
+        "tenantsRunning": running_cnt,
+        "tenantsSleeping": sleeping_cnt,
+        "tenants": tenants_summary,
+        "recommendedMode": rec_mode,
+    }
+
+
+def sleep_tenant(slug: str) -> dict[str, Any]:
+    clean = _safe_slug(slug)
+    unit = _unit_name(clean)
+    unit_path = SYSTEMD_DIR / unit
+    if not unit_path.exists():
+        return {"ok": False, "slug": clean, "error": f"Tenant unit not found: {unit}"}
+    rc, out = _run(["systemctl", "stop", unit])
+    st = _read_state(clean)
+    st["slug"] = clean
+    st["status"] = "sleeping"
+    st["sleptAt"] = time.time()
+    st["sleepCount"] = int(st.get("sleepCount") or 0) + 1
+    _write_state(clean, st)
+    return {
+        "ok": rc == 0,
+        "slug": clean,
+        "status": "sleeping" if rc == 0 else "error",
+        "freedRamEstimateMb": 1536,
+        "detail": out,
+    }
+
+
+def wake_tenant(slug: str) -> dict[str, Any]:
+    clean = _safe_slug(slug)
+    unit = _unit_name(clean)
+    tenant_dir = TENANTS_ROOT / clean
+    unit_path = SYSTEMD_DIR / unit
+    if not unit_path.exists():
+        return {"ok": False, "slug": clean, "error": f"Tenant unit not found: {unit}"}
+    t0 = time.monotonic()
+    rc, out = _run(["systemctl", "start", unit])
+    port = 0
+    pf = tenant_dir / "port.txt"
+    if pf.exists():
+        try:
+            port = int(pf.read_text(encoding="utf-8").strip())
+        except Exception:
+            port = 0
+    healthy = _health_check(port, retries=12) if (rc == 0 and port) else False
+    wake_ms = int((time.monotonic() - t0) * 1000)
+    st = _read_state(clean)
+    st["slug"] = clean
+    st["status"] = "running" if (rc == 0) else "error"
+    st["lastActivityAt"] = time.time()
+    st["wokeAt"] = time.time()
+    st["wakeCount"] = int(st.get("wakeCount") or 0) + 1
+    if port:
+        st["port"] = port
+    _write_state(clean, st)
+    return {
+        "ok": rc == 0,
+        "slug": clean,
+        "status": "running" if rc == 0 else "error",
+        "healthy": healthy,
+        "port": port,
+        "wakeMs": wake_ms,
+        "detail": out,
+    }
+
+
+def pause_idle_tenants(idle_minutes: float = 30.0) -> dict[str, Any]:
+    cutoff = time.time() - max(0.05, float(idle_minutes)) * 60.0
+    slept: list[str] = []
+    skipped_active: list[str] = []
+    errors: list[dict[str, str]] = []
+    if not TENANTS_ROOT.exists():
+        return {"ok": True, "idleMinutes": idle_minutes, "slept": slept, "skippedActive": skipped_active, "errors": errors}
+    for d in sorted(TENANTS_ROOT.iterdir()):
+        if not d.is_dir():
+            continue
+        slug = d.name
+        unit = _unit_name(slug)
+        if not (SYSTEMD_DIR / unit).exists():
+            continue
+        _, act_st = _run(["systemctl", "is-active", unit])
+        if act_st != "active":
+            continue
+        st = _read_state(slug)
+        last_act = float(st.get("lastActivityAt") or 0.0)
+        if last_act > cutoff:
+            skipped_active.append(slug)
+            continue
+        res = sleep_tenant(slug)
+        if res.get("ok"):
+            slept.append(slug)
+        else:
+            errors.append({"slug": slug, "error": str(res.get("error") or res.get("detail") or "stop failed")})
+    return {
+        "ok": len(errors) == 0,
+        "idleMinutes": float(idle_minutes),
+        "slept": slept,
+        "skippedActive": skipped_active,
+        "errors": errors,
+    }
+

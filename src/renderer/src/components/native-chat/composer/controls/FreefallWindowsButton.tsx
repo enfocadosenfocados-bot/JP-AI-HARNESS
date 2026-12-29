@@ -58,6 +58,7 @@ import { AndromedaCloudMobileCard } from '@/components/brand/AndromedaCloudMobil
 import { AndromedaPreflightHelper, AndromedaSlashBar } from '@/components/brand/AndromedaSlashBar'
 import { AndromedaEpisodicMemoryCard } from '@/components/brand/AndromedaEpisodicMemoryCard'
 import { AndromedaWorktreesCard } from '@/components/brand/AndromedaWorktreesCard'
+import { AndromedaMassiveSwarmCard } from '@/components/brand/AndromedaMassiveSwarmCard'
 const BRIDGE_URL = 'http://127.0.0.1:4849'
 
 type TabId =
@@ -1468,6 +1469,10 @@ export function FreefallWindowsButton({
                         bridgeFetch={bridgeFetch}
                         useWorktrees={orgUseWorktrees}
                         onToggleUseWorktrees={setOrgUseWorktrees}
+                        defaultRepoPath={newOrgPath}
+                      />
+                      <AndromedaMassiveSwarmCard
+                        bridgeFetch={bridgeFetch}
                         defaultRepoPath={newOrgPath}
                       />
                     </div>

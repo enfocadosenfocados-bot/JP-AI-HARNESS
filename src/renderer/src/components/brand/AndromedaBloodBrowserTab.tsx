@@ -43,12 +43,23 @@ export function AndromedaBloodBrowserTab(): React.JSX.Element {
   const [daemonBusy, setDaemonBusy] = useState(false)
   const [result, setResult] = useState<RunResult | null>(null)
   const [notice, setNotice] = useState('')
+  const [proxyUrl, setProxyUrl] = useState('')
+  const [proxySaved, setProxySaved] = useState('')
 
   const loadStatus = useCallback(async () => {
     try {
       const r = await fetch(`${BRIDGE_URL}/blood-browser/status`)
       const d = (await r.json()) as BloodStatus
       setStatus(d)
+      try {
+        const pr = await fetch(`${BRIDGE_URL}/blood-browser/proxy`)
+        const pd = (await pr.json()) as { proxyUrl?: string }
+        if (pd.proxyUrl) {
+          setProxyUrl(pd.proxyUrl)
+        }
+      } catch {
+        /* ignore */
+      }
     } catch {
       setStatus({ ok: false, installed: false })
     }
@@ -73,7 +84,8 @@ export function AndromedaBloodBrowserTab(): React.JSX.Element {
           spec,
           script,
           fullPage,
-          mainOnly: true
+          mainOnly: true,
+          ...(proxyUrl.trim() ? { proxyUrl: proxyUrl.trim() } : {})
         })
       })
       const d = (await r.json()) as RunResult
@@ -275,6 +287,34 @@ export function AndromedaBloodBrowserTab(): React.JSX.Element {
           </div>
         ) : null}
 
+        <div className="mt-3 flex flex-wrap items-center gap-2 rounded border border-white/10 bg-[#090d16] p-2">
+          <input
+            value={proxyUrl}
+            onChange={(e) => setProxyUrl(e.target.value)}
+            placeholder="BYO Proxy opcional (http:// o socks5://host:puerto — sin Cloudflare Workers)"
+            className="min-w-[240px] flex-1 rounded border border-white/15 bg-[#0f131c] px-2 py-1 text-[11px] text-white"
+          />
+          <Button
+            type="button"
+            size="xs"
+            variant="outline"
+            onClick={() => {
+              void fetch(`${BRIDGE_URL}/blood-browser/proxy`, {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ proxyUrl: proxyUrl.trim() })
+              })
+                .then((r) => r.json())
+                .then((d: { ok?: boolean; enabled?: boolean; error?: string }) => {
+                  setProxySaved(d.ok ? (d.enabled ? 'Proxy guardado.' : 'Proxy eliminado.') : `Error: ${d.error || 'inválido'}`)
+                })
+                .catch((err) => setProxySaved(String(err)))
+            }}
+          >
+            Guardar Proxy
+          </Button>
+          {proxySaved ? <span className="text-[10px] text-cyan-200">{proxySaved}</span> : null}
+        </div>
         <div className="mt-3 flex flex-wrap items-center gap-3 text-[10px] text-slate-400">
           <span className="flex items-center gap-1"><Globe className="size-3" /> Playwright: <code>connectOverCDP(&apos;http://127.0.0.1:9222&apos;)</code></span>
           <span className="flex items-center gap-1"><Link2 className="size-3" /> MCP tool: <code>andromeda_blood_browse</code></span>

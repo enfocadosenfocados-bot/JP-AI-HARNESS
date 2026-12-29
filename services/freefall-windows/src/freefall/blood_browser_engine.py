@@ -32,6 +32,54 @@ _CDP_PORT: int = 9222
 
 ALLOWED_ACTIONS = {"markdown", "html", "text", "links", "metadata", "tables", "extract", "eval", "screenshot", "pdf"}
 
+BLOOD_PROXY_FILE = Path.home() / ".andromeda" / "blood_proxy.json"
+
+
+def validate_proxy_url(raw_proxy: str) -> str:
+    """Strictly validate optional BYO HTTP(S)/SOCKS5 proxy URL (blocks injection/bad schemes)."""
+    p = (raw_proxy or "").strip()
+    if not p:
+        return ""
+    if any(ch in p for ch in (" ", "\n", "\r", "\t", ";", "|", "`", "$", "&", "<", ">", '"', "'")):
+        raise ValueError("Proxy URL contiene caracteres inválidos.")
+    parsed = urlparse(p)
+    if parsed.scheme not in ("http", "https", "socks5", "socks5h"):
+        raise ValueError("Esquema de proxy no soportado. Usa http://, https://, socks5:// o socks5h://.")
+    if not parsed.hostname:
+        raise ValueError("Proxy URL sin hostname válido.")
+    return p
+
+
+def get_blood_proxy_config() -> dict[str, Any]:
+    if not BLOOD_PROXY_FILE.exists():
+        return {"ok": True, "proxyUrl": "", "noProxy": "", "enabled": False}
+    try:
+        data = json.loads(BLOOD_PROXY_FILE.read_text(encoding="utf-8"))
+        pu = str((data or {}).get("proxyUrl") or "")
+        np = str((data or {}).get("noProxy") or "")
+        return {"ok": True, "proxyUrl": pu, "noProxy": np, "enabled": bool(pu)}
+    except Exception:
+        return {"ok": True, "proxyUrl": "", "noProxy": "", "enabled": False}
+
+
+def set_blood_proxy_config(proxy_url: str, no_proxy: str = "") -> dict[str, Any]:
+    try:
+        clean_proxy = validate_proxy_url(proxy_url)
+    except ValueError as exc:
+        return {"ok": False, "statusCode": 400, "error": str(exc)}
+    clean_np = re.sub(r"[^a-zA-Z0-9.,:*_-]", "", (no_proxy or "").strip())
+    BLOOD_PROXY_FILE.parent.mkdir(parents=True, exist_ok=True)
+    if not clean_proxy:
+        BLOOD_PROXY_FILE.unlink(missing_ok=True)
+        return {"ok": True, "proxyUrl": "", "noProxy": "", "enabled": False}
+    BLOOD_PROXY_FILE.write_text(json.dumps({"proxyUrl": clean_proxy, "noProxy": clean_np}, indent=2), encoding="utf-8")
+    try:
+        os.chmod(BLOOD_PROXY_FILE, 0o600)
+    except Exception:
+        pass
+    return {"ok": True, "proxyUrl": clean_proxy, "noProxy": clean_np, "enabled": True}
+
+
 
 def _is_windows() -> bool:
     return os.name == "nt"
@@ -198,13 +246,16 @@ def _cleanup_old_outputs(max_age_sec: int = 300) -> None:
             pass
 
 
-def _httpx_fallback(action: str, url: str, timeout: int = 18) -> dict[str, Any]:
+def _httpx_fallback(action: str, url: str, timeout: int = 18, proxy_url: str = "") -> dict[str, Any]:
     """Graceful fallback if blood-browser binary is missing."""
     try:
         headers = {
             "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 Chrome/126.0 Safari/537.36"
         }
-        with httpx.Client(timeout=float(timeout), follow_redirects=True, headers=headers) as c:
+        client_kw: dict[str, Any] = {"timeout": float(timeout), "follow_redirects": True, "headers": headers}
+        if proxy_url:
+            client_kw["proxy"] = proxy_url
+        with httpx.Client(**client_kw) as c:
             r = c.get(url)
             r.raise_for_status()
             html = r.text
@@ -230,8 +281,10 @@ def run_blood_action(
     spec: str = "",
     script: str = "",
     full_page: bool = False,
-    main_only: bool = False,
+    main_only: bool = True,
     timeout: int = 25,
+    proxy_url: str | None = None,
+    no_proxy: str = "",
 ) -> dict[str, Any]:
     """Execute a safe Blood Browser CLI command against an http(s) URL."""
     act = (action or "markdown").strip().lower()
@@ -242,11 +295,18 @@ def run_blood_action(
     except ValueError as exc:
         return {"ok": False, "error": str(exc)}
 
+    raw_proxy = proxy_url if proxy_url is not None else get_blood_proxy_config().get("proxyUrl", "")
+    try:
+        safe_proxy = validate_proxy_url(str(raw_proxy or ""))
+    except ValueError as exc:
+        return {"ok": False, "statusCode": 400, "error": str(exc)}
+    clean_np = re.sub(r"[^a-zA-Z0-9.,:*_-]", "", (no_proxy or get_blood_proxy_config().get("noProxy", "")).strip())
+
     b = find_blood_browser()
     if not b:
         if act in ("screenshot", "pdf", "eval"):
             return {"ok": False, "error": "blood-browser no está instalado en este equipo."}
-        return _httpx_fallback(act, safe_url, timeout=timeout)
+        return _httpx_fallback(act, safe_url, timeout=timeout, proxy_url=safe_proxy)
 
     t0 = time.monotonic()
     _cleanup_old_outputs()
@@ -255,6 +315,10 @@ def run_blood_action(
         ext = "png" if act == "screenshot" else "pdf"
         out_file = BLOOD_OUT_DIR / f"bb_{int(time.time()*1000)}.{ext}"
         cmd = [b, act]
+        if safe_proxy:
+            cmd.extend(["--proxy", safe_proxy])
+        if clean_np:
+            cmd.extend(["--no-proxy", clean_np])
         if act == "screenshot" and full_page:
             cmd.append("--full-page")
         cmd.extend(["-o", str(out_file), safe_url])
@@ -294,6 +358,10 @@ def run_blood_action(
             return {"ok": False, "engine": "blood-browser", "action": act, "url": safe_url, "error": str(exc)}
 
     cmd = [b, act]
+    if safe_proxy:
+        cmd.extend(["--proxy", safe_proxy])
+    if clean_np:
+        cmd.extend(["--no-proxy", clean_np])
     if act == "markdown" and main_only:
         cmd.append("--main-only")
     elif act == "extract":

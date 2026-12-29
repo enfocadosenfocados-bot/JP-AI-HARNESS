@@ -20,7 +20,7 @@ import { Button } from '@/components/ui/button'
 const BRIDGE_URL = 'http://127.0.0.1:4849'
 
 type Compatibility = {
-  status: 'recommended' | 'tight' | 'incompatible'
+  status: 'recommended' | 'tight' | 'incompatible' | 'cloud-api'
   reason: string
 }
 
@@ -39,7 +39,7 @@ type OpenModelEntry = {
   ollamaName: string
   label: string
   provider: string
-  kind: 'router' | 'cloud-free' | 'ollama'
+  kind: 'router' | 'cloud-free' | 'cloud-api' | 'vllm' | 'ollama'
   category: string
   sizeGb: number
   sizeLabel: string
@@ -392,6 +392,58 @@ export function AndromedaOpenModelOllamaTab({
     }
   }
 
+
+  const [vllmUrl, setVllmUrl] = useState('')
+  const [vllmKey, setVllmKey] = useState('')
+  const [vllmProto, setVllmProto] = useState<'auto' | 'openai' | 'anthropic'>('auto')
+  const [vllmInfo, setVllmInfo] = useState<{ connected?: boolean; baseUrl?: string; apiProtocol?: string; models?: string[] } | null>(null)
+  const [vllmMsg, setVllmMsg] = useState('')
+  const [vllmBusy, setVllmBusy] = useState(false)
+
+  const loadVllm = useCallback(async () => {
+    try {
+      const r = await fetch(`${BRIDGE_URL}/openmodel/vllm/status`)
+      const d = (await r.json()) as { connected?: boolean; baseUrl?: string; apiProtocol?: string; models?: string[] }
+      setVllmInfo(d)
+    } catch {
+      /* ignore */
+    }
+  }, [])
+
+  useEffect(() => {
+    void loadVllm()
+  }, [loadVllm])
+
+  const connectVllm = async (): Promise<void> => {
+    if (!vllmUrl.trim()) return
+    setVllmBusy(true)
+    setVllmMsg('')
+    try {
+      const r = await fetch(`${BRIDGE_URL}/openmodel/vllm/connect`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ baseUrl: vllmUrl.trim(), apiKey: vllmKey.trim(), apiProtocol: vllmProto })
+      })
+      const d = (await r.json()) as { ok?: boolean; models?: string[]; error?: string }
+      if (d.ok) {
+        setVllmMsg(`Conectado · ${(d.models || []).length} modelos descubiertos`)
+        await loadVllm()
+        await loadStatus(true)
+      } else {
+        setVllmMsg(`Error: ${d.error || 'No se pudo conectar'}`)
+      }
+    } finally {
+      setVllmBusy(false)
+    }
+  }
+
+  const disconnectVllm = async (): Promise<void> => {
+    await fetch(`${BRIDGE_URL}/openmodel/vllm/disconnect`, { method: 'POST' })
+    setVllmMsg('Servidor vLLM desconectado.')
+    await loadVllm()
+    await loadStatus(true)
+  }
+
   const handleInstallOllama = async (): Promise<void> => {
     try {
       const r = await fetch(`${BRIDGE_URL}/openmodels/install-ollama`, {
@@ -421,7 +473,7 @@ export function AndromedaOpenModelOllamaTab({
   }
 
   const models = data?.models || []
-  const cloudModels = models.filter((m) => m.kind === 'router' || m.kind === 'cloud-free')
+  const cloudModels = models.filter((m) => m.kind === 'router' || m.kind === 'cloud-free' || m.kind === 'cloud-api' || m.kind === 'vllm')
   const localModels = models.filter((m) => m.kind === 'ollama')
   const filteredLocal = localModels.filter((m) => {
     if (filter === 'compatible') return m.compatibility.status === 'recommended' || m.compatibility.status === 'tight'
@@ -902,6 +954,57 @@ export function AndromedaOpenModelOllamaTab({
           </div>
         )}
       </section>
+      <section className="space-y-2 rounded-lg border border-sky-500/30 bg-[#081322] p-3 text-xs">
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <div>
+            <div className="font-bold text-sky-200">⚡ Servidor vLLM 0.36.0 Remoto & Cloud MoE (Ling-3.3-flash)</div>
+            <div className="text-[10px] text-slate-400">
+              Ling-3.3-flash (560B MoE · 25B activos · 1M ctx · MIT) requiere ~320 GB local: úsalo vía OpenRouter o tu servidor vLLM GPU (/v1/chat/completions o /v1/messages).
+            </div>
+          </div>
+          {vllmInfo?.connected ? (
+            <Button type="button" size="xs" variant="outline" onClick={() => void disconnectVllm()}>
+              Desconectar vLLM
+            </Button>
+          ) : null}
+        </div>
+        <div className="grid grid-cols-1 gap-2 sm:grid-cols-4">
+          <input
+            value={vllmUrl}
+            onChange={(e) => setVllmUrl(e.target.value)}
+            placeholder="http://tu-gpu:8000"
+            className="sm:col-span-2 rounded border border-white/15 bg-[#0d1626] px-2 py-1 text-xs text-white"
+          />
+          <input
+            value={vllmKey}
+            onChange={(e) => setVllmKey(e.target.value)}
+            placeholder="API Key (opcional)"
+            type="password"
+            className="rounded border border-white/15 bg-[#0d1626] px-2 py-1 text-xs text-white"
+          />
+          <select
+            value={vllmProto}
+            onChange={(e) => setVllmProto(e.target.value as 'auto' | 'openai' | 'anthropic')}
+            className="rounded border border-white/15 bg-[#0d1626] px-2 py-1 text-xs text-white"
+          >
+            <option value="auto">auto</option>
+            <option value="openai">OpenAI /v1/chat/completions</option>
+            <option value="anthropic">Anthropic /v1/messages</option>
+          </select>
+        </div>
+        <div className="flex flex-wrap items-center gap-2">
+          <Button type="button" size="xs" disabled={vllmBusy || !vllmUrl.trim()} onClick={() => void connectVllm()}>
+            {vllmBusy ? 'Conectando...' : 'Conectar y Descubrir Modelos'}
+          </Button>
+          {vllmInfo?.connected ? (
+            <span className="text-[10px] text-emerald-300">
+              Activo: {vllmInfo.baseUrl} ({(vllmInfo.models || []).length} modelos)
+            </span>
+          ) : null}
+          {vllmMsg ? <span className="text-[10px] text-sky-200">{vllmMsg}</span> : null}
+        </div>
+      </section>
+
     </div>
   )
 }

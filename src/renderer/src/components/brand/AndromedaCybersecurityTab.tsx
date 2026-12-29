@@ -188,6 +188,64 @@ export function AndromedaCybersecurityTab({
     }
   }
 
+
+  const [hereticStatus, setHereticStatus] = useState<{
+    hardware?: { ramTotalGb?: number; hasGpu?: boolean; gpuName?: string }
+    hereticInstalled?: boolean
+    recommendation?: string
+    catalog?: { id: string; ollamaName: string; label: string; sizeGb: number; minRamGb: number; bestFor: string; installed: boolean; fitsHardware: boolean }[]
+  } | null>(null)
+  const [hereticRepo, setHereticRepo] = useState('Qwen/Qwen3-4B-Instruct')
+  const [hereticPreset, setHereticPreset] = useState<'default' | 'noslop' | 'terse' | 'nosyco'>('noslop')
+  const [hereticPlan, setHereticPlan] = useState<{
+    installCommand?: string
+    runCommand?: string
+    ollamaCreateCommand?: string
+    hardwareWarning?: string
+    error?: string
+  } | null>(null)
+  const [hereticPullMsg, setHereticPullMsg] = useState('')
+
+  const loadHereticStatus = useCallback(async () => {
+    try {
+      const r = await bridgeFetch('/cyber-lab/heretic/status')
+      const d = (await r.json()) as typeof hereticStatus
+      setHereticStatus(d)
+    } catch {
+      /* ignore */
+    }
+  }, [])
+
+  useEffect(() => {
+    void loadHereticStatus()
+  }, [loadHereticStatus])
+
+  const generateHereticPlan = async (): Promise<void> => {
+    setHereticPlan(null)
+    const r = await bridgeFetch('/cyber-lab/heretic/plan', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ hfModelId: hereticRepo.trim(), preset: hereticPreset })
+    })
+    const d = (await r.json()) as NonNullable<typeof hereticPlan>
+    setHereticPlan(d)
+  }
+
+  const pullHereticModel = async (ollamaName: string): Promise<void> => {
+    setHereticPullMsg(`Descargando ${ollamaName}...`)
+    try {
+      const r = await bridgeFetch('/openmodels/pull', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ model: ollamaName })
+      })
+      const d = (await r.json()) as { ok?: boolean; error?: string }
+      setHereticPullMsg(d.ok ? `Descarga iniciada para ${ollamaName} (revisa OpenModel & Ollama).` : `Error: ${d.error || 'falló'}`)
+    } catch (err) {
+      setHereticPullMsg(err instanceof Error ? err.message : String(err))
+    }
+  }
+
   const deployTeam = async (tid: string): Promise<void> => {
     const r = await fetch(`${BRIDGE_URL}/cybersecurity-lab/deploy`, {
       method: 'POST',
@@ -457,6 +515,79 @@ export function AndromedaCybersecurityTab({
                 </div>
               </div>
             ) : null}
+          </div>
+        ) : null}
+      </div>
+
+      <div className="space-y-2.5 rounded-lg border border-fuchsia-500/30 bg-[#120b1f] p-3 text-xs">
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <div className="font-bold text-fuchsia-200">🔥 Heretic Abliteration & Modelos Pre-Abliterados (1 Clic)</div>
+          <Button type="button" size="xs" variant="outline" onClick={() => void loadHereticStatus()} className="gap-1">
+            <RefreshCw className="size-3" /> Hardware
+          </Button>
+        </div>
+        {hereticStatus?.recommendation ? (
+          <div className="text-[11px] text-slate-300">{hereticStatus.recommendation}</div>
+        ) : null}
+        <div className="grid grid-cols-1 gap-1.5 sm:grid-cols-2">
+          {(hereticStatus?.catalog || []).map((m) => (
+            <div key={m.ollamaName} className="flex items-center justify-between gap-2 rounded border border-white/10 bg-white/[0.03] p-2">
+              <div className="min-w-0">
+                <div className="truncate font-semibold text-white">{m.label}</div>
+                <div className="text-[10px] text-slate-400">
+                  {m.sizeGb} GB · min {m.minRamGb} GB RAM · {m.installed ? 'Instalado' : m.fitsHardware ? 'Compatible' : 'Excede RAM'}
+                </div>
+              </div>
+              {m.installed ? (
+                <span className="rounded bg-emerald-500/20 px-1.5 py-0.5 text-[10px] text-emerald-300">OK</span>
+              ) : (
+                <Button
+                  type="button"
+                  size="xs"
+                  variant="outline"
+                  disabled={!m.fitsHardware}
+                  onClick={() => void pullHereticModel(m.ollamaName)}
+                >
+                  Instalar
+                </Button>
+              )}
+            </div>
+          ))}
+        </div>
+        {hereticPullMsg ? <div className="text-[10px] text-fuchsia-200">{hereticPullMsg}</div> : null}
+        <div className="flex flex-wrap items-center gap-2 border-t border-white/10 pt-2">
+          <input
+            value={hereticRepo}
+            onChange={(e) => setHereticRepo(e.target.value)}
+            placeholder="org/modelo HuggingFace"
+            className="min-w-[180px] flex-1 rounded border border-white/15 bg-[#090d16] px-2 py-1 text-xs text-white"
+          />
+          <select
+            value={hereticPreset}
+            onChange={(e) => setHereticPreset(e.target.value as 'default' | 'noslop' | 'terse' | 'nosyco')}
+            className="rounded border border-white/15 bg-[#090d16] px-2 py-1 text-xs text-white"
+          >
+            <option value="default">default</option>
+            <option value="noslop">noslop</option>
+            <option value="terse">terse</option>
+            <option value="nosyco">nosyco</option>
+          </select>
+          <Button type="button" size="xs" onClick={() => void generateHereticPlan()}>
+            Generar Receta Heretic
+          </Button>
+        </div>
+        {hereticPlan ? (
+          <div className="space-y-1 rounded border border-white/10 bg-[#090d16] p-2 font-mono text-[10px] text-slate-200">
+            {hereticPlan.error ? (
+              <div className="text-rose-300">{hereticPlan.error}</div>
+            ) : (
+              <>
+                <div>{hereticPlan.installCommand}</div>
+                <div className="text-emerald-300">{hereticPlan.runCommand}</div>
+                <div>{hereticPlan.ollamaCreateCommand}</div>
+                {hereticPlan.hardwareWarning ? <div className="font-sans text-amber-300">{hereticPlan.hardwareWarning}</div> : null}
+              </>
+            )}
           </div>
         ) : null}
       </div>

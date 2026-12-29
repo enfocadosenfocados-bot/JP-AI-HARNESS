@@ -31,12 +31,12 @@ from pathlib import Path
 from typing import Any
 
 try:
-    from cloud_provisioner import control_instance, provision_instance
+    from cloud_provisioner import control_instance, get_cloud_runtime_capabilities, pause_idle_tenants, provision_instance, touch_tenant_activity, wake_tenant
 except ImportError:
     import sys
 
     sys.path.insert(0, str(Path(__file__).resolve().parent))
-    from cloud_provisioner import control_instance, provision_instance
+    from cloud_provisioner import control_instance, get_cloud_runtime_capabilities, pause_idle_tenants, provision_instance, touch_tenant_activity, wake_tenant
 
 
 BASE_DIR = Path(__file__).resolve().parent
@@ -266,11 +266,11 @@ SEED_MARKETPLACE_ITEMS = [
 ]
 
 DEFAULT_CONFIG = {
-    "latest_version": "2.1.3",
-    "release_notes": "ANDROMEDA OS v2.1.3: 8 Power Slash Workflows (/grill-me, /plan, /boost, /goal, /teamwork, /schedule, /learn, /compact) across Guide, Mascot, Labs & Mobile PWA (50 tools), FTS5 Episodic Memory + 3-format RL Trajectory Exporter (Atropos, ShareGPT, OpenAI JSONL), Parallel Git Worktrees multi-agent isolation in Org & Swarm, and verified Landing Benchmarks.",
-    "win_url": f"{GITHUB_RELEASES}/latest/download/ANDROMEDA-OS-Setup-2.1.3.exe",
-    "linux_url": f"{GITHUB_RELEASES}/latest/download/ANDROMEDA-OS-2.1.3.AppImage",
-    "mac_url": f"{GITHUB_RELEASES}/latest/download/ANDROMEDA-OS-2.1.3.dmg",
+    "latest_version": "2.1.4",
+    "release_notes": "ANDROMEDA OS v2.1.4: 6-Stage Massive Swarm Harness (/swarm-scale, 5 SQL tables, atomic lease queue, work stealing & Git Worktrees, 51 tools), 100% Andromeda OS icons across taskbar/dock/tray, Heretic Abliteration & pre-abliterated Cyber Lab, Ling-3.3-flash + Remote vLLM 0.36.0 (OpenAI & Anthropic /v1/messages), Blood Browser BYO HTTP/SOCKS5 Proxy, and Sandstorm-style Cloud Auto-Sleep/Wake-on-Demand.",
+    "win_url": f"{GITHUB_RELEASES}/latest/download/ANDROMEDA-OS-Setup-2.1.4.exe",
+    "linux_url": f"{GITHUB_RELEASES}/latest/download/ANDROMEDA-OS-2.1.4.AppImage",
+    "mac_url": f"{GITHUB_RELEASES}/latest/download/ANDROMEDA-OS-2.1.4.dmg",
     "stripe_secret_key": os.environ.get("STRIPE_SECRET_KEY", ""),
     "stripe_webhook_secret": os.environ.get("STRIPE_WEBHOOK_SECRET", ""),
     "stripe_price_pro": os.environ.get("STRIPE_PRICE_PRO", ""),
@@ -2465,7 +2465,7 @@ async function loadAll() {{
     document.getElementById('kMrr').textContent = '$' + d.totalMrrUsd;
     document.getElementById('kClients').textContent = String(d.activeClients);
     document.getElementById('kCloud').textContent = String(d.instances.length);
-    document.getElementById('kVer').textContent = 'v' + (d.config.latest_version || '2.1.3');
+    document.getElementById('kVer').textContent = 'v' + (d.config.latest_version || '2.1.4');
 
     const tb = document.getElementById('tenantsBody');
     tb.replaceChildren();
@@ -2840,6 +2840,11 @@ class AndromedaWebHandler(BaseHTTPRequestHandler):
                 return
             self._send_json(200, {"ok": True, "emails": list_outbox_emails(DB_PATH, 50)})
             return
+        if path == "/api/admin/cloud/runtime":
+            if not self._require_admin():
+                return
+            self._send_json(200, get_cloud_runtime_capabilities())
+            return
         if path == "/api/cloud/instances":
             if not self._require_admin():
                 return
@@ -3008,7 +3013,10 @@ class AndromedaWebHandler(BaseHTTPRequestHandler):
                 return
             st = control_instance(inst["slug"], "status")
             if st.get("status") != "active":
-                control_instance(inst["slug"], "start")
+                wake_tenant(inst["slug"])
+                with _db() as conn:
+                    conn.execute("UPDATE cloud_instances SET status='online' WHERE slug=?", (inst["slug"],))
+            touch_tenant_activity(inst["slug"])
             self._send_json(200, {
                 "ok": True,
                 "mode": "cloud",
@@ -3333,6 +3341,30 @@ class AndromedaWebHandler(BaseHTTPRequestHandler):
             self._send_json(200, {"ok": em_res.get("ok", False), "emailDelivery": em_res})
             return
 
+        if path == "/api/admin/cloud/sleep-idle":
+            if not self._require_admin():
+                return
+            idle_min = float(body.get("idleMinutes", 30.0) or 30.0)
+            sl_res = pause_idle_tenants(idle_minutes=idle_min)
+            if sl_res.get("slept"):
+                with _db() as conn:
+                    for s_slug in sl_res["slept"]:
+                        conn.execute("UPDATE cloud_instances SET status='sleeping' WHERE slug=?", (s_slug,))
+            self._send_json(200, sl_res)
+            return
+        if path == "/api/admin/cloud/wake":
+            if not self._require_admin():
+                return
+            w_slug = str(body.get("slug") or "").strip().lower()
+            if not w_slug:
+                self._send_json(400, {"ok": False, "error": "slug required"})
+                return
+            wk_res = wake_tenant(w_slug)
+            if wk_res.get("ok"):
+                with _db() as conn:
+                    conn.execute("UPDATE cloud_instances SET status='online' WHERE slug=?", (w_slug,))
+            self._send_json(200 if wk_res.get("ok") else 404, wk_res)
+            return
         if path == "/api/admin/email/test":
             if not self._require_admin():
                 return

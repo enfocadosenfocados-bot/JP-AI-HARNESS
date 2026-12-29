@@ -666,7 +666,7 @@ def render_mobile_dashboard_html() -> str:
       <div class="card">
         <h2>Guía Maestro + Voz (50 Herramientas)</h2>
         <button id="micBtn" type="button" class="voice">Hablar con Andromeda (Voz)</button>
-        <div id="voiceStatus" class="muted" style="margin-bottom:8px;">Streaming SSE en vivo + 50 herramientas + 8 comandos slash</div>
+        <div id="voiceStatus" class="muted" style="margin-bottom:8px;">Streaming SSE en vivo + 51 herramientas + 9 comandos slash</div>
         <audio id="voiceAudio" controls style="width:100%;display:none;margin-bottom:8px;"></audio>
         <div id="guideChat" class="chatbox"></div>
         <div id="guideChips" class="chips"></div>

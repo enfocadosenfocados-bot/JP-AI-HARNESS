@@ -98,6 +98,8 @@ from freefall.skill_learner import (
     list_learned_skills,
 )
 from freefall.blood_browser_engine import (
+    get_blood_proxy_config,
+    set_blood_proxy_config,
     ensure_blood_browser_skill,
     get_blood_browser_status,
     run_blood_action,
@@ -1224,6 +1226,32 @@ class FreefallWinHandler(BaseHTTPRequestHandler):
             rp = (qs_w.get("repoPath") or [""])[0]
             self._send_json(200, list_worktrees(rp))
             return
+        if self.path.startswith("/swarm/massive/runs"):
+            from freefall.massive_swarm_harness import list_massive_swarms
+
+            self._send_json(200, list_massive_swarms())
+            return
+        if self.path.startswith("/swarm/massive/status"):
+            from freefall.massive_swarm_harness import get_massive_swarm_status
+
+            qs_sw = parse_qs(urlparse(self.path).query)
+            rid = (qs_sw.get("runId") or [""])[0]
+            res_sw = get_massive_swarm_status(rid)
+            self._send_json(200 if res_sw.get("ok") else 404, res_sw)
+            return
+        if self.path == "/cyber-lab/heretic/status":
+            from freefall.cybersecurity_lab import get_heretic_status
+
+            self._send_json(200, get_heretic_status())
+            return
+        if self.path == "/openmodel/vllm/status":
+            from freefall.openmodel_manager import get_vllm_status
+
+            self._send_json(200, get_vllm_status())
+            return
+        if self.path == "/blood-browser/proxy":
+            self._send_json(200, get_blood_proxy_config())
+            return
         self._send_json(404, {"ok": False, "error": "Not found"})
 
     def do_POST(self):  # noqa: N802
@@ -1981,19 +2009,23 @@ class FreefallWinHandler(BaseHTTPRequestHandler):
                 return
             self._send_json(200, openai_chat_completions(body))
             return
-        if self.path == "/blood-browser/run":
-            self._send_json(
-                200,
-                run_blood_action(
-                    action=str(body.get("action", "markdown")),
-                    url=str(body.get("url", "")),
-                    spec=str(body.get("spec", "")),
-                    script=str(body.get("script", "")),
-                    full_page=bool(body.get("fullPage", False)),
-                    main_only=bool(body.get("mainOnly", True)),
-                    timeout=int(body.get("timeout", 25) or 25),
-                ),
+        if self.path in ("/blood-browser/run", "/blood-browser/action"):
+            bb_res = run_blood_action(
+                action=str(body.get("action", "markdown")),
+                url=str(body.get("url", "")),
+                spec=str(body.get("spec", "")),
+                script=str(body.get("script", "")),
+                full_page=bool(body.get("fullPage", False)),
+                main_only=bool(body.get("mainOnly", True)),
+                timeout=int(body.get("timeout", 25) or 25),
+                proxy_url=body.get("proxyUrl") if "proxyUrl" in body else None,
+                no_proxy=str(body.get("noProxy", "")),
             )
+            self._send_json(int(bb_res.get("statusCode") or 200), bb_res)
+            return
+        if self.path == "/blood-browser/proxy":
+            pr_res = set_blood_proxy_config(str(body.get("proxyUrl", "")), str(body.get("noProxy", "")))
+            self._send_json(int(pr_res.get("statusCode") or 200), pr_res)
             return
         if self.path == "/blood-browser/daemon":
             act = str(body.get("action", "start")).lower()
@@ -2230,6 +2262,65 @@ class FreefallWinHandler(BaseHTTPRequestHandler):
                     delete_branch=bool(body.get("deleteBranch", True)),
                 ),
             )
+            return
+        if self.path == "/swarm/massive/start":
+            from freefall.massive_swarm_harness import start_massive_swarm
+
+            res_ms = start_massive_swarm(
+                goal=str(body.get("goal") or ""),
+                lead_model=str(body.get("leadModel") or "auto"),
+                helper_model=str(body.get("helperModel") or "auto"),
+                crews_count=int(body.get("crewsCount", 2) or 2),
+                helpers_per_crew=int(body.get("helpersPerCrew", 2) or 2),
+                max_workers=int(body.get("maxWorkers", 4) or 4),
+                repo_path=str(body.get("repoPath") or ""),
+                verify_command=str(body.get("verifyCommand") or ""),
+                lease_sec=int(body.get("leaseSec", 120) or 120),
+                language=str(body.get("language") or "es"),
+                statements_override=body.get("statementsOverride") if isinstance(body.get("statementsOverride"), list) else None,
+                async_run=bool(body.get("asyncRun", True)),
+            )
+            self._send_json(200 if res_ms.get("ok") else 400, res_ms)
+            return
+        if self.path == "/swarm/massive/stop":
+            from freefall.massive_swarm_harness import stop_massive_swarm
+
+            self._send_json(200, stop_massive_swarm(str(body.get("runId") or "")))
+            return
+        if self.path == "/swarm/massive/delete":
+            from freefall.massive_swarm_harness import delete_massive_swarm
+
+            self._send_json(200, delete_massive_swarm(str(body.get("runId") or "")))
+            return
+        if self.path == "/swarm/massive/requeue":
+            from freefall.massive_swarm_harness import requeue_expired_claims
+
+            self._send_json(200, requeue_expired_claims(str(body.get("runId") or "")))
+            return
+        if self.path == "/cyber-lab/heretic/plan":
+            from freefall.cybersecurity_lab import build_heretic_plan
+
+            hp_res = build_heretic_plan(
+                hf_model_id=str(body.get("hfModelId") or ""),
+                preset=str(body.get("preset") or "default"),
+                output_dir=str(body.get("outputDir") or ""),
+            )
+            self._send_json(int(hp_res.get("statusCode") or 200), hp_res)
+            return
+        if self.path == "/openmodel/vllm/connect":
+            from freefall.openmodel_manager import connect_vllm_server
+
+            vc_res = connect_vllm_server(
+                base_url=str(body.get("baseUrl") or ""),
+                api_key=str(body.get("apiKey") or ""),
+                api_protocol=str(body.get("apiProtocol") or "auto"),
+            )
+            self._send_json(int(vc_res.get("statusCode") or 200), vc_res)
+            return
+        if self.path == "/openmodel/vllm/disconnect":
+            from freefall.openmodel_manager import disconnect_vllm_server
+
+            self._send_json(200, disconnect_vllm_server())
             return
         self._send_json(404, {"ok": False, "error": "Not found"})
 
