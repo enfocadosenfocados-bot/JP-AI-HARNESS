@@ -16,9 +16,12 @@ import hmac
 import html as html_lib
 import json
 import os
+import re
 import secrets
 import sqlite3
-from email_service import ensure_outbox_table, list_outbox_emails, send_welcome_license_email
+import threading
+import time
+from email_service import ensure_outbox_table, list_outbox_emails, send_portal_access_email, send_welcome_license_email
 import urllib.error
 import urllib.parse
 import urllib.request
@@ -39,17 +42,27 @@ except ImportError:
 BASE_DIR = Path(__file__).resolve().parent
 DB_PATH = BASE_DIR / "andromeda_saas.db"
 LICENSE_SECRET = os.environ.get("ANDROMEDA_LICENSE_SECRET", "andromeda-os-hmac-v1-signing-secret")
-ADMIN_KEY = os.environ.get("ANDROMEDA_ADMIN_KEY", "andromeda-admin-2026")
+ADMIN_KEY = os.environ.get("ANDROMEDA_ADMIN_KEY", "").strip()
+ADMIN_HOST = os.environ.get("ANDROMEDA_ADMIN_HOST", "admin.andromeda-os.com").strip().lower()
 PUBLIC_HOST = os.environ.get("ANDROMEDA_PUBLIC_HOST", "77.216.162.95")
 GITHUB_REPO = "https://github.com/enfocadosenfocados-bot/JP-AI-HARNESS"
 GITHUB_RELEASES = f"{GITHUB_REPO}/releases"
 MOBILE_PWA_URL = os.environ.get("ANDROMEDA_MOBILE_URL", "https://app.andromeda-os.com/mobile")
 MAX_BODY_BYTES = 262_144  # 256 KB
 
+_ADMIN_LOCK = threading.Lock()
+_ADMIN_FAILS: dict[str, list[float]] = {}
+_PORTAL_REQ_LOCK = threading.Lock()
+_PORTAL_LINK_REQS: dict[str, list[float]] = {}
+_RATE_WINDOW_SEC = 900.0
+_RATE_MAX_ATTEMPTS = 5
+_SIMPLE_EMAIL_RE = re.compile(r"^[^@\s]+@[^@\s]+\.[^@\s]+$")
+
 ALLOWED_CORS_ORIGINS = {
     "https://andromeda-os.com",
     "https://www.andromeda-os.com",
     "https://app.andromeda-os.com",
+    f"https://{ADMIN_HOST}",
     f"http://{PUBLIC_HOST}:4880",
     "http://127.0.0.1:4880",
     "http://localhost:4880",
@@ -767,10 +780,13 @@ html{scroll-behavior:smooth}
 body{margin:0;background:radial-gradient(ellipse 80% 50% at 20% -5%,rgba(56,189,248,.18),transparent 60%),radial-gradient(ellipse 65% 45% at 85% 5%,rgba(52,211,153,.13),transparent 55%),var(--bg);color:var(--text);font-family:'Plus Jakarta Sans',system-ui,-apple-system,sans-serif;line-height:1.55;min-height:100vh}
 header{display:flex;justify-content:space-between;align-items:center;padding:15px 32px;border-bottom:1px solid var(--border);background:rgba(4,7,17,.78);position:sticky;top:0;z-index:30;backdrop-filter:blur(16px);flex-wrap:wrap;gap:12px;transition:box-shadow .2s ease,background-color .2s ease}
 header.scrolled{background:rgba(4,7,17,.94);box-shadow:0 12px 32px rgba(0,0,0,.45)}
-.logo{font-family:'Space Grotesk',sans-serif;font-weight:700;font-size:19px;letter-spacing:1.1px;text-decoration:none;background:linear-gradient(90deg,var(--accent-2),var(--accent),#a5b4fc);-webkit-background-clip:text;-webkit-text-fill-color:transparent;white-space:nowrap}
-nav{display:flex;align-items:center;gap:18px;flex-wrap:wrap}
-nav a{color:#cbd5e1;text-decoration:none;font-size:13.5px;font-weight:600;transition:color .15s ease}
-nav a:hover,nav a[aria-current="page"]{color:var(--accent)}
+.logo{font-family:'Space Grotesk',sans-serif;font-weight:700;font-size:19px;letter-spacing:1.1px;text-decoration:none;background:linear-gradient(90deg,var(--accent-2),var(--accent),#a5b4fc);-webkit-background-clip:text;-webkit-text-fill-color:transparent;white-space:nowrap;flex-shrink:0}
+nav{display:flex;align-items:center;gap:16px;flex-wrap:wrap}
+nav a{color:#cbd5e1;text-decoration:none;font-size:13.5px;font-weight:600;white-space:nowrap;padding-bottom:3px;border-bottom:2px solid transparent;transition:color .15s ease,border-color .15s ease}
+nav a:hover{color:var(--accent)}
+nav a[aria-current="page"]{color:var(--accent);border-bottom-color:var(--accent)}
+@media (min-width:960px){header{flex-wrap:nowrap}nav{flex-wrap:nowrap;gap:18px}}
+@media (forced-colors:active){nav a[aria-current="page"]{border-bottom-color:Highlight}}
 .wrap{max-width:1180px;margin:0 auto;padding:44px 20px}
 .btn{display:inline-flex;align-items:center;justify-content:center;gap:7px;padding:11px 20px;border-radius:11px;text-decoration:none;font-weight:700;font-size:14px;cursor:pointer;border:0;transition:transform .15s ease,opacity .15s ease,border-color .15s ease}
 @media (prefers-reduced-motion: no-preference){.btn:hover{transform:translateY(-1px)}}
@@ -813,8 +829,20 @@ details.faq-item summary::-webkit-details-marker{display:none}
 details.faq-item summary::after{content:'+';color:var(--accent);font-size:18px}
 details.faq-item[open] summary::after{content:'−'}
 details.faq-item p{margin:10px 0 0;font-size:13.5px;color:var(--muted)}
+details.adv-disclosure{background:var(--surface);border:1px solid var(--border);border-radius:14px;padding:14px 18px}
+details.adv-disclosure>summary{list-style:none;cursor:pointer;font-weight:700;font-size:13.5px;color:#cbd5e1;display:flex;align-items:center;gap:8px}
+details.adv-disclosure>summary::-webkit-details-marker{display:none}
+details.adv-disclosure>summary::before{content:"";inline-size:1em;block-size:1em;flex-shrink:0;background-color:currentColor;mask:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2.6' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E") no-repeat center/contain;rotate:-90deg}
+details.adv-disclosure[open]>summary::before{rotate:0deg}
+details.adv-disclosure::details-content{interpolate-size:allow-keywords;overflow:clip;contain:layout}
+details.adv-disclosure:not([open])::details-content{block-size:0}
+@media (prefers-reduced-motion: no-preference){
+  details.adv-disclosure>summary::before{transition:rotate .2s ease}
+  details.adv-disclosure::details-content{transition:block-size,content-visibility,display;transition-duration:.25s;transition-timing-function:ease-in-out;transition-behavior:allow-discrete}
+}
+.warn-box{background:rgba(120,53,15,.28);border:1px solid rgba(245,158,11,.45);border-radius:10px;padding:10px 14px;color:#fde68a;font-size:12.5px;line-height:1.5;margin:12px 0}
 .skip-link:focus-visible{position:fixed;top:12px;left:12px;z-index:100;background:var(--accent);color:#041016;padding:10px 16px;border-radius:10px;font-weight:800;text-decoration:none;outline:2px solid #fff;outline-offset:2px}
-.lang-switch{display:inline-flex;align-items:center;background:#0c1426;border:1px solid rgba(56,189,248,.28);border-radius:999px;padding:3px;gap:2px}
+.lang-switch{display:inline-flex;align-items:center;background:#0c1426;border:1px solid rgba(56,189,248,.28);border-radius:999px;padding:3px;gap:2px;flex-shrink:0}
 .lang-btn{display:inline-flex;align-items:center;justify-content:center;min-width:34px;min-height:28px;padding:3px 9px;border-radius:999px;font-size:11.5px;font-weight:800;letter-spacing:.4px;color:#94a3b8;text-decoration:none;transition:background-color .15s ease,color .15s ease}
 .lang-btn:hover{color:#fff}
 .lang-btn.active{background:var(--accent);color:#041016}
@@ -981,7 +1009,6 @@ def _header(
         "faq": "FAQ",
         "download": "Descargar App" if es else "Download App",
         "portal": "Mi Portal" if es else "My Portal",
-        "admin": "Admin",
     }
     return f"""<a href="#main-content" class="skip-link visually-hidden">{skip_txt}</a>
 <header>
@@ -993,7 +1020,6 @@ def _header(
     <a href="/#faq">{labels["faq"]}</a>
     <a href="/download"{_ac("download")}>{labels["download"]}</a>
     <a href="/portal"{_ac("portal")}>{labels["portal"]}</a>
-    <a href="/admin"{_ac("admin")}>{labels["admin"]}</a>
     <div class="lang-switch" role="group" aria-label="{lang_label}">
       <a href="{en_href}" lang="en" hreflang="en" class="{en_cls}"{en_cur}>EN</a>
       <a href="{es_href}" lang="es" hreflang="es" class="{es_cls}"{es_cur}>ES</a>
@@ -1525,19 +1551,25 @@ def render_download_html(nonce: str, lang: str = "en") -> str:
             "lin_b": "⬇ Descargar para Linux",
             "mob_ba": "📱 ACCESO DESDE EL CELULAR (PWA)",
             "mob_h": "Controla y habla con tus bots desde tu teléfono",
-            "mob_p": 'Abre este enlace en tu celular y pulsa <strong>"Agregar a pantalla de inicio"</strong> para usarlo como app nativa HTTPS.',
+            "mob_p": 'Abre este enlace en iOS o Android y pulsa <strong>"Agregar a pantalla de inicio"</strong> para usarlo como app nativa HTTPS.',
+            "mob_note": "Para vincular tus bots privados y Cloud 24/7, escanea tu QR personal desde la App (<strong>Ajustes → Mobile</strong>) o en <strong>Mi Portal</strong>.",
             "mob_qr": "Código QR Móvil PWA",
             "mob_b": "Abrir Panel Móvil →",
-            "vps_ba": "🖥️ INSTALACIÓN EN VPS (1 LÍNEA)",
-            "vps_h": "Despliegue 24/7 en tu propio servidor",
-            "vps_p": "Ubuntu 22.04 / 24.04 — instala Ollama, Rust, 44 herramientas IA, Plugins &amp; Skills y este portal.",
+            "cloud_ba": "☁️ CLOUD 24/7 (SIN SERVIDORES)",
+            "cloud_h": "Mantén tus bots activos 24/7 sin tocar terminal",
+            "cloud_p": "¿Ya instalaste la App en Windows, macOS o Linux y quieres que tus bots trabajen con tu PC apagado? Activa una instancia dedicada <strong>Cloud Hosted 24/7 ($79/mes)</strong> en 1 clic — sin VPS ni comandos.",
+            "cloud_cta": "Lanzar Cloud 24/7 →",
+            "cloud_portal": "Abrir Mi Portal",
+            "vps_sum": "Avanzado / Desarrolladores: Auto-alojar en tu propio servidor Linux Ubuntu (solo SSH)",
+            "vps_warn": "Solo para servidores Linux Ubuntu 22.04 / 24.04 vía SSH. No ejecutes este comando en Windows ni macOS — usa los instaladores de arriba o Cloud Hosted 24/7.",
+            "vps_p": "Instala Ollama, Rust, 44 herramientas IA, Plugins &amp; Skills y tu puente privado en una VPS Ubuntu propia.",
             "vps_copy": "Copiar comando",
             "vps_gh": "Ver releases en GitHub →",
             "foot": "© 2026 ANDROMEDA OS · Actualizaciones verificadas vía <code>/api/releases/latest</code>",
         }
     else:
         c = {
-            "title": f"Download ANDROMEDA OS v{v} — Desktop + Mobile PWA + VPS",
+            "title": f"Download ANDROMEDA OS v{v} — Desktop + Mobile PWA + Cloud 24/7",
             "badge": f"DOWNLOAD CENTER · v{v}",
             "h1": "Lightweight download for ANDROMEDA OS",
             "sub": f"Packaged native installers from GitHub Releases (bundled with Rust <code>lean-ctx</code> and Blood Browser). {notes}",
@@ -1550,11 +1582,17 @@ def render_download_html(nonce: str, lang: str = "en") -> str:
             "mob_ba": "📱 MOBILE VOICE ACCESS (HTTPS PWA)",
             "mob_h": "Control and talk to your bots from your phone",
             "mob_p": 'Open this link on iOS or Android and tap <strong>"Add to Home Screen"</strong> to install as an app.',
+            "mob_note": "To link your private bots and Cloud 24/7 workspace, scan your personal QR code inside the Desktop App (<strong>Settings → Mobile</strong>) or <strong>My Portal</strong>.",
             "mob_qr": "Mobile PWA QR Code",
             "mob_b": "Open Mobile App →",
-            "vps_ba": "🖥️ 1-LINE VPS INSTALLER",
-            "vps_h": "Self-host 24/7 on your own Linux server",
-            "vps_p": "Ubuntu 22.04 / 24.04 — installs Ollama, Rust, 44 AI tools, Plugins &amp; Skills, and this portal.",
+            "cloud_ba": "☁️ CLOUD HOSTED 24/7 (ZERO SERVERS)",
+            "cloud_h": "Keep your bots running 24/7 with zero terminal",
+            "cloud_p": "Already installed the Desktop App on Windows, macOS, or Linux and want your bots working while your PC is off? Launch a dedicated <strong>Cloud Hosted 24/7 ($79/mo)</strong> instance in 1 click — zero VPS or setup commands.",
+            "cloud_cta": "Launch Cloud 24/7 →",
+            "cloud_portal": "Open My Portal",
+            "vps_sum": "Advanced / Developers: Self-host on your own Ubuntu Linux VPS (SSH only)",
+            "vps_warn": "For Ubuntu 22.04 / 24.04 Linux servers over SSH only. Do NOT run this command on Windows or macOS — use the Desktop installers above or Cloud Hosted 24/7.",
+            "vps_p": "Installs Ollama, Rust, 44 AI tools, Plugins &amp; Skills, and your private bridge on your own Ubuntu VPS.",
             "vps_copy": "Copy command",
             "vps_gh": "View GitHub Releases →",
             "foot": "© 2026 ANDROMEDA OS · Verified updates via <code>/api/releases/latest</code>",
@@ -1592,11 +1630,12 @@ def render_download_html(nonce: str, lang: str = "en") -> str:
     </div>
   </div>
 
-  <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(300px,1fr));gap:18px">
+  <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(300px,1fr));gap:18px;margin-bottom:22px">
     <div class="card">
       <span class="badge">{c['mob_ba']}</span>
       <h3 style="margin:0">{c['mob_h']}</h3>
       <p style="font-size:13px;color:#94a3b8;margin:0">{c['mob_p']}</p>
+      <p style="font-size:12.5px;color:#cbd5e1;margin:0">{c['mob_note']}</p>
       <div style="display:flex;align-items:center;gap:16px;flex-wrap:wrap;margin-top:8px">
         <div style="background:#fff;padding:10px;border-radius:12px;display:inline-flex" role="img" aria-label="{c['mob_qr']}">
           <svg width="88" height="88" viewBox="0 0 21 21" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
@@ -1610,17 +1649,29 @@ def render_download_html(nonce: str, lang: str = "en") -> str:
         </div>
       </div>
     </div>
-    <div class="card">
-      <span class="badge">{c['vps_ba']}</span>
-      <h3 style="margin:0">{c['vps_h']}</h3>
-      <p style="font-size:13px;color:#94a3b8;margin:0">{c['vps_p']}</p>
-      <code id="vpsCmd" style="display:block;padding:12px;word-break:break-all">{html_lib.escape(vps_cmd)}</code>
-      <div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:6px">
+    <div class="card" style="border-color:rgba(52,211,153,.35)">
+      <span class="badge">{c['cloud_ba']}</span>
+      <h3 style="margin:0">{c['cloud_h']}</h3>
+      <p style="font-size:13.5px;color:#cbd5e1;margin:0;flex:1">{c['cloud_p']}</p>
+      <div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:8px">
+        <a class="btn btn-primary btn-sm" href="/#pricing">{c['cloud_cta']}</a>
+        <a class="btn btn-ghost btn-sm" href="/portal">{c['cloud_portal']}</a>
+      </div>
+    </div>
+  </div>
+
+  <details class="adv-disclosure" id="advVpsDetails">
+    <summary>{c['vps_sum']}</summary>
+    <div style="padding-top:10px">
+      <div class="warn-box"><strong>⚠️ SSH Only:</strong> {c['vps_warn']}</div>
+      <p style="font-size:13px;color:#94a3b8;margin:0 0 10px">{c['vps_p']}</p>
+      <code id="vpsCmd" style="display:block;padding:12px;word-break:break-all;margin-bottom:10px">{html_lib.escape(vps_cmd)}</code>
+      <div style="display:flex;gap:8px;flex-wrap:wrap">
         <button type="button" class="btn btn-primary btn-sm" id="copyVpsBtn">{c['vps_copy']}</button>
         <a class="btn btn-ghost btn-sm" href="{GITHUB_RELEASES}" target="_blank" rel="noreferrer">{c['vps_gh']}</a>
       </div>
     </div>
-  </div>
+  </details>
 </main>
 <footer>{c['foot']}</footer>
 <script nonce="{nonce}">
@@ -1629,7 +1680,7 @@ const ua = navigator.userAgent.toLowerCase();
 const osId = ua.includes('win') ? 'card-win' : (ua.includes('mac') ? 'card-mac' : 'card-linux');
 const osCard = document.getElementById(osId);
 if (osCard) osCard.style.borderColor = '#34d399';
-document.getElementById('copyVpsBtn').addEventListener('click', (e) => {{
+document.getElementById('copyVpsBtn')?.addEventListener('click', (e) => {{
   navigator.clipboard?.writeText(document.getElementById('vpsCmd').textContent);
   e.currentTarget.textContent = {json.dumps(copied_lbl, ensure_ascii=False)};
 }});
@@ -1642,7 +1693,10 @@ def render_portal_html(nonce: str, lang: str = "en", token_param: str = "") -> s
     t_js = {
         "sending": "Enviando..." if es else "Sending...",
         "resent": "Correo reenviado ✓" if es else "Email resent ✓",
-        "queued": "Correo guardado en cola (configura Resend en /admin)" if es else "Email queued (configure Resend in /admin)",
+        "queued": "Correo en cola — inténtalo de nuevo en unos minutos o contacta a soporte." if es else "Email queued — please try again shortly or contact support.",
+        "linkSending": "Enviando enlace..." if es else "Sending link...",
+        "linkSent": "Si existe una suscripción activa con ese correo, enviamos tu enlace personal del Portal. Revisa tu bandeja de entrada." if es else "If an active subscription matches that email, we have sent your personal portal link. Check your inbox.",
+        "linkErr": "No pudimos procesar la solicitud. Intenta de nuevo." if es else "Could not process the request. Please try again.",
         "errPrefix": "Error: ",
         "loadDevErr": "No se pudieron cargar los dispositivos" if es else "Unable to load devices",
         "activeDev": "Dispositivos activos: " if es else "Active Devices: ",
@@ -1673,10 +1727,16 @@ def render_portal_html(nonce: str, lang: str = "en", token_param: str = "") -> s
             "title": "Mi Portal — ANDROMEDA OS",
             "badge": "PORTAL DEL CLIENTE",
             "h1": "Tu Licencia, Descargas y Cloud 24/7",
-            "login_h": "Ingresa tu token de acceso",
-            "login_p": "Recibiste tu enlace personal al activar tu plan. Pégalo aquí para abrir tu portal.",
-            "tok_l": "Token de acceso", "tok_ph": "token de acceso",
+            "login_h": "Recibe tu enlace personal del Portal",
+            "login_p": "Ingresa el correo con el que activaste tu plan y te enviaremos un enlace seguro para abrir tu portal al instante.",
+            "ml_l": "Correo de compra", "ml_ph": "Tu correo de compra",
+            "ml_e": "Ingresa un correo válido.", "ml_b": "Enviar mi enlace del Portal",
+            "tok_sum": "¿Ya tienes tu token de acceso?",
+            "tok_l": "Token de acceso", "tok_ph": "Pega tu token de acceso",
             "tok_e": "Ingresa un token de acceso válido.", "tok_b": "Entrar a mi Portal",
+            "prev1_t": "Licencia y Descargas", "prev1_d": "Clave ANDR-... copiable, reenvío de correo e instaladores Windows, macOS y Linux.",
+            "prev2_t": "Control Anti-Piratería", "prev2_d": "Administra tus equipos activos, revoca dispositivos y rota claves filtradas en 1 clic.",
+            "prev3_t": "Cloud 24/7 y Agency", "prev3_d": "Lanza o reinicia tu instancia dedicada, abre el Móvil PWA y emite sub-licencias de clientes.",
             "sub_b": "SUSCRIPCIÓN", "key_l": "Tu clave de licencia:",
             "copy_b": "Copiar licencia", "resend_b": "Reenviar correo",
             "dl_b": "DESCARGA &amp; ACTIVACIÓN", "dl_h": "Instala ANDROMEDA OS",
@@ -1688,7 +1748,7 @@ def render_portal_html(nonce: str, lang: str = "en", token_param: str = "") -> s
             "ag_b": "🏢 AGENCY MULTI-TENANT (HASTA 25 SUB-LICENCIAS)",
             "ag_p": "Genera claves aisladas <code>ANDR-CLIENT-...</code> para tus clientes.",
             "ag_nl": "Nombre del cliente", "ag_np": "Cliente Studio", "ag_ne": "Requerido.",
-            "ag_el": "Correo del cliente", "ag_ep": "correo@cliente.com", "ag_ee": "Correo inválido.",
+            "ag_el": "Correo del cliente", "ag_ep": "Correo del cliente", "ag_ee": "Correo inválido.",
             "ag_btn": "Crear Sub-Licencia",
         }
     else:
@@ -1696,10 +1756,16 @@ def render_portal_html(nonce: str, lang: str = "en", token_param: str = "") -> s
             "title": "My Portal — ANDROMEDA OS",
             "badge": "CUSTOMER PORTAL",
             "h1": "Your License, Downloads & Cloud 24/7",
-            "login_h": "Enter your access token",
-            "login_p": "We emailed your personal portal link when your plan was activated. Paste your token below to continue.",
-            "tok_l": "Access token", "tok_ph": "access token",
+            "login_h": "Get your personal Portal link",
+            "login_p": "Enter the email used at checkout and we will send you a secure direct link to open your portal immediately.",
+            "ml_l": "Purchase email", "ml_ph": "Your purchase email",
+            "ml_e": "Enter a valid email address.", "ml_b": "Email me my Portal Link",
+            "tok_sum": "Already have your access token?",
+            "tok_l": "Access token", "tok_ph": "Paste your access token",
             "tok_e": "Enter a valid access token.", "tok_b": "Open My Portal",
+            "prev1_t": "License &amp; Downloads", "prev1_d": "Copy your ANDR-... key, resend receipt emails, and download Windows, macOS &amp; Linux installers.",
+            "prev2_t": "Anti-Piracy Seat Control", "prev2_d": "See bound devices, revoke individual seats, and rotate leaked keys in 1 click.",
+            "prev3_t": "Cloud 24/7 &amp; Agency", "prev3_d": "Launch or restart your dedicated 24/7 instance, open Mobile PWA, and issue client sub-licenses.",
             "sub_b": "SUBSCRIPTION", "key_l": "Your license key:",
             "copy_b": "Copy license", "resend_b": "Resend email",
             "dl_b": "DOWNLOAD &amp; ACTIVATION", "dl_h": "Install ANDROMEDA OS",
@@ -1711,7 +1777,7 @@ def render_portal_html(nonce: str, lang: str = "en", token_param: str = "") -> s
             "ag_b": "🏢 AGENCY MULTI-TENANT (UP TO 25 SUB-LICENSES)",
             "ag_p": "Issue isolated <code>ANDR-CLIENT-...</code> keys for your clients.",
             "ag_nl": "Client name", "ag_np": "Client Studio", "ag_ne": "Required.",
-            "ag_el": "Client email", "ag_ep": "client@company.com", "ag_ee": "Invalid email.",
+            "ag_el": "Client email", "ag_ep": "Client email address", "ag_ee": "Invalid email.",
             "ag_btn": "Issue Sub-License",
         }
 
@@ -1725,17 +1791,35 @@ def render_portal_html(nonce: str, lang: str = "en", token_param: str = "") -> s
   <span class="badge">{c['badge']}</span>
   <h1 id="main-content" tabindex="-1" style="font-family:'Space Grotesk',sans-serif;margin:6px 0 18px">{c['h1']}</h1>
 
-  <div class="card" id="loginCard" style="max-width:540px;display:none">
+  <div class="card" id="loginCard" style="max-width:560px;display:none">
     <h3 style="margin:0">{c['login_h']}</h3>
-    <p style="font-size:13px;color:#94a3b8;margin:0">{c['login_p']}</p>
-    <form id="portalLoginForm" novalidate>
+    <p style="font-size:13.5px;color:#94a3b8;margin:0">{c['login_p']}</p>
+    <form id="magicLinkForm" novalidate>
       <div class="field" style="margin-top:8px">
-        <label for="tokInput">{c['tok_l']}</label>
-        <input id="tokInput" type="text" required minlength="6" autocomplete="off" data-error="tokErr" placeholder="{c['tok_ph']}">
-        <div id="tokErr" class="error-msg"><span role="img" aria-label="Error">❌</span> {c['tok_e']}</div>
+        <label for="portalEmail">{c['ml_l']}</label>
+        <input id="portalEmail" name="email" type="email" required autocomplete="email" spellcheck="false" enterkeyhint="send" data-error="portalEmailErr" placeholder="{c['ml_ph']}">
+        <div id="portalEmailErr" class="error-msg"><span role="img" aria-label="Error">❌</span> {c['ml_e']}</div>
       </div>
-      <button type="submit" class="btn btn-primary btn-sm">{c['tok_b']}</button>
+      <button type="submit" class="btn btn-primary btn-sm" id="magicLinkBtn">{c['ml_b']}</button>
+      <div id="magicLinkMsg" role="status" aria-live="polite" style="font-size:13px;color:#34d399;margin-top:10px"></div>
     </form>
+    <details class="adv-disclosure" style="margin-top:10px;padding:12px 14px">
+      <summary>{c['tok_sum']}</summary>
+      <form id="portalLoginForm" novalidate style="padding-top:8px">
+        <div class="field" style="margin-top:4px">
+          <label for="tokInput">{c['tok_l']}</label>
+          <input id="tokInput" type="text" required minlength="6" autocomplete="off" spellcheck="false" enterkeyhint="go" data-error="tokErr" placeholder="{c['tok_ph']}">
+          <div id="tokErr" class="error-msg"><span role="img" aria-label="Error">❌</span> {c['tok_e']}</div>
+        </div>
+        <button type="submit" class="btn btn-ghost btn-sm">{c['tok_b']}</button>
+      </form>
+    </details>
+  </div>
+
+  <div id="portalPreview" style="display:none;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:14px;margin-top:20px">
+    <div class="card"><span class="badge">01</span><h3 style="margin:0;font-size:15.5px">{c['prev1_t']}</h3><p style="margin:0;font-size:13px;color:#94a3b8">{c['prev1_d']}</p></div>
+    <div class="card"><span class="badge">02</span><h3 style="margin:0;font-size:15.5px">{c['prev2_t']}</h3><p style="margin:0;font-size:13px;color:#94a3b8">{c['prev2_d']}</p></div>
+    <div class="card"><span class="badge">03</span><h3 style="margin:0;font-size:15.5px">{c['prev3_t']}</h3><p style="margin:0;font-size:13px;color:#94a3b8">{c['prev3_d']}</p></div>
   </div>
 
   <div id="portalBody" style="display:none;flex-direction:column;gap:18px">
@@ -1806,9 +1890,42 @@ def render_portal_html(nonce: str, lang: str = "en", token_param: str = "") -> s
 const T = {json.dumps(t_js, ensure_ascii=False)};
 const token = new URLSearchParams(location.search).get('token') || '';
 const loginCard = document.getElementById('loginCard');
+const portalPreview = document.getElementById('portalPreview');
 const portalBody = document.getElementById('portalBody');
 const cloudBody = document.getElementById('cloudBody');
 const subList = document.getElementById('subList');
+
+document.getElementById('magicLinkForm')?.addEventListener('submit', async (e) => {{
+  e.preventDefault();
+  const emInp = document.getElementById('portalEmail');
+  const msgEl = document.getElementById('magicLinkMsg');
+  const btn = document.getElementById('magicLinkBtn');
+  if (!emInp.checkValidity()) {{ emInp.reportValidity(); return; }}
+  btn.disabled = true;
+  msgEl.style.color = '#94a3b8';
+  msgEl.textContent = T.linkSending;
+  try {{
+    const rr = await fetch('/api/portal/request-link', {{
+      method: 'POST',
+      headers: {{ 'Content-Type': 'application/json' }},
+      body: JSON.stringify({{ email: emInp.value.trim() }})
+    }});
+    const rd = await rr.json();
+    if (rr.ok && rd.ok) {{
+      msgEl.style.color = '#34d399';
+      msgEl.textContent = T.linkSent;
+      emInp.value = '';
+    }} else {{
+      msgEl.style.color = '#fca5a5';
+      msgEl.textContent = rd.error || T.linkErr;
+    }}
+  }} catch (_err) {{
+    msgEl.style.color = '#fca5a5';
+    msgEl.textContent = T.linkErr;
+  }} finally {{
+    btn.disabled = false;
+  }}
+}});
 
 document.getElementById('portalLoginForm').addEventListener('submit', (e) => {{
   e.preventDefault();
@@ -1927,11 +2044,12 @@ function renderSubs(list) {{
 }}
 
 async function loadPortal() {{
-  if (!token) {{ loginCard.style.display = 'flex'; return; }}
+  if (!token) {{ loginCard.style.display = 'flex'; if (portalPreview) portalPreview.style.display = 'grid'; return; }}
   const r = await fetch('/api/portal?token=' + encodeURIComponent(token));
   const d = await r.json();
-  if (!d.ok) {{ loginCard.style.display = 'flex'; return; }}
+  if (!d.ok) {{ loginCard.style.display = 'flex'; if (portalPreview) portalPreview.style.display = 'grid'; return; }}
   loginCard.style.display = 'none';
+  if (portalPreview) portalPreview.style.display = 'none';
   portalBody.style.display = 'flex';
   const t = d.tenant;
   document.getElementById('pName').textContent = t.name + ' (' + t.email + ')';
@@ -2010,10 +2128,98 @@ document.getElementById('subForm').addEventListener('submit', async (e) => {{
 loadPortal();
 </script></body></html>"""
 
-def render_admin_html(nonce: str) -> str:
+def render_admin_html(nonce: str, lang: str = "en") -> str:
+    es = lang == "es"
+    cfg_pub = str((get_config().get("public_base_url") or "https://andromeda-os.com")).rstrip("/")
+    if es:
+        c = {
+            "title": "Consola Admin — ANDROMEDA OS",
+            "hdr": "Consola Admin",
+            "logout": "Cerrar sesión",
+            "gate_b": "ACCESO RESTRINGIDO",
+            "gate_h": "Iniciar sesión en Admin",
+            "gate_p": "Ingresa tu clave maestra de administración para gestionar clientes, licencias, instancias Cloud 24/7 y configuración comercial.",
+            "key_l": "Admin Key",
+            "key_ph": "Pega tu Admin Key",
+            "show": "Mostrar",
+            "hide": "Ocultar",
+            "signin": "Entrar a la Consola Admin",
+            "k_mrr": "MRR ACTIVO",
+            "k_cli": "CLIENTES ACTIVOS",
+            "k_cld": "INSTANCIAS CLOUD 24/7",
+            "k_ver": "ÚLTIMA VERSIÓN",
+            "tab_t": "Clientes &amp; Licencias",
+            "tab_c": "Instancias Cloud 24/7",
+            "tab_cfg": "Stripe, Hetzner &amp; Releases",
+            "h_new_t": "Emitir Licencia / Crear Cliente",
+            "t_name_ph": "Nombre del cliente",
+            "t_email_ph": "Correo del cliente",
+            "t_slug_ph": "SLUG",
+            "t_btn": "Generar Licencia",
+            "th_cli": "Cliente", "th_plan": "Plan", "th_st": "Estado", "th_mrr": "MRR", "th_lic": "Licencia", "th_act": "Acciones",
+            "h_prov": "Provisionar Instancia Cloud 24/7",
+            "c_slug_ph": "slug-cliente",
+            "c_btn": "Provisionar",
+            "th_slug": "Slug", "th_back": "Backend", "th_url": "URL", "th_ram": "RAM",
+            "h_cfg": "Configuración Comercial y Releases (Auto-Updater)",
+            "save_cfg": "Guardar Configuración",
+            "empty_key": "Ingresa tu Admin Key para entrar.",
+            "bad_key": "Clave inválida",
+            "suspend": "Suspender", "reactivate": "Reactivar", "restart": "Reiniciar", "delete": "Eliminar",
+            "no_inst": "Sin instancias provisionadas.", "saved": "Guardado ✓", "portal": "Portal",
+            "signing_in": "Verificando...", "h1": "Centro de Control SaaS",
+        }
+    else:
+        c = {
+            "title": "Admin Console — ANDROMEDA OS",
+            "hdr": "Admin Console",
+            "logout": "Sign Out",
+            "gate_b": "RESTRICTED ACCESS",
+            "gate_h": "Sign In to Admin Console",
+            "gate_p": "Enter your master administration key to manage customers, licenses, Cloud 24/7 instances, and billing settings.",
+            "key_l": "Admin Key",
+            "key_ph": "Paste your Admin Key",
+            "show": "Show",
+            "hide": "Hide",
+            "signin": "Sign In to Admin Console",
+            "k_mrr": "ACTIVE MRR",
+            "k_cli": "ACTIVE CUSTOMERS",
+            "k_cld": "CLOUD 24/7 INSTANCES",
+            "k_ver": "LATEST RELEASE",
+            "tab_t": "Customers &amp; Licenses",
+            "tab_c": "Cloud 24/7 Instances",
+            "tab_cfg": "Stripe, Hetzner &amp; Releases",
+            "h_new_t": "Issue License / Create Customer",
+            "t_name_ph": "Customer name",
+            "t_email_ph": "Customer email",
+            "t_slug_ph": "SLUG",
+            "t_btn": "Generate License",
+            "th_cli": "Customer", "th_plan": "Plan", "th_st": "Status", "th_mrr": "MRR", "th_lic": "License", "th_act": "Actions",
+            "h_prov": "Provision Cloud 24/7 Instance",
+            "c_slug_ph": "customer-slug",
+            "c_btn": "Provision",
+            "th_slug": "Slug", "th_back": "Backend", "th_url": "URL", "th_ram": "RAM",
+            "h_cfg": "Commercial Config &amp; Releases (Auto-Updater)",
+            "save_cfg": "Save Configuration",
+            "empty_key": "Enter your Admin Key to sign in.",
+            "bad_key": "Invalid Admin Key",
+            "suspend": "Suspend", "reactivate": "Reactivate", "restart": "Restart", "delete": "Delete",
+            "no_inst": "No provisioned instances yet.", "saved": "Saved ✓", "portal": "Portal",
+            "signing_in": "Verifying...", "h1": "SaaS Control Center",
+        }
+    en_cls = "lang-btn active" if not es else "lang-btn"
+    es_cls = "lang-btn active" if es else "lang-btn"
+    js_t = {
+        "emptyKey": c["empty_key"], "badKey": c["bad_key"], "suspend": c["suspend"],
+        "reactivate": c["reactivate"], "restart": c["restart"], "delete": c["delete"],
+        "noInst": c["no_inst"], "saved": c["saved"], "portal": c["portal"],
+        "show": c["show"], "hide": c["hide"], "signin": c["signin"],
+        "signingIn": c["signing_in"], "pubBase": cfg_pub,
+    }
     return f"""<!doctype html>
-<html lang="es"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<title>Admin SaaS — ANDROMEDA OS</title>
+<html lang="{lang}"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="robots" content="noindex, nofollow">
+<title>{c['title']}</title>
 <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;600;700&family=Space+Grotesk:wght@600;700&display=swap" rel="stylesheet">
 <style>
 {_common_css()}
@@ -2023,69 +2229,119 @@ def render_admin_html(nonce: str) -> str:
 table{{width:100%;border-collapse:collapse;font-size:13px}}th,td{{padding:9px 8px;border-bottom:1px solid #1e293b;text-align:left;vertical-align:middle}}
 .kpis{{display:grid;grid-template-columns:repeat(auto-fit,minmax(180px,1fr));gap:14px;margin-bottom:20px}}
 .kpi b{{display:block;font-family:'Space Grotesk',sans-serif;font-size:28px;color:#34d399}}
+.key-row{{display:flex;gap:8px;align-items:stretch}}
+.key-row input{{flex:1;min-width:0}}
 </style></head><body>
-{_header("admin")}
+<header>
+  <a class="logo" href="/">🌌 ANDROMEDA OS · {c['hdr']}</a>
+  <nav aria-label="Admin">
+    <div class="lang-switch" role="group" aria-label="Language">
+      <a href="/?lang=en" lang="en" class="{en_cls}">EN</a>
+      <a href="/?lang=es" lang="es" class="{es_cls}">ES</a>
+    </div>
+    <button type="button" class="btn btn-ghost btn-sm" id="adminLogoutBtn" style="display:none">{c['logout']}</button>
+  </nav>
+</header>
 <main class="wrap">
-  <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:12px;margin-bottom:18px">
-    <h1 style="font-family:'Space Grotesk',sans-serif;margin:0">🔐 Centro de Control Admin</h1>
-    <div style="display:flex;gap:8px;align-items:center">
-      <label for="akey" class="visually-hidden">Admin Key</label>
-      <input id="akey" type="password" autocomplete="current-password" placeholder="Ingresa Admin Key" />
-      <button type="button" class="btn btn-primary btn-sm" id="loadAdminBtn">Entrar / Actualizar</button>
-    </div>
-  </div>
-  <div id="adminMsg" style="font-size:13px;color:#fca5a5;margin-bottom:12px" role="status"></div>
-
-  <div class="kpis">
-    <div class="card kpi"><span class="badge">MRR ACTIVO</span><b id="kMrr">$0</b></div>
-    <div class="card kpi"><span class="badge">CLIENTES ACTIVOS</span><b id="kClients">0</b></div>
-    <div class="card kpi"><span class="badge">INSTANCIAS CLOUD 24/7</span><b id="kCloud">0</b></div>
-    <div class="card kpi"><span class="badge">ÚLTIMA VERSIÓN</span><b id="kVer">-</b></div>
-  </div>
-
-  <div class="tabs" role="tablist">
-    <button type="button" class="active js-tab" data-tab="tTenants" role="tab">Clientes &amp; Licencias</button>
-    <button type="button" class="js-tab" data-tab="tCloud" role="tab">Instancias Cloud 24/7</button>
-    <button type="button" class="js-tab" data-tab="tConfig" role="tab">Stripe, Hetzner &amp; Releases</button>
-  </div>
-
-  <div id="tTenants" class="card">
-    <h3 style="margin:0 0 8px">Emitir Licencia / Crear Cliente</h3>
-    <form id="createTenantForm" style="display:flex;gap:8px;flex-wrap:wrap;margin-bottom:14px">
-      <input id="tname" required placeholder="Nombre cliente" />
-      <input id="temail" type="email" required placeholder="correo del cliente" />
-      <input id="tslug" placeholder="SLUG" />
-      <select id="tplan"><option value="PRO">PRO ($29)</option><option value="CLOUD">CLOUD ($79)</option><option value="AGENCY">AGENCY ($199)</option></select>
-      <button type="submit" class="btn btn-primary btn-sm">Generar Licencia</button>
+  <section id="adminLoginGate" class="card" style="max-width:460px;margin:48px auto">
+    <span class="badge">{c['gate_b']}</span>
+    <h1 style="font-family:'Space Grotesk',sans-serif;margin:0;font-size:26px">🔐 {c['gate_h']}</h1>
+    <p style="font-size:13.5px;color:#94a3b8;margin:0">{c['gate_p']}</p>
+    <form id="adminLoginForm" novalidate style="margin-top:8px">
+      <div class="field">
+        <label for="akey">{c['key_l']}</label>
+        <div class="key-row">
+          <input id="akey" name="adminKey" type="password" autocomplete="current-password" enterkeyhint="done" required placeholder="{c['key_ph']}" />
+          <button type="button" class="btn btn-ghost btn-sm" id="toggleKeyBtn" aria-pressed="false" aria-controls="akey">{c['show']}</button>
+        </div>
+      </div>
+      <button type="submit" class="btn btn-primary" id="loadAdminBtn" style="width:100%">{c['signin']}</button>
     </form>
-    <div style="overflow-x:auto">
-      <table><thead><tr><th>Cliente</th><th>Plan</th><th>Estado</th><th>MRR</th><th>Licencia</th><th>Acciones</th></tr></thead><tbody id="tenantsBody"></tbody></table>
-    </div>
-  </div>
+    <div id="adminMsg" style="font-size:13px;color:#fca5a5;min-height:18px" role="alert"></div>
+  </section>
 
-  <div id="tCloud" class="card" style="display:none">
-    <h3 style="margin:0 0 8px">Provisionar Instancia Cloud 24/7</h3>
-    <form id="provForm" style="display:flex;gap:8px;flex-wrap:wrap;margin-bottom:14px">
-      <input id="cslug" required placeholder="slug-cliente" />
-      <select id="cback"><option value="local-systemd">local-systemd (cgroups 1.5GB RAM)</option><option value="hetzner-api">hetzner-api (cx22 dedicado)</option></select>
-      <button type="submit" class="btn btn-primary btn-sm">Provisionar</button>
-    </form>
-    <div style="overflow-x:auto">
-      <table><thead><tr><th>Slug</th><th>Backend</th><th>URL</th><th>RAM</th><th>Estado</th><th>Acciones</th></tr></thead><tbody id="cloudBody"></tbody></table>
+  <div id="adminWorkspace" style="display:none">
+    <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:12px;margin-bottom:18px">
+      <h1 style="font-family:'Space Grotesk',sans-serif;margin:0">{c['h1']}</h1>
+      <button type="button" class="btn btn-ghost btn-sm" id="refreshAdminBtn">↻ Refresh</button>
     </div>
-  </div>
 
-  <div id="tConfig" class="card" style="display:none">
-    <h3 style="margin:0 0 8px">Configuración Comercial y Releases (Auto-Updater)</h3>
-    <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(260px,1fr));gap:10px" id="cfgGrid"></div>
-    <div style="margin-top:14px"><button type="button" class="btn btn-primary btn-sm" id="saveCfgBtn">Guardar Configuración</button> <span id="cfgMsg" style="margin-left:10px;font-size:12px;color:#34d399"></span></div>
+    <div class="kpis">
+      <div class="card kpi"><span class="badge">{c['k_mrr']}</span><b id="kMrr">$0</b></div>
+      <div class="card kpi"><span class="badge">{c['k_cli']}</span><b id="kClients">0</b></div>
+      <div class="card kpi"><span class="badge">{c['k_cld']}</span><b id="kCloud">0</b></div>
+      <div class="card kpi"><span class="badge">{c['k_ver']}</span><b id="kVer">-</b></div>
+    </div>
+
+    <div class="tabs" role="tablist">
+      <button type="button" class="active js-tab" data-tab="tTenants" role="tab">{c['tab_t']}</button>
+      <button type="button" class="js-tab" data-tab="tCloud" role="tab">{c['tab_c']}</button>
+      <button type="button" class="js-tab" data-tab="tConfig" role="tab">{c['tab_cfg']}</button>
+    </div>
+
+    <div id="tTenants" class="card">
+      <h3 style="margin:0 0 8px">{c['h_new_t']}</h3>
+      <form id="createTenantForm" style="display:flex;gap:8px;flex-wrap:wrap;margin-bottom:14px">
+        <input id="tname" required placeholder="{c['t_name_ph']}" />
+        <input id="temail" type="email" required placeholder="{c['t_email_ph']}" />
+        <input id="tslug" placeholder="{c['t_slug_ph']}" />
+        <select id="tplan"><option value="PRO">PRO ($29)</option><option value="CLOUD">CLOUD ($79)</option><option value="AGENCY">AGENCY ($199)</option></select>
+        <button type="submit" class="btn btn-primary btn-sm">{c['t_btn']}</button>
+      </form>
+      <div style="overflow-x:auto">
+        <table><thead><tr><th>{c['th_cli']}</th><th>{c['th_plan']}</th><th>{c['th_st']}</th><th>{c['th_mrr']}</th><th>{c['th_lic']}</th><th>{c['th_act']}</th></tr></thead><tbody id="tenantsBody"></tbody></table>
+      </div>
+    </div>
+
+    <div id="tCloud" class="card" style="display:none">
+      <h3 style="margin:0 0 8px">{c['h_prov']}</h3>
+      <form id="provForm" style="display:flex;gap:8px;flex-wrap:wrap;margin-bottom:14px">
+        <input id="cslug" required placeholder="{c['c_slug_ph']}" />
+        <select id="cback"><option value="local-systemd">local-systemd (cgroups 1.5GB RAM)</option><option value="hetzner-api">hetzner-api (cx22 dedicated)</option></select>
+        <button type="submit" class="btn btn-primary btn-sm">{c['c_btn']}</button>
+      </form>
+      <div style="overflow-x:auto">
+        <table><thead><tr><th>{c['th_slug']}</th><th>{c['th_back']}</th><th>{c['th_url']}</th><th>{c['th_ram']}</th><th>{c['th_st']}</th><th>{c['th_act']}</th></tr></thead><tbody id="cloudBody"></tbody></table>
+      </div>
+    </div>
+
+    <div id="tConfig" class="card" style="display:none">
+      <h3 style="margin:0 0 8px">{c['h_cfg']}</h3>
+      <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(260px,1fr));gap:10px" id="cfgGrid"></div>
+      <div style="margin-top:14px"><button type="button" class="btn btn-primary btn-sm" id="saveCfgBtn">{c['save_cfg']}</button> <span id="cfgMsg" style="margin-left:10px;font-size:12px;color:#34d399"></span></div>
+    </div>
   </div>
 </main>
 <script nonce="{nonce}">
+const T = {json.dumps(js_t, ensure_ascii=False)};
 const akey = document.getElementById('akey');
+const loginGate = document.getElementById('adminLoginGate');
+const workspace = document.getElementById('adminWorkspace');
+const logoutBtn = document.getElementById('adminLogoutBtn');
+const loadBtn = document.getElementById('loadAdminBtn');
+const toggleKeyBtn = document.getElementById('toggleKeyBtn');
 const savedKey = sessionStorage.getItem('andromeda_admin_key');
 if (savedKey) akey.value = savedKey;
-const hdrs = () => ({{ 'Content-Type': 'application/json', 'X-Admin-Key': akey.value }});
+const hdrs = () => ({{ 'Content-Type': 'application/json', 'X-Admin-Key': akey.value.trim() }});
+
+toggleKeyBtn.addEventListener('click', () => {{
+  const showing = akey.type === 'text';
+  akey.type = showing ? 'password' : 'text';
+  toggleKeyBtn.setAttribute('aria-pressed', String(!showing));
+  toggleKeyBtn.textContent = showing ? T.show : T.hide;
+}});
+
+logoutBtn.addEventListener('click', () => {{
+  sessionStorage.removeItem('andromeda_admin_key');
+  akey.value = '';
+  akey.type = 'password';
+  toggleKeyBtn.setAttribute('aria-pressed', 'false');
+  toggleKeyBtn.textContent = T.show;
+  workspace.style.display = 'none';
+  logoutBtn.style.display = 'none';
+  loginGate.style.display = 'flex';
+  document.getElementById('adminMsg').textContent = '';
+}});
 
 document.querySelectorAll('.js-tab').forEach((btn) => {{
   btn.addEventListener('click', () => {{
@@ -2100,89 +2356,107 @@ document.querySelectorAll('.js-tab').forEach((btn) => {{
 async function loadAll() {{
   const msg = document.getElementById('adminMsg');
   msg.textContent = '';
-  if (!akey.value) {{ msg.textContent = 'Ingresa tu Admin Key para cargar datos.'; return; }}
-  const r = await fetch('/api/admin/overview', {{ headers: hdrs() }});
-  const d = await r.json();
-  if (!d.ok) {{ msg.textContent = d.error || 'Clave inválida'; return; }}
-  sessionStorage.setItem('andromeda_admin_key', akey.value);
+  if (!akey.value.trim()) {{ msg.textContent = T.emptyKey; return; }}
+  loadBtn.disabled = true;
+  loadBtn.textContent = T.signingIn;
+  try {{
+    const r = await fetch('/api/admin/overview', {{ headers: hdrs() }});
+    const d = await r.json();
+    if (!r.ok || !d.ok) {{
+      sessionStorage.removeItem('andromeda_admin_key');
+      workspace.style.display = 'none';
+      logoutBtn.style.display = 'none';
+      loginGate.style.display = 'flex';
+      msg.textContent = d.error || T.badKey;
+      return;
+    }}
+    sessionStorage.setItem('andromeda_admin_key', akey.value.trim());
+    loginGate.style.display = 'none';
+    workspace.style.display = 'block';
+    logoutBtn.style.display = 'inline-flex';
 
-  document.getElementById('kMrr').textContent = '$' + d.totalMrrUsd;
-  document.getElementById('kClients').textContent = String(d.activeClients);
-  document.getElementById('kCloud').textContent = String(d.instances.length);
-  document.getElementById('kVer').textContent = 'v' + (d.config.latest_version || '2.0.0');
+    document.getElementById('kMrr').textContent = '$' + d.totalMrrUsd;
+    document.getElementById('kClients').textContent = String(d.activeClients);
+    document.getElementById('kCloud').textContent = String(d.instances.length);
+    document.getElementById('kVer').textContent = 'v' + (d.config.latest_version || '2.1.1');
 
-  const tb = document.getElementById('tenantsBody');
-  tb.replaceChildren();
-  d.tenants.forEach((t) => {{
-    const tr = document.createElement('tr');
-    const td1 = document.createElement('td');
-    const st = document.createElement('strong'); st.textContent = t.name;
-    const br = document.createElement('br');
-    const em = document.createElement('span'); em.style.cssText = 'color:#94a3b8;font-size:12px'; em.textContent = t.email;
-    td1.append(st, br, em);
-    const td2 = document.createElement('td'); td2.textContent = t.plan;
-    const td3 = document.createElement('td');
-    const pill = document.createElement('span'); pill.className = t.status === 'active' ? 'pill-ok' : 'pill-bad'; pill.textContent = t.status;
-    td3.appendChild(pill);
-    const td4 = document.createElement('td'); td4.textContent = '$' + t.mrrUsd;
-    const td5 = document.createElement('td');
-    const ck = document.createElement('code'); ck.textContent = t.licenseKey; td5.appendChild(ck);
-    const td6 = document.createElement('td'); td6.style.cssText = 'display:flex;gap:6px;flex-wrap:wrap';
-    const plink = document.createElement('a'); plink.className = 'btn btn-ghost btn-sm'; plink.href = '/portal?token=' + encodeURIComponent(t.accessToken); plink.target = '_blank'; plink.textContent = 'Portal';
-    const sbtn = document.createElement('button');
-    sbtn.type = 'button';
-    sbtn.className = 'btn btn-sm ' + (t.status === 'active' ? 'btn-danger' : 'btn-primary');
-    sbtn.textContent = t.status === 'active' ? 'Suspender' : 'Reactivar';
-    sbtn.addEventListener('click', async () => {{
-      await fetch('/api/admin/tenants/status', {{ method: 'POST', headers: hdrs(), body: JSON.stringify({{ slug: t.slug, status: t.status === 'active' ? 'suspended' : 'active' }}) }});
-      await loadAll();
-    }});
-    td6.append(plink, sbtn);
-    tr.append(td1, td2, td3, td4, td5, td6);
-    tb.appendChild(tr);
-  }});
-
-  const cb = document.getElementById('cloudBody');
-  cb.replaceChildren();
-  if (!d.instances.length) {{
-    const tr = document.createElement('tr');
-    const td = document.createElement('td'); td.colSpan = 6; td.style.color = '#94a3b8'; td.textContent = 'Sin instancias provisionadas.';
-    tr.appendChild(td); cb.appendChild(tr);
-  }} else {{
-    d.instances.forEach((i) => {{
+    const tb = document.getElementById('tenantsBody');
+    tb.replaceChildren();
+    d.tenants.forEach((t) => {{
       const tr = document.createElement('tr');
-      const td1 = document.createElement('td'); const cs = document.createElement('code'); cs.textContent = i.slug; td1.appendChild(cs);
-      const td2 = document.createElement('td'); td2.textContent = i.backend;
-      const td3 = document.createElement('td'); const au = document.createElement('a'); au.href = i.url + '/health'; au.target = '_blank'; au.rel = 'noreferrer'; au.style.color = '#38bdf8'; au.textContent = i.url; td3.appendChild(au);
-      const td4 = document.createElement('td'); td4.textContent = i.memoryLimit;
-      const td5 = document.createElement('td'); const sp = document.createElement('span'); sp.className = 'pill-ok'; sp.textContent = i.status; td5.appendChild(sp);
-      const td6 = document.createElement('td'); td6.style.cssText = 'display:flex;gap:6px';
-      const rb = document.createElement('button'); rb.type = 'button'; rb.className = 'btn btn-ghost btn-sm'; rb.textContent = 'Reiniciar';
-      rb.addEventListener('click', async () => {{ await fetch('/api/cloud/action', {{ method: 'POST', headers: hdrs(), body: JSON.stringify({{ slug: i.slug, action: 'restart' }}) }}); await loadAll(); }});
-      const db = document.createElement('button'); db.type = 'button'; db.className = 'btn btn-danger btn-sm'; db.textContent = 'Eliminar';
-      db.addEventListener('click', async () => {{ await fetch('/api/cloud/action', {{ method: 'POST', headers: hdrs(), body: JSON.stringify({{ slug: i.slug, action: 'delete' }}) }}); await loadAll(); }});
-      td6.append(rb, db);
+      const td1 = document.createElement('td');
+      const st = document.createElement('strong'); st.textContent = t.name;
+      const br = document.createElement('br');
+      const em = document.createElement('span'); em.style.cssText = 'color:#94a3b8;font-size:12px'; em.textContent = t.email;
+      td1.append(st, br, em);
+      const td2 = document.createElement('td'); td2.textContent = t.plan;
+      const td3 = document.createElement('td');
+      const pill = document.createElement('span'); pill.className = t.status === 'active' ? 'pill-ok' : 'pill-bad'; pill.textContent = t.status;
+      td3.appendChild(pill);
+      const td4 = document.createElement('td'); td4.textContent = '$' + t.mrrUsd;
+      const td5 = document.createElement('td');
+      const ck = document.createElement('code'); ck.textContent = t.licenseKey; td5.appendChild(ck);
+      const td6 = document.createElement('td'); td6.style.cssText = 'display:flex;gap:6px;flex-wrap:wrap';
+      const plink = document.createElement('a'); plink.className = 'btn btn-ghost btn-sm'; plink.href = T.pubBase + '/portal?token=' + encodeURIComponent(t.accessToken); plink.target = '_blank'; plink.rel = 'noreferrer'; plink.textContent = T.portal;
+      const sbtn = document.createElement('button');
+      sbtn.type = 'button';
+      sbtn.className = 'btn btn-sm ' + (t.status === 'active' ? 'btn-danger' : 'btn-primary');
+      sbtn.textContent = t.status === 'active' ? T.suspend : T.reactivate;
+      sbtn.addEventListener('click', async () => {{
+        await fetch('/api/admin/tenants/status', {{ method: 'POST', headers: hdrs(), body: JSON.stringify({{ slug: t.slug, status: t.status === 'active' ? 'suspended' : 'active' }}) }});
+        await loadAll();
+      }});
+      td6.append(plink, sbtn);
       tr.append(td1, td2, td3, td4, td5, td6);
-      cb.appendChild(tr);
+      tb.appendChild(tr);
     }});
-  }}
 
-  const cfgGrid = document.getElementById('cfgGrid');
-  cfgGrid.replaceChildren();
-  ['latest_version','release_notes','win_url','linux_url','mac_url','public_base_url','stripe_secret_key','stripe_webhook_secret','stripe_price_pro','stripe_price_cloud','stripe_price_agency','hetzner_token','resend_api_key','smtp_host','smtp_port','smtp_user','smtp_pass','smtp_from','smtp_use_tls'].forEach((k) => {{
-    const lbl = document.createElement('label');
-    lbl.style.cssText = 'display:flex;flex-direction:column;gap:4px;font-size:12px;color:#94a3b8';
-    lbl.textContent = k;
-    const inp = document.createElement('input');
-    inp.dataset.cfg = k;
-    inp.value = d.config[k] || '';
-    if (k.includes('secret') || k.includes('token') || k.includes('pass') || k.includes('api_key')) inp.type = 'password';
-    lbl.appendChild(inp);
-    cfgGrid.appendChild(lbl);
-  }});
+    const cb = document.getElementById('cloudBody');
+    cb.replaceChildren();
+    if (!d.instances.length) {{
+      const tr = document.createElement('tr');
+      const td = document.createElement('td'); td.colSpan = 6; td.style.color = '#94a3b8'; td.textContent = T.noInst;
+      tr.appendChild(td); cb.appendChild(tr);
+    }} else {{
+      d.instances.forEach((i) => {{
+        const tr = document.createElement('tr');
+        const td1 = document.createElement('td'); const cs = document.createElement('code'); cs.textContent = i.slug; td1.appendChild(cs);
+        const td2 = document.createElement('td'); td2.textContent = i.backend;
+        const td3 = document.createElement('td'); const au = document.createElement('a'); au.href = i.url + '/health'; au.target = '_blank'; au.rel = 'noreferrer'; au.style.color = '#38bdf8'; au.textContent = i.url; td3.appendChild(au);
+        const td4 = document.createElement('td'); td4.textContent = i.memoryLimit;
+        const td5 = document.createElement('td'); const sp = document.createElement('span'); sp.className = 'pill-ok'; sp.textContent = i.status; td5.appendChild(sp);
+        const td6 = document.createElement('td'); td6.style.cssText = 'display:flex;gap:6px';
+        const rb = document.createElement('button'); rb.type = 'button'; rb.className = 'btn btn-ghost btn-sm'; rb.textContent = T.restart;
+        rb.addEventListener('click', async () => {{ await fetch('/api/cloud/action', {{ method: 'POST', headers: hdrs(), body: JSON.stringify({{ slug: i.slug, action: 'restart' }}) }}); await loadAll(); }});
+        const db = document.createElement('button'); db.type = 'button'; db.className = 'btn btn-danger btn-sm'; db.textContent = T.delete;
+        db.addEventListener('click', async () => {{ await fetch('/api/cloud/action', {{ method: 'POST', headers: hdrs(), body: JSON.stringify({{ slug: i.slug, action: 'delete' }}) }}); await loadAll(); }});
+        td6.append(rb, db);
+        tr.append(td1, td2, td3, td4, td5, td6);
+        cb.appendChild(tr);
+      }});
+    }}
+
+    const cfgGrid = document.getElementById('cfgGrid');
+    cfgGrid.replaceChildren();
+    ['latest_version','release_notes','win_url','linux_url','mac_url','public_base_url','stripe_secret_key','stripe_webhook_secret','stripe_price_pro','stripe_price_cloud','stripe_price_agency','hetzner_token','resend_api_key','smtp_host','smtp_port','smtp_user','smtp_pass','smtp_from','smtp_use_tls'].forEach((k) => {{
+      const lbl = document.createElement('label');
+      lbl.style.cssText = 'display:flex;flex-direction:column;gap:4px;font-size:12px;color:#94a3b8';
+      lbl.textContent = k;
+      const inp = document.createElement('input');
+      inp.dataset.cfg = k;
+      inp.value = d.config[k] || '';
+      if (k.includes('secret') || k.includes('token') || k.includes('pass') || k.includes('api_key')) inp.type = 'password';
+      lbl.appendChild(inp);
+      cfgGrid.appendChild(lbl);
+    }});
+  }} finally {{
+    loadBtn.disabled = false;
+    loadBtn.textContent = T.signin;
+  }}
 }}
 
-document.getElementById('loadAdminBtn').addEventListener('click', () => loadAll());
+document.getElementById('adminLoginForm').addEventListener('submit', (e) => {{ e.preventDefault(); loadAll(); }});
+document.getElementById('refreshAdminBtn').addEventListener('click', () => loadAll());
 document.getElementById('createTenantForm').addEventListener('submit', async (e) => {{
   e.preventDefault();
   await fetch('/api/admin/tenants', {{ method: 'POST', headers: hdrs(), body: JSON.stringify({{ name: tname.value, email: temail.value, slug: tslug.value, plan: tplan.value }}) }});
@@ -2199,7 +2473,7 @@ document.getElementById('saveCfgBtn').addEventListener('click', async () => {{
   const payload = {{}};
   document.querySelectorAll('[data-cfg]').forEach((el) => {{ payload[el.dataset.cfg] = el.value; }});
   await fetch('/api/admin/config', {{ method: 'POST', headers: hdrs(), body: JSON.stringify(payload) }});
-  document.getElementById('cfgMsg').textContent = 'Guardado ✓';
+  document.getElementById('cfgMsg').textContent = T.saved;
   await loadAll();
 }});
 if (akey.value) loadAll();
@@ -2232,10 +2506,20 @@ class AndromedaWebHandler(BaseHTTPRequestHandler):
             self.send_header("Access-Control-Allow-Origin", origin)
             self.send_header("Vary", "Origin")
 
-    def _send_html(self, code: int, html: str, nonce: str, set_lang_cookie: str | None = None) -> None:
+    def _send_html(
+        self,
+        code: int,
+        html: str,
+        nonce: str,
+        set_lang_cookie: str | None = None,
+        extra_headers: dict[str, str] | None = None,
+    ) -> None:
         raw = html.encode("utf-8")
         self.send_response(code)
         self._add_security_headers(nonce=nonce, is_html=True)
+        if extra_headers:
+            for hk, hv in extra_headers.items():
+                self.send_header(hk, hv)
         if set_lang_cookie in ("en", "es"):
             self.send_header("Set-Cookie", f"andromeda_lang={set_lang_cookie}; Path=/; Max-Age=31536000; SameSite=Lax")
         self.send_header("Content-Type", "text/html; charset=utf-8")
@@ -2254,7 +2538,52 @@ class AndromedaWebHandler(BaseHTTPRequestHandler):
         self.end_headers()
         self.wfile.write(raw)
 
+    def _req_host(self) -> str:
+        raw = (self.headers.get("X-Forwarded-Host") or self.headers.get("Host") or "").strip().lower()
+        return raw.split(",")[0].strip().split(":")[0].strip()
+
+    def _client_ip(self) -> str:
+        cf_ip = (self.headers.get("CF-Connecting-IP") or "").strip()
+        if cf_ip:
+            return cf_ip
+        xff = (self.headers.get("X-Forwarded-For") or "").strip()
+        if xff:
+            return xff.split(",")[0].strip()
+        return str(self.client_address[0] if self.client_address else "unknown")
+
+    def _is_admin_host(self) -> bool:
+        return bool(ADMIN_HOST) and self._req_host() == ADMIN_HOST
+
+    def _is_local_host(self) -> bool:
+        return self._req_host() in ("127.0.0.1", "localhost")
+
+    def _require_admin(self) -> bool:
+        if not (self._is_admin_host() or self._is_local_host()):
+            self._send_json(404, {"ok": False, "error": "Not found"})
+            return False
+        if not ADMIN_KEY:
+            self._send_json(503, {"ok": False, "error": "Admin console not configured"})
+            return False
+        ip = self._client_ip()
+        now = time.time()
+        with _ADMIN_LOCK:
+            recent = [ts for ts in _ADMIN_FAILS.get(ip, []) if now - ts < _RATE_WINDOW_SEC]
+            if len(recent) >= _RATE_MAX_ATTEMPTS:
+                _ADMIN_FAILS[ip] = recent
+                self._send_json(429, {"ok": False, "error": "Too many failed attempts. Try again in 15 minutes."})
+                return False
+            provided = (self.headers.get("X-Admin-Key") or "").strip()
+            if bool(provided) and hmac.compare_digest(provided, ADMIN_KEY):
+                _ADMIN_FAILS.pop(ip, None)
+                return True
+            recent.append(now)
+            _ADMIN_FAILS[ip] = recent
+        self._send_json(401, {"ok": False, "error": "Invalid Admin Key"})
+        return False
+
     def _check_admin(self) -> bool:
+        if not (self._is_admin_host() or self._is_local_host()) or not ADMIN_KEY:
+            return False
         provided = (self.headers.get("X-Admin-Key") or "").strip()
         return bool(provided) and hmac.compare_digest(provided, ADMIN_KEY)
 
@@ -2420,14 +2749,12 @@ class AndromedaWebHandler(BaseHTTPRequestHandler):
             )
             return
         if path == "/api/admin/emails":
-            if not self._check_admin():
-                self._send_json(401, {"ok": False, "error": "Unauthorized admin key"})
+            if not self._require_admin():
                 return
             self._send_json(200, {"ok": True, "emails": list_outbox_emails(DB_PATH, 50)})
             return
         if path == "/api/cloud/instances":
-            if not self._check_admin():
-                self._send_json(401, {"ok": False, "error": "Unauthorized admin key"})
+            if not self._require_admin():
                 return
             with _db() as conn:
                 rows = conn.execute("SELECT * FROM cloud_instances ORDER BY created_at DESC").fetchall()
@@ -2452,8 +2779,7 @@ class AndromedaWebHandler(BaseHTTPRequestHandler):
             )
             return
         if path in ("/api/admin/tenants", "/api/admin/overview"):
-            if not self._check_admin():
-                self._send_json(401, {"ok": False, "error": "Unauthorized admin key"})
+            if not self._require_admin():
                 return
             with _db() as conn:
                 t_rows = conn.execute("SELECT * FROM tenants ORDER BY id DESC").fetchall()
@@ -2502,15 +2828,35 @@ class AndromedaWebHandler(BaseHTTPRequestHandler):
 
         nonce = secrets.token_urlsafe(16)
         lang, set_lang_cookie = _resolve_lang(qs, self.headers.get("Cookie", ""))
+        if self._is_admin_host():
+            if path in ("/", "/admin", "/admin/"):
+                self._send_html(
+                    200,
+                    render_admin_html(nonce, lang=lang),
+                    nonce,
+                    set_lang_cookie=set_lang_cookie,
+                    extra_headers={"X-Robots-Tag": "noindex, nofollow"},
+                )
+                return
+            if path.startswith(("/download", "/portal")):
+                pub_base = str((get_config().get("public_base_url") or "https://andromeda-os.com")).rstrip("/")
+                dest = f"{pub_base}{path}" + (f"?{parsed.query}" if parsed.query else "")
+                self.send_response(302)
+                self.send_header("Location", dest)
+                self.end_headers()
+                return
+            self._send_json(404, {"ok": False, "error": "Not found"})
+            return
+
+        if path == "/admin" or path.startswith("/admin/"):
+            self._send_json(404, {"ok": False, "error": "Not found"})
+            return
         if path.startswith("/download"):
             self._send_html(200, render_download_html(nonce, lang=lang), nonce, set_lang_cookie=set_lang_cookie)
             return
         if path.startswith("/portal"):
             tok_q = (qs.get("token") or [""])[0]
             self._send_html(200, render_portal_html(nonce, lang=lang, token_param=tok_q), nonce, set_lang_cookie=set_lang_cookie)
-            return
-        if path.startswith("/admin"):
-            self._send_html(200, render_admin_html(nonce), nonce)
             return
         self._send_html(200, render_landing_html(nonce, lang=lang), nonce, set_lang_cookie=set_lang_cookie)
 
@@ -2766,8 +3112,7 @@ class AndromedaWebHandler(BaseHTTPRequestHandler):
             return
 
         if path == "/api/admin/tenants":
-            if not self._check_admin():
-                self._send_json(401, {"ok": False, "error": "Unauthorized admin key"})
+            if not self._require_admin():
                 return
             res = upsert_tenant(
                 name=str(body.get("name") or "CLIENT"),
@@ -2779,8 +3124,7 @@ class AndromedaWebHandler(BaseHTTPRequestHandler):
             return
 
         if path == "/api/admin/tenants/status":
-            if not self._check_admin():
-                self._send_json(401, {"ok": False, "error": "Unauthorized admin key"})
+            if not self._require_admin():
                 return
             slug = str(body.get("slug") or "").strip().upper()
             status = str(body.get("status") or "active").strip().lower()
@@ -2793,8 +3137,7 @@ class AndromedaWebHandler(BaseHTTPRequestHandler):
             return
 
         if path == "/api/admin/config":
-            if not self._check_admin():
-                self._send_json(401, {"ok": False, "error": "Unauthorized admin key"})
+            if not self._require_admin():
                 return
             with _db() as conn:
                 for k, v in body.items():
@@ -2804,6 +3147,48 @@ class AndromedaWebHandler(BaseHTTPRequestHandler):
                             (k, str(v or "")),
                         )
             self._send_json(200, {"ok": True, "config": get_config()})
+            return
+
+        if path == "/api/portal/request-link":
+            em = str(body.get("email") or "").strip().lower()
+            if not _SIMPLE_EMAIL_RE.match(em):
+                self._send_json(400, {"ok": False, "error": "Enter a valid email address."})
+                return
+            ip = self._client_ip()
+            now = time.time()
+            with _PORTAL_REQ_LOCK:
+                recent = [ts for ts in _PORTAL_LINK_REQS.get(ip, []) if now - ts < _RATE_WINDOW_SEC]
+                if len(recent) >= _RATE_MAX_ATTEMPTS:
+                    _PORTAL_LINK_REQS[ip] = recent
+                    self._send_json(429, {"ok": False, "error": "Too many requests. Please wait 15 minutes and try again."})
+                    return
+                recent.append(now)
+                _PORTAL_LINK_REQS[ip] = recent
+            with _db() as conn:
+                t_row = conn.execute(
+                    "SELECT name, email, plan, access_token FROM tenants WHERE LOWER(email) = ? AND status = 'active' ORDER BY id DESC LIMIT 1",
+                    (em,),
+                ).fetchone()
+            if t_row:
+                cfg_now = get_config()
+                base_pub = str(cfg_now.get("public_base_url") or "https://andromeda-os.com").rstrip("/")
+                portal_full = f"{base_pub}/portal?token={t_row['access_token']}"
+                try:
+                    send_portal_access_email(
+                        db_path=DB_PATH,
+                        cfg=cfg_now,
+                        to_email=str(t_row["email"]),
+                        name=str(t_row["name"]),
+                        plan=str(t_row["plan"]),
+                        portal_url=portal_full,
+                    )
+                except Exception:
+                    pass
+            # Always return identical generic 200 to prevent account enumeration
+            self._send_json(
+                200,
+                {"ok": True, "message": "If an active subscription matches that email, we have sent your personal portal link."},
+            )
             return
 
         if path == "/api/portal/devices/revoke":
@@ -2862,8 +3247,7 @@ class AndromedaWebHandler(BaseHTTPRequestHandler):
             return
 
         if path == "/api/admin/email/test":
-            if not self._check_admin():
-                self._send_json(401, {"ok": False, "error": "Unauthorized admin key"})
+            if not self._require_admin():
                 return
             target = str(body.get("email") or "").strip()
             if "@" not in target:

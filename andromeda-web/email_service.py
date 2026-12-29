@@ -345,3 +345,103 @@ def send_welcome_license_email(
         is_sub_license=is_sub_license,
         email_kind=email_kind,
     )
+
+
+def send_portal_access_email(
+    *,
+    db_path: Path,
+    cfg: dict[str, str],
+    to_email: str,
+    name: str,
+    plan: str,
+    portal_url: str,
+) -> dict[str, Any]:
+    """Send a magic portal access link email without exposing the raw license key in transit."""
+    version = (cfg.get("latest_version") or "2.1.1").strip()
+    from_addr = (cfg.get("smtp_from") or "ANDROMEDA OS <no-reply@andromeda-os.com>").strip()
+    safe_name = html.escape(name or "there")
+    safe_plan = html.escape(plan or "PRO")
+    safe_portal = html.escape(portal_url)
+    subject = "Your ANDROMEDA OS Customer Portal Access Link"
+
+    html_body = f"""<!doctype html>
+<html lang="en">
+<head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"></head>
+<body style="margin:0;padding:0;background:#040711;color:#edf2ff;font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,sans-serif;">
+  <div style="max-width:600px;margin:0 auto;padding:32px 20px;">
+    <div style="background:#0c1426;border:1px solid #1e3a5f;border-radius:18px;padding:28px;">
+      <div style="font-size:13px;font-weight:700;letter-spacing:1.4px;color:#38bdf8;text-transform:uppercase;">ANDROMEDA OS &middot; v{html.escape(version)}</div>
+      <h1 style="margin:10px 0 8px;font-size:24px;color:#ffffff;">Access Your Customer Portal</h1>
+      <p style="margin:0 0 18px;color:#cbd5e1;font-size:15px;line-height:1.55;">
+        Hi <strong>{safe_name}</strong>, click the button below to open your personal <strong>{safe_plan}</strong> Customer Portal. From there you can view your license key, manage active devices, download Desktop installers, and launch Cloud 24/7.
+      </p>
+      <div style="margin:22px 0;">
+        <a href="{safe_portal}" style="display:inline-block;background:linear-gradient(90deg,#34d399,#38bdf8);color:#031016;font-weight:700;text-decoration:none;padding:12px 24px;border-radius:10px;font-size:14px;">Open My Portal &rarr;</a>
+      </div>
+      <p style="margin:0 0 14px;color:#94a3b8;font-size:13px;line-height:1.55;">
+        Or copy and paste this link into your browser:<br/>
+        <a href="{safe_portal}" style="color:#38bdf8;word-break:break-all;">{safe_portal}</a>
+      </p>
+      <div style="background:#050811;border:1px solid #1e293b;border-radius:10px;padding:12px 14px;color:#94a3b8;font-size:12.5px;line-height:1.5;">
+        Didn't request this link? You can safely ignore this email — your account and license remain secure.
+      </div>
+      <hr style="border:0;border-top:1px solid #1e293b;margin:20px 0;" />
+      <p style="margin:0;color:#94a3b8;font-size:12px;line-height:1.5;">
+        Need help? Reply to this email or contact <a href="mailto:{SUPPORT_EMAIL}" style="color:#38bdf8;">{SUPPORT_EMAIL}</a>.<br/>
+        &copy; 2026 ANDROMEDA OS &middot; Autonomous Multi-Agent Operating System
+      </p>
+    </div>
+  </div>
+</body>
+</html>"""
+
+    text_body = (
+        f"Access Your ANDROMEDA OS Customer Portal\n\n"
+        f"Hi {name or 'there'},\n"
+        f"Use the personal link below to access your {plan} Customer Portal:\n"
+        f"{portal_url}\n\n"
+        f"If you did not request this email, you can safely ignore it.\n"
+        f"Need help? Reply to this email or write to {SUPPORT_EMAIL}.\n"
+    )
+
+    resend_key = (cfg.get("resend_api_key") or "").strip()
+    smtp_host = (cfg.get("smtp_host") or "").strip()
+    smtp_port = int((cfg.get("smtp_port") or "587").strip() or "587")
+    smtp_user = (cfg.get("smtp_user") or "").strip()
+    smtp_pass = (cfg.get("smtp_pass") or "").strip()
+    smtp_tls = (cfg.get("smtp_use_tls") or "true").strip().lower() not in ("0", "false", "no")
+
+    provider = "none"
+    status = "queued_no_provider"
+    err = ""
+    if resend_key:
+        provider = "resend"
+        ok, detail = _send_via_resend(resend_key, from_addr, to_email, subject, html_body, text_body)
+        status = "sent" if ok else "failed"
+        err = "" if ok else detail
+    elif smtp_host:
+        provider = "smtp"
+        ok, detail = _send_via_smtp(
+            smtp_host, smtp_port, smtp_user, smtp_pass, from_addr, smtp_tls, to_email, subject, html_body, text_body
+        )
+        status = "sent" if ok else "failed"
+        err = "" if ok else detail
+
+    with sqlite3.connect(str(db_path)) as conn:
+        conn.execute(
+            """
+            INSERT INTO email_outbox (recipient, subject, license_key, plan, provider, status, error, html_body, created_at)
+            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
+            """,
+            (to_email, subject, "", plan, provider, status, err, html_body, _now_iso()),
+        )
+        conn.commit()
+
+    return {
+        "ok": status in ("sent", "queued_no_provider"),
+        "provider": provider,
+        "status": status,
+        "error": err,
+        "recipient": to_email,
+        "subject": subject,
+    }

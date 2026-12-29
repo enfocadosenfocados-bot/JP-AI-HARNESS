@@ -183,3 +183,5 @@ services/freefall-windows/schedules.json
 services/freefall-windows/uv.lock
 /downloads/
 /resources/bin/
+andromeda-web/.env.admin
+andromeda-web/__pycache__/
