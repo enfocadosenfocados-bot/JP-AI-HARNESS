@@ -2859,7 +2859,10 @@ export function FreefallWindowsButton({
                                 refreshHours: scRefreshHours,
                                 includeWeb: scWeb,
                                 includeYoutube: scYt,
-                                includePdfs: scPdf
+                                includePdfs: scPdf,
+                                targetLanguage: detectedUiLang || 'es',
+                                includeBaidu: true,
+                                useBrowser: true
                               })
                             })
                             const d = (await res.json()) as { ok?: boolean; jobId?: string; etaSeconds?: number; error?: string }

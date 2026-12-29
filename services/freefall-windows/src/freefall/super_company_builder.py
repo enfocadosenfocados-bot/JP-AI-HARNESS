@@ -17,13 +17,9 @@ from freefall.skill_learner import (
     find_rust_engine,
     inject_skill_to_bots,
     rust_clean_temp,
-    rust_scrape_urls,
-    synthesize_skill_with_llm,
 )
 from freefall.web_skill_researcher import (
     RESEARCH_TMP_ROOT,
-    _ddg_search_urls,
-    _youtube_search_urls,
     research_topic_to_skills,
 )
 from freefall.andromeda_openclaw_dsh import _quick_llm_call
@@ -34,24 +30,51 @@ SCHEDULES_FILE = SUPER_DIR / "refresh_schedules.json"
 
 _JOBS_LOCK = threading.RLock()
 _JOBS: dict[str, dict[str, Any]] = {}
+_SCHEDULES_LOCK = threading.RLock()
+_RUNNING_SCHEDULES_LOCK = threading.RLock()
+_RUNNING_SCHEDULES: set[str] = set()
+
+_LANG_LABELS = {
+    "es": "Spanish (Español)",
+    "en": "English",
+    "fr": "French (Français)",
+    "de": "German (Deutsch)",
+    "pt": "Portuguese (Português)",
+    "zh": "Simplified Chinese",
+    "ja": "Japanese",
+    "ko": "Korean",
+    "ru": "Russian",
+}
 
 
 def _now_iso() -> str:
     return datetime.now(timezone.utc).isoformat()
 
 
+def _epoch_to_iso(epoch: float) -> str:
+    return datetime.fromtimestamp(epoch, tz=timezone.utc).isoformat()
+
+
+def _norm_lang(code: str | None) -> str:
+    raw = (code or "es").strip().lower().replace("_", "-").split("-", 1)[0]
+    return raw if raw in _LANG_LABELS else "es"
+
+
 def _load_schedules() -> list[dict[str, Any]]:
-    if not SCHEDULES_FILE.exists():
-        return []
-    try:
-        return json.loads(SCHEDULES_FILE.read_text(encoding="utf-8"))
-    except Exception:
-        return []
+    with _SCHEDULES_LOCK:
+        if not SCHEDULES_FILE.exists():
+            return []
+        try:
+            data = json.loads(SCHEDULES_FILE.read_text(encoding="utf-8"))
+            return data if isinstance(data, list) else []
+        except Exception:
+            return []
 
 
 def _save_schedules(items: list[dict[str, Any]]) -> None:
-    SCHEDULES_FILE.parent.mkdir(parents=True, exist_ok=True)
-    SCHEDULES_FILE.write_text(json.dumps(items, indent=2, ensure_ascii=False), encoding="utf-8")
+    with _SCHEDULES_LOCK:
+        SCHEDULES_FILE.parent.mkdir(parents=True, exist_ok=True)
+        SCHEDULES_FILE.write_text(json.dumps(items, indent=2, ensure_ascii=False), encoding="utf-8")
 
 
 def _update_job(job_id: str, **fields: Any) -> None:
@@ -67,7 +90,6 @@ def _update_job(job_id: str, **fields: Any) -> None:
         elif pct >= 95:
             eta = 2
         else:
-            # Blend heuristic base estimate with measured pace
             est_total = max(job.get("_baseEstSec", 45.0), elapsed / (pct / 100.0))
             eta = max(2, int(round(est_total - elapsed)))
         job["elapsedSeconds"] = int(round(elapsed))
@@ -83,14 +105,26 @@ def _append_log(job_id: str, msg: str) -> None:
         job.setdefault("logs", []).append(f"[{ts}] {msg}")
 
 
-def _plan_research_pillars(goal: str, count: int = 3) -> list[str]:
-    """Use LLM to split a company goal into concrete research pillars (fast fallback if offline)."""
-    sys_p = (
-        "Eres el Director de Investigación de ANDROMEDA. Dado un objetivo empresarial, "
-        f"devuelve SOLO un JSON con exactamente {count} sub-temas concretos y actuales para investigar en Web, YouTube y PDFs: "
-        '{"pillars":["tema 1","tema 2","tema 3"]}'
-    )
-    _, raw = _quick_llm_call(sys_p, f"Objetivo empresarial: {goal}")
+def _plan_research_pillars(goal: str, count: int = 3, target_language: str = "es") -> list[str]:
+    """Use LLM to split a company goal into concrete research pillars in the target language."""
+    t_code = _norm_lang(target_language)
+    lang_label = _LANG_LABELS.get(t_code, "Spanish (Español)")
+    if t_code == "en":
+        sys_p = (
+            "You are ANDROMEDA's Chief Research Director. Given a company goal, "
+            f"return ONLY valid JSON with exactly {count} concrete, modern research sub-topics written in {lang_label} "
+            'to investigate across Web, Baidu, YouTube, and PDFs: {"pillars":["topic 1","topic 2","topic 3"]}'
+        )
+        user_p = f"Company goal: {goal}"
+    else:
+        sys_p = (
+            f"Eres el Director de Investigación de ANDROMEDA. Dado un objetivo empresarial, "
+            f"devuelve SOLO un JSON con exactamente {count} sub-temas concretos y actuales redactados en {lang_label} "
+            'para investigar en Web, Baidu, YouTube y PDFs: {"pillars":["tema 1","tema 2","tema 3"]}'
+        )
+        user_p = f"Objetivo empresarial: {goal}"
+
+    _, raw = _quick_llm_call(sys_p, user_p)
     try:
         m = re.search(r"\{[\s\S]*\}", raw)
         if m:
@@ -101,6 +135,12 @@ def _plan_research_pillars(goal: str, count: int = 3) -> list[str]:
     except Exception:
         pass
     base = goal[:60].strip()
+    if t_code == "en":
+        return [
+            f"{base} customer acquisition traffic and go-to-market strategy",
+            f"{base} technical architecture automation and operations tooling",
+            f"{base} unit economics compliance retention and global scaling",
+        ][:count]
     return [
         f"{base} estrategia de adquisicion clientes y trafico",
         f"{base} arquitectura tecnica automatizacion y herramientas",
@@ -123,6 +163,11 @@ def _run_super_company_pipeline(
     include_baidu: bool = True,
     use_browser: bool = True,
 ) -> None:
+    t_lang = _norm_lang(target_language)
+    s_langs = list(dict.fromkeys(_norm_lang(x) for x in (search_languages or ["es", "en", "zh", "fr", "de"])))
+    if not s_langs:
+        s_langs = ["es", "en", "zh", "fr", "de"]
+
     rust_bin = find_rust_engine()
     engine_label = "jp-rust-engine" if rust_bin else "python-fallback"
     temp_dir = RESEARCH_TMP_ROOT / f"super_{job_id}"
@@ -130,38 +175,50 @@ def _run_super_company_pipeline(
 
     synthesized_skills: list[dict[str, Any]] = []
     all_sources: list[str] = []
-    total_cleanup = {"removed_files": 0, "freed_mb": 0.0, "engine": engine_label}
+    merged_sources_by_lang: dict[str, int] = {l: 0 for l in s_langs}
+    merged_engines: set[str] = set()
+    translated_queries_by_pillar: dict[str, dict[str, str]] = {}
+    total_cleanup = {"removed_files": 0, "freed_mb": 0.0, "engine": engine_label, "temp_dir_deleted": True}
 
     try:
-        # Phase 1: Research pillars
-        _update_job(job_id, phase="Fase 1/6 · Definiendo pilares de investigación", progress=10, engineUsed=engine_label)
-        _append_log(job_id, f"🦀 Motor activo: {engine_label}. Analizando meta: {goal}")
-        pillars = _plan_research_pillars(goal, count=max(2, min(4, research_pillars)))
-        _append_log(job_id, f"📚 Pilares detectados ({len(pillars)}): " + " | ".join(pillars))
-        _update_job(job_id, phase="Fase 2/6 · Descargando e investigando Web, YouTube y PDFs en paralelo", progress=22, pillars=pillars)
+        _update_job(
+            job_id,
+            phase="Phase 1/6 · Defining research pillars" if t_lang == "en" else "Fase 1/6 · Definiendo pilares de investigación",
+            progress=10,
+            engineUsed=engine_label,
+            targetLanguage=t_lang,
+            searchLanguages=s_langs,
+        )
+        _append_log(job_id, f"🦀 Engine: {engine_label} | Target lang: {t_lang} | Search langs: {s_langs} | Baidu: {include_baidu}")
+        pillars = _plan_research_pillars(goal, count=max(2, min(4, research_pillars)), target_language=t_lang)
+        _append_log(job_id, f"📚 Pillars ({len(pillars)}): " + " | ".join(pillars))
+        _update_job(
+            job_id,
+            phase="Phase 2/6 · Multilingual research across Web, Baidu, Blood Browser, YouTube & PDFs" if t_lang == "en" else "Fase 2/6 · Investigación multilingüe en Web, Baidu, Blood Browser, YouTube y PDFs",
+            progress=22,
+            pillars=pillars,
+        )
 
-        # Phase 2 & 3: Research all pillars IN PARALLEL via persistent SQLite queue + RAM guard + retries
         from freefall.persistent_swarm_queue import run_parallel_tasks
 
-        _append_log(job_id, f"⚡ Lanzando {len(pillars)} pilares en paralelo con cola persistente SQLite y reintentos...")
         def _research_pillar(task: dict[str, Any]) -> dict[str, Any]:
             p_txt = str(task["pillar"])
-            _append_log(job_id, f"🔎 Worker investigando pilar: {p_txt}")
+            _append_log(job_id, f"🔎 Worker researching pillar: {p_txt}")
             return research_topic_to_skills(
                 topic=p_txt,
                 include_web=include_web,
                 include_youtube=include_youtube,
                 include_pdfs=include_pdfs,
                 max_sources=3,
-                target_language=target_language,
-                search_languages=search_languages or ["es", "en", "zh", "fr", "de"],
+                target_language=t_lang,
+                search_languages=s_langs,
                 include_baidu=include_baidu,
                 use_browser=use_browser,
             )
 
         swarm_out = run_parallel_tasks(
             kind="super_company",
-            title=f"Super Empresa: {goal[:80]}",
+            title=f"Super Company: {goal[:80]}",
             tasks=[{"pillar": p, "role": f"pilar-{i}"} for i, p in enumerate(pillars, start=1)],
             worker_fn=_research_pillar,
             job_id=f"sc_{job_id}",
@@ -173,48 +230,75 @@ def _run_super_company_pipeline(
         for tinfo in swarm_out.get("tasks") or []:
             res = tinfo.get("output") or {}
             if tinfo.get("status") == "completed" and isinstance(res, dict) and res.get("ok"):
-                pillar_name = tinfo.get("role", "")
+                pillar_role = str(tinfo.get("role", ""))
+                tq = res.get("translatedQueries") or {}
+                sbl = res.get("sourcesByLanguage") or {}
+                engs = list(res.get("enginesUsed") or [])
+                if tq:
+                    translated_queries_by_pillar[pillar_role] = tq
+                for lg, cnt in sbl.items():
+                    merged_sources_by_lang[lg] = merged_sources_by_lang.get(lg, 0) + int(cnt or 0)
+                for eg in engs:
+                    merged_engines.add(str(eg))
+                cl = res.get("cleanup") or {}
+                total_cleanup["removed_files"] += int(cl.get("removed_files", 0) or 0)
+                total_cleanup["freed_mb"] = round(total_cleanup["freed_mb"] + float(cl.get("freed_mb", 0.0) or 0.0), 4)
+                if cl.get("temp_dir_deleted") is False:
+                    total_cleanup["temp_dir_deleted"] = False
                 synthesized_skills.append({
                     "slug": res.get("skillSlug", ""),
-                    "topic": pillar_name,
+                    "topic": pillar_role,
                     "path": res.get("skillPath", ""),
                     "sourcesCount": res.get("sourcesAnalyzed", 0),
+                    "targetLanguage": res.get("targetLanguage", t_lang),
+                    "languagesSearched": res.get("languagesSearched", s_langs),
+                    "translatedQueries": tq,
+                    "sourcesByLanguage": sbl,
+                    "enginesUsed": engs,
+                    "cleanup": cl,
                     "markdown": res.get("markdown", ""),
                 })
                 all_sources.extend(res.get("sources") or [])
-                cl = res.get("cleanup") or {}
-                total_cleanup["removed_files"] += int(cl.get("removed_files", 0) or 0)
-                total_cleanup["freed_mb"] = round(total_cleanup["freed_mb"] + float(cl.get("freed_mb", 0.0) or 0.0), 3)
                 _append_log(
                     job_id,
-                    f"✅ Skill creada en paralelo: `{res.get('skillSlug')}` ({res.get('sourcesAnalyzed', 0)} fuentes, intentos={tinfo.get('attempts', 1)}).",
+                    f"✅ Skill created: `{res.get('skillSlug')}` ({res.get('sourcesAnalyzed', 0)} sources, lang={t_lang}, engines={engs}).",
                 )
 
-        # Phase 4: Design Super Company with injected skills
-        _update_job(job_id, phase="Fase 4/6 · Diseñando Super Empresa e inyectando skills a cada bot", progress=70)
-        _append_log(job_id, f"🏢 Diseñando organigrama de {bot_count} bots especialistas con las {len(synthesized_skills)} skills aprendidas...")
+        _update_job(
+            job_id,
+            phase="Phase 4/6 · Designing AI team & injecting translated skills" if t_lang == "en" else "Fase 4/6 · Diseñando Super Empresa e inyectando skills traducidas",
+            progress=72,
+        )
+        skills_context = "\n".join(f"- {s['slug']}: {s['topic']}" for s in synthesized_skills)
+        if t_lang == "en":
+            enriched_goal = (
+                f"{goal}\n\n"
+                f"NEWLY RESEARCHED MULTILINGUAL SKILLS TO INTEGRATE:\n{skills_context}"
+            )
+            skill_footer = (
+                "\n\nINJECTED SUPER COMPANY SKILLS (AUTO-UPDATING):\n"
+                + "\n".join(f"- `{slug}` (learned & translated from multilingual Web/Baidu/YouTube/PDF)" for slug in [s["slug"] for s in synthesized_skills if s.get("slug")])
+            )
+        else:
+            enriched_goal = (
+                f"{goal}\n\n"
+                f"CONOCIMIENTO Y SKILLS RECIÉN INVESTIGADAS QUE LOS BOTS DEBEN DOMINAR E INTEGRAR:\n{skills_context}"
+            )
+            skill_footer = (
+                "\n\nSKILLS DE SUPER EMPRESA INYECTADAS (AUTO-ACTUALIZABLES):\n"
+                + "\n".join(f"- `{slug}` (aprendida y traducida de investigación multilingüe Web/Baidu/YouTube/PDF)" for slug in [s["slug"] for s in synthesized_skills if s.get("slug")])
+            )
 
-        skills_context = "\n".join(
-            f"- {s['slug']}: {s['topic']}" for s in synthesized_skills
-        )
-        enriched_goal = (
-            f"{goal}\n\n"
-            f"CONOCIMIENTO Y SKILLS RECIÉN INVESTIGADAS QUE LOS BOTS DEBEN DOMINAR E INTEGRAR:\n{skills_context}"
-        )
         arch = architect_company_from_goal(
             goal=enriched_goal,
             company_name=company_name,
             bot_count=bot_count,
+            target_language=t_lang,
         )
         if not arch.get("ok"):
-            raise RuntimeError(arch.get("error") or "Error diseñando la Super Empresa")
+            raise RuntimeError(arch.get("error") or "Error designing Super Company")
 
-        # Enrich each bot's prompt with the newly researched skills references
         skill_slugs = [s["slug"] for s in synthesized_skills if s.get("slug")]
-        skill_footer = (
-            "\n\nSKILLS DE SUPER EMPRESA INYECTADAS (AUTO-ACTUALIZABLES):\n"
-            + "\n".join(f"- `skill-{slug}` (aprendida de investigación web/YouTube/PDF)" for slug in skill_slugs)
-        )
         enriched_blocks: list[str] = []
         enriched_bots: list[dict[str, Any]] = []
         for idx, b in enumerate(arch.get("bots") or [], start=1):
@@ -228,17 +312,16 @@ def _run_super_company_pipeline(
         final_prompt_text = "\n\n".join(enriched_blocks)
         final_group = str(arch.get("groupName") or company_name or "SUPER-EMPRESA").strip()
 
-        # Phase 5: Final Rust temp cleanup
-        _update_job(job_id, phase="Fase 5/6 · Auto-limpieza de temporales en Rust (RAM y disco libres)", progress=90)
+        _update_job(
+            job_id,
+            phase="Phase 5/6 · Final Rust temp cleanup" if t_lang == "en" else "Fase 5/6 · Auto-limpieza de temporales en Rust",
+            progress=90,
+        )
         final_clean = rust_clean_temp(temp_dir)
         total_cleanup["removed_files"] += int(final_clean.get("removed_files", 0) or 0)
-        total_cleanup["freed_mb"] = round(total_cleanup["freed_mb"] + float(final_clean.get("freed_mb", 0.0) or 0.0), 3)
-        _append_log(
-            job_id,
-            f"🧹 Limpieza Rust finalizada: {total_cleanup['removed_files']} archivo(s) borrados ({total_cleanup['freed_mb']} MB liberados).",
-        )
+        total_cleanup["freed_mb"] = round(total_cleanup["freed_mb"] + float(final_clean.get("freed_mb", 0.0) or 0.0), 4)
+        total_cleanup["temp_dir_deleted"] = bool(total_cleanup["temp_dir_deleted"] and (not temp_dir.exists()))
 
-        # Optional: Register recurring auto-refresh schedule
         schedule_info = None
         if refresh_hours and refresh_hours > 0:
             schedule_info = register_company_refresh_schedule(
@@ -246,42 +329,77 @@ def _run_super_company_pipeline(
                 goal=goal,
                 pillars=pillars,
                 interval_hours=refresh_hours,
+                target_language=t_lang,
+                search_languages=s_langs,
+                include_baidu=include_baidu,
+                use_browser=use_browser,
+                include_web=include_web,
+                include_youtube=include_youtube,
+                include_pdfs=include_pdfs,
             )
-            _append_log(job_id, f"🔄 Auto-mejora periódica activada cada {refresh_hours}h para `{final_group}`.")
+            _append_log(job_id, f"🔄 Periodic auto-learning active every {refresh_hours}h for `{final_group}` (lang={t_lang}).")
 
-        # Phase 6: Completed
         SUPER_DIR.mkdir(parents=True, exist_ok=True)
         blueprint_path = SUPER_DIR / f"{_slugify(final_group)}.json"
+        skills_summary = [
+            {
+                "slug": s["slug"],
+                "topic": s["topic"],
+                "path": s["path"],
+                "sourcesCount": s["sourcesCount"],
+                "targetLanguage": s["targetLanguage"],
+                "languagesSearched": s["languagesSearched"],
+                "translatedQueries": s["translatedQueries"],
+                "sourcesByLanguage": s["sourcesByLanguage"],
+                "enginesUsed": s["enginesUsed"],
+                "cleanup": s["cleanup"],
+            }
+            for s in synthesized_skills
+        ]
         blueprint = {
             "jobId": job_id,
             "goal": goal,
             "groupName": final_group,
+            "targetLanguage": t_lang,
+            "searchLanguages": s_langs,
+            "includeBaidu": include_baidu,
+            "useBrowser": use_browser,
             "createdAt": _now_iso(),
             "engineUsed": engine_label,
+            "enginesUsed": sorted(merged_engines),
             "llmUsed": arch.get("llmUsed", ""),
             "pillars": pillars,
-            "skills": [{"slug": s["slug"], "topic": s["topic"], "sourcesCount": s["sourcesCount"]} for s in synthesized_skills],
+            "skills": skills_summary,
             "sourcesCount": len(all_sources),
+            "sourcesByLanguage": merged_sources_by_lang,
+            "translatedQueries": translated_queries_by_pillar,
             "cleanup": total_cleanup,
             "botCount": len(enriched_bots),
             "schedule": schedule_info,
         }
         blueprint_path.write_text(json.dumps(blueprint, indent=2, ensure_ascii=False), encoding="utf-8")
 
-        _append_log(job_id, f"🚀 Super Empresa `{final_group}` lista ({len(enriched_bots)} bots + {len(synthesized_skills)} skills). Haz clic en Desplegar.")
+        _append_log(job_id, f"🚀 Super Company `{final_group}` ready ({len(enriched_bots)} bots + {len(synthesized_skills)} skills).")
         _update_job(
             job_id,
             status="completed",
-            phase="Fase 6/6 · ¡Super Empresa lista para desplegar en 1 clic!",
+            phase="Phase 6/6 · Ready to deploy in 1 click!" if t_lang == "en" else "Fase 6/6 · ¡Super Empresa lista para desplegar en 1 clic!",
             progress=100,
             result={
                 "ok": True,
                 "groupName": final_group,
+                "targetLanguage": t_lang,
+                "searchLanguages": s_langs,
+                "includeBaidu": include_baidu,
+                "useBrowser": use_browser,
                 "botCount": len(enriched_bots),
                 "bots": enriched_bots,
                 "promptText": final_prompt_text,
-                "skills": [{"slug": s["slug"], "topic": s["topic"], "sourcesCount": s["sourcesCount"]} for s in synthesized_skills],
+                "skills": skills_summary,
                 "sourcesCount": len(all_sources),
+                "sourcesByLanguage": merged_sources_by_lang,
+                "enginesUsed": sorted(merged_engines),
+                "translatedQueries": translated_queries_by_pillar,
                 "cleanup": total_cleanup,
                 "engineUsed": engine_label,
                 "llmUsed": arch.get("llmUsed", ""),
@@ -292,7 +410,7 @@ def _run_super_company_pipeline(
     except Exception as exc:
         rust_clean_temp(temp_dir)
         _append_log(job_id, f"❌ Error: {exc}")
-        _update_job(job_id, status="failed", phase="Error en construcción", error=str(exc))
+        _update_job(job_id, status="failed", phase="Error", error=str(exc))
 
 
 def start_super_company_job(
@@ -311,7 +429,12 @@ def start_super_company_job(
 ) -> dict[str, Any]:
     clean_goal = (goal or "").strip()
     if not clean_goal:
-        return {"ok": False, "error": "Describe la meta de tu Super Empresa."}
+        return {"ok": False, "error": "Describe the goal for your Super Company."}
+
+    t_lang = _norm_lang(target_language)
+    s_langs = list(dict.fromkeys(_norm_lang(x) for x in (search_languages or ["es", "en", "zh", "fr", "de"])))
+    if not s_langs:
+        s_langs = ["es", "en", "zh", "fr", "de"]
 
     job_id = uuid.uuid4().hex[:10]
     pillars_clamped = max(2, min(4, int(research_pillars or 3)))
@@ -323,12 +446,16 @@ def start_super_company_job(
             "status": "running",
             "goal": clean_goal,
             "companyName": company_name,
+            "targetLanguage": t_lang,
+            "searchLanguages": s_langs,
+            "includeBaidu": bool(include_baidu),
+            "useBrowser": bool(use_browser),
             "progress": 5,
-            "phase": "Iniciando motor Rust + Investigación profunda...",
+            "phase": "Starting Rust engine + multilingual research..." if t_lang == "en" else "Iniciando motor Rust + Investigación multilingüe...",
             "elapsedSeconds": 0,
             "etaSeconds": int(base_est),
             "engineUsed": "jp-rust-engine" if find_rust_engine() else "python-fallback",
-            "logs": [f"[{datetime.now().strftime('%H:%M:%S')}] 🚀 Job Super Empresa creado ({job_id})."],
+            "logs": [f"[{datetime.now().strftime('%H:%M:%S')}] 🚀 Super Company job created ({job_id}, lang={t_lang})."],
             "result": None,
             "error": None,
             "createdAt": _now_iso(),
@@ -348,22 +475,22 @@ def start_super_company_job(
             bool(include_pdfs),
             pillars_clamped,
             int(refresh_hours or 0),
-            str(target_language or "es"),
-            search_languages or ["es", "en", "zh", "fr", "de"],
+            t_lang,
+            s_langs,
             bool(include_baidu),
             bool(use_browser),
         ),
         daemon=True,
     )
     t.start()
-    return {"ok": True, "jobId": job_id, "etaSeconds": int(base_est)}
+    return {"ok": True, "jobId": job_id, "targetLanguage": t_lang, "searchLanguages": s_langs, "etaSeconds": int(base_est)}
 
 
 def get_super_company_job(job_id: str) -> dict[str, Any]:
     with _JOBS_LOCK:
         job = _JOBS.get(job_id)
         if not job:
-            return {"ok": False, "error": f"Job no encontrado: {job_id}"}
+            return {"ok": False, "error": f"Job not found: {job_id}"}
         snap = {k: v for k, v in job.items() if not k.startswith("_")}
         if snap["status"] == "running":
             elapsed = max(0.1, time.monotonic() - job["_startedMono"])
@@ -379,24 +506,62 @@ def register_company_refresh_schedule(
     goal: str,
     pillars: list[str] | None = None,
     interval_hours: int = 72,
+    target_language: str = "es",
+    search_languages: list[str] | None = None,
+    include_baidu: bool = True,
+    use_browser: bool = True,
+    include_web: bool = True,
+    include_youtube: bool = True,
+    include_pdfs: bool = True,
 ) -> dict[str, Any]:
-    items = _load_schedules()
     slug = _slugify(group_name or goal[:24])
     now_ts = time.time()
+    hrs = max(1, int(interval_hours or 72))
+    next_ep = now_ts + hrs * 3600
+    t_lang = _norm_lang(target_language)
+    s_langs = list(dict.fromkeys(_norm_lang(x) for x in (search_languages or ["es", "en", "zh", "fr", "de"])))
+    if not s_langs:
+        s_langs = ["es", "en", "zh", "fr", "de"]
+
     entry = {
         "id": slug,
         "groupName": group_name or slug.upper(),
         "goal": goal,
         "pillars": pillars or [goal],
-        "intervalHours": max(1, int(interval_hours or 72)),
+        "intervalHours": hrs,
+        "targetLanguage": t_lang,
+        "searchLanguages": s_langs,
+        "includeBaidu": bool(include_baidu),
+        "useBrowser": bool(use_browser),
+        "includeWeb": bool(include_web),
+        "includeYoutube": bool(include_youtube),
+        "includePdfs": bool(include_pdfs),
         "lastRunAt": _now_iso(),
-        "nextRunEpoch": now_ts + max(1, int(interval_hours or 72)) * 3600,
+        "nextRunEpoch": next_ep,
+        "nextRunAt": _epoch_to_iso(next_ep),
         "runsCount": 1,
+        "lastStatus": "scheduled",
+        "lastError": "",
+        "lastRefreshedSkills": [],
     }
-    items = [x for x in items if x.get("id") != slug]
-    items.append(entry)
-    _save_schedules(items)
+    with _SCHEDULES_LOCK:
+        items = _load_schedules()
+        items = [x for x in items if x.get("id") != slug]
+        items.append(entry)
+        _save_schedules(items)
     return entry
+
+
+def delete_company_refresh_schedule(schedule_id: str) -> dict[str, Any]:
+    sid = (schedule_id or "").strip()
+    if not sid:
+        return {"ok": False, "error": "scheduleId required"}
+    with _SCHEDULES_LOCK:
+        items = _load_schedules()
+        kept = [x for x in items if x.get("id") != sid and x.get("groupName") != sid]
+        deleted = len(items) - len(kept)
+        _save_schedules(kept)
+    return {"ok": True, "deleted": deleted, "schedules": kept}
 
 
 def list_company_refresh_schedules() -> list[dict[str, Any]]:
@@ -404,38 +569,114 @@ def list_company_refresh_schedules() -> list[dict[str, Any]]:
 
 
 def run_company_refresh_now(schedule_id: str) -> dict[str, Any]:
-    items = _load_schedules()
-    target = next((x for x in items if x.get("id") == schedule_id or x.get("groupName") == schedule_id), None)
-    if not target:
-        return {"ok": False, "error": f"No existe programación para: {schedule_id}"}
+    with _RUNNING_SCHEDULES_LOCK:
+        items = _load_schedules()
+        target = next((x for x in items if x.get("id") == schedule_id or x.get("groupName") == schedule_id), None)
+        if not target:
+            return {"ok": False, "error": f"No refresh schedule found for: {schedule_id}"}
+        sid = str(target["id"])
+        if sid in _RUNNING_SCHEDULES:
+            return {"ok": False, "error": f"Refresh already running for: {sid}", "busy": True}
+        _RUNNING_SCHEDULES.add(sid)
 
-    refreshed: list[dict[str, Any]] = []
-    for pillar in (target.get("pillars") or [target["goal"]])[:3]:
-        res = research_topic_to_skills(
-            topic=f"{pillar} 2026 latest trends updates",
-            include_web=True,
-            include_youtube=True,
-            include_pdfs=True,
-            max_sources=4,
-            target_group=target["groupName"],
-        )
-        if res.get("ok"):
-            refreshed.append({
-                "skillSlug": res.get("skillSlug"),
-                "sources": res.get("sourcesAnalyzed", 0),
-                "cleanup": res.get("cleanup"),
-            })
+    try:
+        t_lang = _norm_lang(str(target.get("targetLanguage") or "es"))
+        s_langs = list(dict.fromkeys(_norm_lang(x) for x in (target.get("searchLanguages") or ["es", "en", "zh", "fr", "de"])))
+        inc_baidu = bool(target.get("includeBaidu", True))
+        use_br = bool(target.get("useBrowser", True))
+        inc_web = bool(target.get("includeWeb", True))
+        inc_yt = bool(target.get("includeYoutube", True))
+        inc_pdf = bool(target.get("includePdfs", True))
 
-    target["lastRunAt"] = _now_iso()
-    target["nextRunEpoch"] = time.time() + int(target.get("intervalHours", 72)) * 3600
-    target["runsCount"] = int(target.get("runsCount", 0)) + 1
-    _save_schedules(items)
-    return {"ok": True, "groupName": target["groupName"], "refreshedSkills": refreshed}
+        refreshed: list[dict[str, Any]] = []
+        errors: list[str] = []
+        for pillar in (target.get("pillars") or [target["goal"]])[:3]:
+            try:
+                res = research_topic_to_skills(
+                    topic=f"{pillar} 2026 latest updates best practices",
+                    include_web=inc_web,
+                    include_youtube=inc_yt,
+                    include_pdfs=inc_pdf,
+                    max_sources=3,
+                    target_group=str(target["groupName"]),
+                    target_language=t_lang,
+                    search_languages=s_langs,
+                    include_baidu=inc_baidu,
+                    use_browser=use_br,
+                )
+                if res.get("ok"):
+                    refreshed.append({
+                        "skillSlug": res.get("skillSlug"),
+                        "skillPath": res.get("skillPath"),
+                        "targetLanguage": res.get("targetLanguage", t_lang),
+                        "languagesSearched": res.get("languagesSearched", s_langs),
+                        "translatedQueries": res.get("translatedQueries", {}),
+                        "sourcesByLanguage": res.get("sourcesByLanguage", {}),
+                        "enginesUsed": res.get("enginesUsed", []),
+                        "sources": res.get("sourcesAnalyzed", 0),
+                        "injection": res.get("injection"),
+                        "cleanup": res.get("cleanup"),
+                    })
+                else:
+                    errors.append(str(res.get("error") or "unknown error"))
+            except Exception as exc:
+                errors.append(str(exc))
+
+        now_ep = time.time()
+        hrs = max(1, int(target.get("intervalHours", 72) or 72))
+        next_ep = now_ep + hrs * 3600
+        with _SCHEDULES_LOCK:
+            fresh_items = _load_schedules()
+            for row in fresh_items:
+                if row.get("id") == sid:
+                    row["lastRunAt"] = _now_iso()
+                    row["nextRunEpoch"] = next_ep
+                    row["nextRunAt"] = _epoch_to_iso(next_ep)
+                    row["runsCount"] = int(row.get("runsCount", 0)) + 1
+                    row["lastStatus"] = "completed" if refreshed else "error"
+                    row["lastError"] = "; ".join(errors[:3])
+                    row["lastRefreshedSkills"] = [
+                        {"skillSlug": r["skillSlug"], "sources": r["sources"], "targetLanguage": r["targetLanguage"]}
+                        for r in refreshed
+                    ]
+                    target = row
+                    break
+            _save_schedules(fresh_items)
+
+        temp_cleaned = all((r.get("cleanup") or {}).get("temp_dir_deleted", True) for r in refreshed)
+        return {
+            "ok": bool(refreshed),
+            "scheduleId": sid,
+            "groupName": target["groupName"],
+            "targetLanguage": t_lang,
+            "searchLanguages": s_langs,
+            "runsCount": int(target.get("runsCount", 0)),
+            "lastRunAt": target.get("lastRunAt"),
+            "nextRunAt": target.get("nextRunAt"),
+            "refreshedSkills": refreshed,
+            "errors": errors,
+            "tempCleaned": temp_cleaned,
+        }
+    finally:
+        with _RUNNING_SCHEDULES_LOCK:
+            _RUNNING_SCHEDULES.discard(sid)
 
 
 class SuperCompanyRefreshDaemon:
     def __init__(self) -> None:
         self._started = False
+
+    def tick_once(self) -> list[dict[str, Any]]:
+        now = time.time()
+        results: list[dict[str, Any]] = []
+        for item in _load_schedules():
+            sid = str(item.get("id") or "")
+            if not sid:
+                continue
+            due_epoch = float(item.get("nextRunEpoch", now + 3600))
+            if now >= due_epoch:
+                results.append(run_company_refresh_now(sid))
+        return results
 
     def start(self) -> None:
         if self._started:
@@ -447,11 +688,12 @@ class SuperCompanyRefreshDaemon:
                 try:
                     now = time.time()
                     for item in _load_schedules():
-                        if now >= float(item.get("nextRunEpoch", now + 3600)):
-                            run_company_refresh_now(str(item["id"]))
+                        sid = str(item.get("id") or "")
+                        if sid and now >= float(item.get("nextRunEpoch", now + 3600)):
+                            threading.Thread(target=run_company_refresh_now, args=(sid,), daemon=True).start()
                 except Exception:
                     pass
-                time.sleep(300)
+                time.sleep(60)
 
         threading.Thread(target=_loop, daemon=True).start()
 

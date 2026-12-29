@@ -272,33 +272,67 @@ def list_local_orca_bots() -> list[dict[str, Any]]:
     return out
 
 
+_BF_LANG_NAMES = {
+    "es": "Spanish (Español)",
+    "en": "English",
+    "fr": "French (Français)",
+    "de": "German (Deutsch)",
+    "pt": "Portuguese (Português)",
+    "zh": "Simplified Chinese (简体中文)",
+    "ja": "Japanese (日本語)",
+    "ko": "Korean (한국어)",
+    "ru": "Russian (Русский)",
+}
+
+
 def architect_company_from_goal(
     goal: str,
     company_name: str = "",
     bot_count: int = 10,
+    target_language: str = "es",
 ) -> dict[str, Any]:
     """Automatically design a complete elite company org chart + deep prompts from a single business goal."""
     clean_goal = (goal or "").strip()
     if not clean_goal:
-        return {"ok": False, "error": "Describe la meta o negocio que quieres crear."}
+        return {"ok": False, "error": "Describe the company goal." if str(target_language).lower().startswith("en") else "Describe la meta o negocio que quieres crear."}
 
     count = max(4, min(16, int(bot_count or 10)))
     grp_name = (company_name or _slugify(clean_goal[:28]).upper().replace("-", " ")).strip()
+    t_code = (target_language or "es").strip().lower().split("-", 1)[0]
+    lang_label = _BF_LANG_NAMES.get(t_code, "Spanish (Español)")
 
-    sys_prompt = (
-        "Eres el Arquitecto Empresarial Senior de ANDROMEDA. "
-        "Diseñas estructuras completas de empresas autónomas de alto rendimiento. "
-        "Para cada rol debes redactar un prompt MUY completo, estructurado y accionable en español con: "
-        "TU FUNCIÓN PRINCIPAL, HERRAMIENTAS Y FUENTES, SKILLS PROPIAS (usando nombres `skill-...`), COLABORACIÓN, REGLAS Y KPIs. "
-        "Devuelve SOLO un JSON válido con el formato:\n"
-        '{"groupName":"NOMBRE-DEL-GRUPO","bots":[{"name":"NEXUS-CEO","nickname":"Director de Operaciones","prompt":"Eres NEXUS-CEO..."}]}'
-    )
-    user_prompt = (
-        f"META DE LA EMPRESA: {clean_goal}\n"
-        f"NOMBRE SUGERIDO DEL GRUPO: {grp_name}\n"
-        f"CANTIDAD DE BOTS ESPECIALISTAS A DISEÑAR: {count}\n"
-        "Incluye siempre un CEO/Orquestador, un CFO/Finanzas y un Auditor Legal/Seguridad además de los especialistas exactos para lograr la meta."
-    )
+    if t_code == "en":
+        sys_prompt = (
+            "You are ANDROMEDA's Senior Enterprise Architect. "
+            "You design high-performance autonomous AI companies. "
+            f"Write EVERY bot nickname, system prompt, section heading, rule, and KPI strictly in **{lang_label}**. "
+            "Each role prompt must include: PRIMARY ROLE, TOOLS & SOURCES, OWNED SKILLS (referencing `skill-...`), COLLABORATION, RULES, and KPIs. "
+            "Return ONLY valid JSON with format:\n"
+            '{"groupName":"GROUP-NAME","bots":[{"name":"NEXUS-CEO","nickname":"Chief Operations Officer","prompt":"You are NEXUS-CEO..."}]}'
+        )
+        user_prompt = (
+            f"COMPANY GOAL: {clean_goal}\n"
+            f"SUGGESTED GROUP NAME: {grp_name}\n"
+            f"SPECIALIST BOTS TO DESIGN: {count}\n"
+            f"MANDATORY OUTPUT LANGUAGE: {lang_label}\n"
+            "Always include a CEO/Orchestrator, CFO/Finance Lead, and Legal/Security Auditor plus domain specialists."
+        )
+    else:
+        sys_prompt = (
+            "Eres el Arquitecto Empresarial Senior de ANDROMEDA. "
+            "Diseñas estructuras completas de empresas autónomas de alto rendimiento. "
+            f"Para cada rol debes redactar un prompt MUY completo, estructurado, nickname y KPIs íntegramente en **{lang_label}** con: "
+            "TU FUNCIÓN PRINCIPAL, HERRAMIENTAS Y FUENTES, SKILLS PROPIAS (usando nombres `skill-...`), COLABORACIÓN, REGLAS Y KPIs. "
+            "Devuelve SOLO un JSON válido con el formato:\n"
+            '{"groupName":"NOMBRE-DEL-GRUPO","bots":[{"name":"NEXUS-CEO","nickname":"Director de Operaciones","prompt":"Eres NEXUS-CEO..."}]}'
+        )
+        user_prompt = (
+            f"META DE LA EMPRESA: {clean_goal}\n"
+            f"NOMBRE SUGERIDO DEL GRUPO: {grp_name}\n"
+            f"CANTIDAD DE BOTS ESPECIALISTAS A DISEÑAR: {count}\n"
+            f"IDIOMA OBLIGATORIO DE SALIDA: {lang_label}\n"
+            "Incluye siempre un CEO/Orquestador, un CFO/Finanzas y un Auditor Legal/Seguridad además de los especialistas exactos para lograr la meta."
+        )
 
     import httpx
 

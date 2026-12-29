@@ -47,25 +47,28 @@ MOBILE_PWA_URL = os.environ.get("ANDROMEDA_MOBILE_URL", "https://app.andromeda-o
 MAX_BODY_BYTES = 262_144  # 256 KB
 
 ALLOWED_CORS_ORIGINS = {
+    "https://andromeda-os.com",
+    "https://www.andromeda-os.com",
+    "https://app.andromeda-os.com",
     f"http://{PUBLIC_HOST}:4880",
     "http://127.0.0.1:4880",
     "http://localhost:4880",
 }
 
-PLANS = [
+PLANS_EN = [
     {
         "id": "COMMUNITY",
-        "name": "Community (Open Source)",
+        "name": "Community (Open Core)",
         "priceUsd": 0,
         "annualUsd": 0,
-        "tagline": "Harness local BYOK / Ollama + Motor Rust + Plugins & Skills (/ y @) + 30 MCP Tools",
-        "cta": "Descargar Gratis",
+        "tagline": "Local BYOK / Ollama Harness + Rust Engine + Plugins & Skills (/ & @) + 44 AI Tools",
+        "cta": "Download Free",
         "features": [
-            "Instalador nativo ligero (.exe / .AppImage / .dmg)",
-            "Motor Rust + ahorro lean-ctx (60–95% tokens)",
-            "Plugins & Skills por categoría invocables con / y @",
-            "Modelos locales Ollama ($0) o tus propias API keys",
-            "30 herramientas MCP nativas · 1 Super Empresa",
+            "Lightweight native installer (.exe / .dmg / .AppImage)",
+            "Rust engine + lean-ctx token saver (60–95% fewer tokens)",
+            "Plugins & Skills by category invocable with / and @",
+            "Local Ollama models ($0) or your own API keys",
+            "44 Guide tools + MCP Connectors · 1 Super Company",
         ],
     },
     {
@@ -73,13 +76,76 @@ PLANS = [
         "name": "Pro (Desktop + Sync)",
         "priceUsd": 29,
         "annualUsd": 24,
-        "tagline": "Super Empresas ilimitadas, Auto-Mejora, Setup Auto HITL, Vault AES-256, ROI & AppSec",
+        "tagline": "Unlimited Super Companies, Auto-Learning, HITL Setup, AES-256 Vault, Research & Cyber Labs",
+        "cta": "Get Pro License",
+        "features": [
+            "Everything in Community without limits",
+            "Multilingual Super Companies + scheduled auto-learning",
+            "Research Lab (any discipline) + Authorized Cyber Lab",
+            "AES-256 Vault + AppSec SAST + Live ROI + 2 device seats",
+            "Priority updates and English email support",
+        ],
+    },
+    {
+        "id": "CLOUD",
+        "name": "Cloud Hosted 24/7",
+        "priceUsd": 79,
+        "annualUsd": 65,
+        "tagline": "Dedicated isolated 24/7 instance with zero VPS setup, Omnichannel Gateway & Voice Mobile PWA",
+        "cta": "Launch Cloud 24/7",
+        "features": [
+            "Isolated 24/7 dedicated instance (cgroups / Hetzner)",
+            "Omnichannel Gateway (WhatsApp, Telegram, Discord, Slack)",
+            "Installable HTTPS Voice Mobile PWA with QR pairing",
+            "Automatic backups and 1-click restart from /portal",
+            "Everything included in Pro + 3 device seats",
+        ],
+    },
+    {
+        "id": "AGENCY",
+        "name": "Agency Multi-Tenant",
+        "priceUsd": 199,
+        "annualUsd": 165,
+        "tagline": "Up to 25 isolated clients, 3 Cloud nodes included, White-Label, Audit Trail & RBAC",
+        "cta": "Start Agency Plan",
+        "features": [
+            "Up to 25 isolated sub-licenses (ANDR-CLIENT-...)",
+            "3 dedicated Cloud 24/7 nodes included (extra $29/mo)",
+            "White-Label, exportable Audit Trail Replay & RBAC",
+            "Shared Knowledge Graph across client teams",
+            "80/20 Rev-Share in Andromeda Hub Marketplace",
+        ],
+    },
+]
+
+PLANS_ES = [
+    {
+        "id": "COMMUNITY",
+        "name": "Community (Open Core)",
+        "priceUsd": 0,
+        "annualUsd": 0,
+        "tagline": "Harness local BYOK / Ollama + Motor Rust + Plugins & Skills (/ y @) + 44 Herramientas IA",
+        "cta": "Descargar Gratis",
+        "features": [
+            "Instalador nativo ligero (.exe / .dmg / .AppImage)",
+            "Motor Rust + ahorro lean-ctx (60–95% tokens)",
+            "Plugins & Skills por categoría invocables con / y @",
+            "Modelos locales Ollama ($0) o tus propias API keys",
+            "44 herramientas en Guía Maestro + MCP · 1 Super Empresa",
+        ],
+    },
+    {
+        "id": "PRO",
+        "name": "Pro (Desktop + Sync)",
+        "priceUsd": 29,
+        "annualUsd": 24,
+        "tagline": "Super Empresas ilimitadas, Auto-Aprendizaje, Setup HITL, Vault AES-256, Ciencia & Cyber Lab",
         "cta": "Obtener Licencia Pro",
         "features": [
             "Todo lo de Community sin límites",
-            "Creador de Super Empresas + refresco automático",
-            "Setup Auto HITL con navegador persistente",
-            "Andromeda Vault AES-256 + AppSec SAST + ROI Live",
+            "Super Empresas multilingües + refresco programado",
+            "Research Lab (cualquier tema) + Cyber Lab autorizado",
+            "Andromeda Vault AES-256 + AppSec + ROI + 2 dispositivos",
             "Actualizaciones prioritarias y soporte por correo",
         ],
     },
@@ -88,14 +154,14 @@ PLANS = [
         "name": "Cloud Hosted 24/7",
         "priceUsd": 79,
         "annualUsd": 65,
-        "tagline": "Instancia dedicada 24/7 aislada sin tocar VPS, Gateway Omnicanal + Panel Móvil PWA",
+        "tagline": "Instancia dedicada 24/7 aislada sin tocar VPS, Gateway Omnicanal + Móvil PWA por Voz",
         "cta": "Lanzar Cloud 24/7",
         "features": [
             "Instancia dedicada 24/7 aislada (cgroups / Hetzner)",
             "Gateway Omnicanal (WhatsApp, Telegram, Discord, Slack)",
-            "Panel Móvil PWA + acceso remoto desde el celular",
+            "Móvil PWA HTTPS instalable con Voz y emparejamiento QR",
             "Backups automáticos y reinicio 1-clic desde /portal",
-            "Todo lo incluido en el plan Pro",
+            "Todo lo incluido en Pro + 3 dispositivos",
         ],
     },
     {
@@ -115,72 +181,74 @@ PLANS = [
     },
 ]
 
+PLANS = PLANS_EN
+
 SEED_MARKETPLACE_ITEMS = [
     {
         "slug": "motionsites-web-builder",
         "kind": "Skill",
-        "category": "Desarrollo Web & Landing",
+        "category": "Web & Landing Pages",
         "title": "MotionSites Cinematic Web Builder",
         "priceUsd": 0,
         "creator": "Motionsites-AI / Andromeda",
-        "desc": "16 diseños web de clase mundial, efectos liquid-glass y autoverificación visual para landings de alta conversión.",
+        "desc": "16 world-class web designs, liquid-glass aesthetics, and visual self-verification for high-converting landing pages.",
         "slashCommand": "/web-builder",
         "sourceRepo": "https://github.com/Motionsites-AI/claude-skill",
     },
     {
         "slug": "hormozi-marketing-team",
         "kind": "Skill",
-        "category": "Marketing & Ventas",
+        "category": "Marketing & Sales",
         "title": "Hormozi Marketing Team & Council (50+ Frameworks)",
         "priceUsd": 0,
         "creator": "Hormozi Skills / Andromeda",
-        "desc": "Grand Slam Offers, pricing, hooks, anuncios y debate de consejo estratégico invocable en cualquier bot.",
+        "desc": "Grand Slam Offers, pricing architecture, hooks, ads, and strategic council debates invocable in any bot.",
         "slashCommand": "/hormozi",
         "sourceRepo": "https://github.com/elkadrinaoufal1996/hormozi-marketing-ultimate",
     },
     {
         "slug": "reverse-api-engineer",
         "kind": "Plugin",
-        "category": "Automatización & APIs",
+        "category": "Automation & APIs",
         "title": "Reverse API Engineer (Web → Typed API)",
         "priceUsd": 0,
         "creator": "kalil0321 / Andromeda",
-        "desc": "Convierte endpoints HTTP/XHR de cualquier web en clientes API tipados listos para tus bots.",
+        "desc": "Turns HTTP/XHR endpoints from any web app into typed API clients ready for your autonomous bots.",
         "slashCommand": "/reverse-api",
         "sourceRepo": "https://github.com/kalil0321/reverse-api-engineer",
     },
     {
         "slug": "sellbird-b2b-outreach",
         "kind": "Plugin",
-        "category": "Marketing & Ventas",
+        "category": "Marketing & Sales",
         "title": "Sellbird B2B Lead Finder & Outreach",
         "priceUsd": 0,
         "creator": "ethanplusai / Andromeda",
-        "desc": "Encuentra negocios B2B por ciudad e industria y genera secuencias de prospección con control humano.",
+        "desc": "Discovers B2B leads by city and industry and builds human-in-the-loop outreach sequences.",
         "slashCommand": "/sellbird",
         "sourceRepo": "https://github.com/ethanplusai/sellbird",
     },
     {
         "slug": "blueprint-saas-b2b",
-        "kind": "Super Empresa",
-        "category": "Finanzas & Operaciones",
+        "kind": "Super Company",
+        "category": "Finance & Operations",
         "title": "SaaS B2B Autonomous Studio (8 Bots)",
         "priceUsd": 49,
         "creator": "Andromeda Core",
-        "desc": "Organigrama completo para lanzar, vender y dar soporte a un SaaS B2B con métricas de ROI en vivo.",
+        "desc": "Complete org blueprint to launch, sell, and support a B2B SaaS with live ROI tracking.",
         "slashCommand": "/saas-b2b",
-        "sourceRepo": GITHUB_REPO,
+        "sourceRepo": "https://andromeda-os.com",
     },
     {
         "slug": "plugin-roi-cockpit",
         "kind": "Plugin",
-        "category": "Finanzas & Operaciones",
+        "category": "Finance & Operations",
         "title": "Andromeda Commerce & Licenses Cockpit",
         "priceUsd": 0,
         "creator": "Andromeda Labs",
-        "desc": "Widget interactivo conectado a andromeda-web para monitorear MRR y emitir licencias ANDR-...",
+        "desc": "Interactive cockpit connected to andromeda-web to monitor MRR and issue ANDR-... licenses.",
         "slashCommand": "/commerce",
-        "sourceRepo": GITHUB_REPO,
+        "sourceRepo": "https://andromeda-os.com",
     },
 ]
 
@@ -201,9 +269,9 @@ DEFAULT_CONFIG = {
     "smtp_port": os.environ.get("SMTP_PORT", "587"),
     "smtp_user": os.environ.get("SMTP_USER", ""),
     "smtp_pass": os.environ.get("SMTP_PASS", ""),
-    "smtp_from": os.environ.get("SMTP_FROM", "ANDROMEDA OS <no-reply@andromeda-os.local>"),
+    "smtp_from": os.environ.get("SMTP_FROM", "ANDROMEDA OS <no-reply@andromeda-os.com>"),
     "smtp_use_tls": os.environ.get("SMTP_USE_TLS", "true"),
-    "public_base_url": os.environ.get("PUBLIC_BASE_URL", f"http://{PUBLIC_HOST}:4880"),
+    "public_base_url": os.environ.get("PUBLIC_BASE_URL", "https://andromeda-os.com"),
 }
 
 PLAN_MAX_DEVICES = {"COMMUNITY": 1, "PRO": 2, "CLOUD": 3, "AGENCY": 5, "CLIENT": 2}
@@ -745,12 +813,19 @@ details.faq-item summary::-webkit-details-marker{display:none}
 details.faq-item summary::after{content:'+';color:var(--accent);font-size:18px}
 details.faq-item[open] summary::after{content:'−'}
 details.faq-item p{margin:10px 0 0;font-size:13.5px;color:var(--muted)}
+.skip-link:focus-visible{position:fixed;top:12px;left:12px;z-index:100;background:var(--accent);color:#041016;padding:10px 16px;border-radius:10px;font-weight:800;text-decoration:none;outline:2px solid #fff;outline-offset:2px}
+.lang-switch{display:inline-flex;align-items:center;background:#0c1426;border:1px solid rgba(56,189,248,.28);border-radius:999px;padding:3px;gap:2px}
+.lang-btn{display:inline-flex;align-items:center;justify-content:center;min-width:34px;min-height:28px;padding:3px 9px;border-radius:999px;font-size:11.5px;font-weight:800;letter-spacing:.4px;color:#94a3b8;text-decoration:none;transition:background-color .15s ease,color .15s ease}
+.lang-btn:hover{color:#fff}
+.lang-btn.active{background:var(--accent);color:#041016}
+.lang-btn:focus-visible{outline:2px solid #34d399;outline-offset:2px}
 footer{text-align:center;padding:34px 20px;color:#64748b;font-size:13px;border-top:1px solid rgba(255,255,255,.06);margin-top:64px}
 """
 
 
 def _a11y_validation_js() -> str:
     return r"""
+(function(){var el=document.getElementById('supportEmailLink');if(el){var e='support'+'\x40'+'andromeda-os.com';el.href='mailto:'+e;el.textContent=e;}})();
 const stickyHeader = document.querySelector('header');
 if (stickyHeader) {
   window.addEventListener('scroll', () => {
@@ -857,39 +932,97 @@ if (typeof HTMLDialogElement !== 'undefined' && !('closedBy' in HTMLDialogElemen
 """
 
 
-def _header(active: str = "") -> str:
+def _resolve_lang(qs: dict[str, list[str]], cookie_header: str) -> tuple[str, str | None]:
+    explicit = ((qs.get("lang") or [""])[0] or "").strip().lower()
+    if explicit in ("en", "es"):
+        return explicit, explicit
+    if cookie_header:
+        for part in cookie_header.split(";"):
+            k, sep, v = part.strip().partition("=")
+            if sep and k.strip() == "andromeda_lang" and v.strip().lower() in ("en", "es"):
+                return v.strip().lower(), None
+    return "en", None
+
+
+def _build_lang_href(current_path: str, lang_target: str, extra_qs: dict[str, str] | None = None) -> str:
+    params: dict[str, str] = {}
+    if extra_qs:
+        for k, v in extra_qs.items():
+            if k != "lang" and v:
+                params[k] = v
+    params["lang"] = lang_target
+    return f"{current_path}?{urllib.parse.urlencode(params)}"
+
+
+def _header(
+    active: str = "",
+    lang: str = "en",
+    current_path: str = "/",
+    extra_qs: dict[str, str] | None = None,
+) -> str:
     def _ac(name: str) -> str:
         return ' aria-current="page"' if active == name else ""
 
-    return f"""<header>
+    es = lang == "es"
+    skip_txt = "Saltar al contenido principal" if es else "Skip to main content"
+    nav_label = "Principal" if es else "Primary"
+    lang_label = "Idioma" if es else "Language"
+    en_href = html_lib.escape(_build_lang_href(current_path, "en", extra_qs))
+    es_href = html_lib.escape(_build_lang_href(current_path, "es", extra_qs))
+    en_cls = "lang-btn active" if not es else "lang-btn"
+    es_cls = "lang-btn active" if es else "lang-btn"
+    en_cur = ' aria-current="true"' if not es else ""
+    es_cur = ' aria-current="true"' if es else ""
+
+    labels = {
+        "modules": "Módulos" if es else "Modules",
+        "pricing": "Precios" if es else "Pricing",
+        "mp": "Plugins &amp; Skills",
+        "faq": "FAQ",
+        "download": "Descargar App" if es else "Download App",
+        "portal": "Mi Portal" if es else "My Portal",
+        "admin": "Admin",
+    }
+    return f"""<a href="#main-content" class="skip-link visually-hidden">{skip_txt}</a>
+<header>
   <a class="logo" href="/">🌌 ANDROMEDA OS</a>
-  <nav aria-label="Navegación principal">
-    <a href="/#modules"{_ac("home")}>Módulos</a>
-    <a href="/#pricing">Pricing</a>
-    <a href="/#marketplace">Plugins &amp; Skills</a>
-    <a href="/#faq">FAQ</a>
-    <a href="/download"{_ac("download")}>Descargar App</a>
-    <a href="/portal"{_ac("portal")}>Mi Portal</a>
-    <a href="/admin"{_ac("admin")}>Admin SaaS</a>
+  <nav aria-label="{nav_label}">
+    <a href="/#modules"{_ac("home")}>{labels["modules"]}</a>
+    <a href="/#pricing">{labels["pricing"]}</a>
+    <a href="/#marketplace">{labels["mp"]}</a>
+    <a href="/#faq">{labels["faq"]}</a>
+    <a href="/download"{_ac("download")}>{labels["download"]}</a>
+    <a href="/portal"{_ac("portal")}>{labels["portal"]}</a>
+    <a href="/admin"{_ac("admin")}>{labels["admin"]}</a>
+    <div class="lang-switch" role="group" aria-label="{lang_label}">
+      <a href="{en_href}" lang="en" hreflang="en" class="{en_cls}"{en_cur}>EN</a>
+      <a href="{es_href}" lang="es" hreflang="es" class="{es_cls}"{es_cur}>ES</a>
+    </div>
   </nav>
 </header>"""
 
 
-def render_landing_html(nonce: str) -> str:
+def render_landing_html(nonce: str, lang: str = "en") -> str:
+    es = lang == "es"
     cfg = get_config()
     mp_items = get_marketplace_items()
     categories = sorted({m["category"] for m in mp_items})
     ver = html_lib.escape(cfg["latest_version"])
+    plans = PLANS_ES if es else PLANS_EN
+    per_unit = "/mes" if es else "/mo"
+    popular_txt = "MÁS POPULAR" if es else "MOST POPULAR"
+    free_txt = "GRATIS" if es else "FREE"
+    by_txt = "Por" if es else "By"
 
     plan_cards = "".join(
         f"""
         <div class="card {'featured' if p['id']=='PRO' else ''}">
           <div style="display:flex;justify-content:space-between;align-items:center">
             <span class="badge">{html_lib.escape(p['id'])}</span>
-            {'<span style="font-size:10px;font-weight:800;background:#34d399;color:#041016;padding:3px 8px;border-radius:999px">MÁS POPULAR</span>' if p['id']=='PRO' else ''}
+            {f'<span style="font-size:10px;font-weight:800;background:#34d399;color:#041016;padding:3px 8px;border-radius:999px">{popular_txt}</span>' if p['id']=='PRO' else ''}
           </div>
           <h3 style="margin:2px 0 0;font-size:19px">{html_lib.escape(p['name'])}</h3>
-          <div class="price" data-monthly="{p['priceUsd']}" data-annual="{p['annualUsd']}">${p['priceUsd']}<span>/mes</span></div>
+          <div class="price" data-monthly="{p['priceUsd']}" data-annual="{p['annualUsd']}">${p['priceUsd']}<span>{per_unit}</span></div>
           <p style="font-size:13px;color:#94a3b8;margin:0">{html_lib.escape(p['tagline'])}</p>
           <ul style="list-style:none;padding:0;margin:6px 0 10px;display:flex;flex-direction:column;gap:7px;font-size:13px;color:#cbd5e1;flex:1">
             {''.join(f'<li>✓ {html_lib.escape(f)}</li>' for f in p['features'])}
@@ -897,11 +1030,11 @@ def render_landing_html(nonce: str) -> str:
           {
             f'<a class="btn btn-ghost" href="/download">{html_lib.escape(p["cta"])}</a>'
             if p['priceUsd'] == 0
-            else f'<button type="button" class="btn {"btn-primary" if p["id"] in ("PRO","CLOUD") else "btn-ghost"} js-open-checkout" data-plan="{html_lib.escape(p["id"])}" data-price="{p["priceUsd"]}" data-label="{html_lib.escape(p["name"])}">{html_lib.escape(p["cta"])}</button>'
+            else f'<button type="button" class="btn {"btn-primary" if p["id"] in ("PRO","CLOUD") else "btn-ghost"} js-open-checkout" data-plan="{html_lib.escape(p["id"])}" data-price="{p["priceUsd"]}" data-annual="{p["annualUsd"]}" data-label="{html_lib.escape(p["name"])}">{html_lib.escape(p["cta"])}</button>'
           }
         </div>
         """
-        for p in PLANS
+        for p in plans
     )
 
     cat_buttons = "".join(
@@ -913,7 +1046,7 @@ def render_landing_html(nonce: str) -> str:
         f"""
         <div class="card mp-card" data-cat="{html_lib.escape(m['category'])}" data-search="{html_lib.escape((m['title'] + ' ' + m['desc'] + ' ' + m['category'] + ' ' + (m['slashCommand'] or '')).lower())}">
           <div style="display:flex;justify-content:space-between;align-items:center;gap:6px">
-            <span class="badge">{html_lib.escape(m['kind'])} · {'GRATIS' if m['priceUsd']==0 else '$' + str(int(m['priceUsd']))}</span>
+            <span class="badge">{html_lib.escape(m['kind'])} · {free_txt if m['priceUsd']==0 else '$' + str(int(m['priceUsd']))}</span>
             <span style="font-size:10px;background:rgba(129,140,248,.16);color:#a5b4fc;padding:3px 8px;border-radius:999px;font-weight:600">{html_lib.escape(m['category'])}</span>
           </div>
           <h4 style="margin:2px 0 0;font-size:15.5px">{html_lib.escape(m['title'])}</h4>
@@ -922,15 +1055,163 @@ def render_landing_html(nonce: str) -> str:
             <code>{html_lib.escape(m['slashCommand'] or '/' + m['slug'])}</code>
             <code>@{html_lib.escape((m['slashCommand'] or m['slug']).lstrip('/'))}</code>
           </div>
-          <div style="font-size:12px;color:#64748b">Por {html_lib.escape(m['creator'])} · Rev-Share 80/20</div>
+          <div style="font-size:12px;color:#64748b">{by_txt} {html_lib.escape(m['creator'])} · Rev-Share 80/20</div>
         </div>
         """
         for m in mp_items
     )
 
+    i18n_js = {
+        "perUnit": per_unit,
+        "activatePrefix": "Activar " if es else "Activate ",
+        "planPrefix": "Plan " if es else "Billing: ",
+        "usdSuffix": " USD/mes · Emisión inmediata de licencia ANDR-..." if es else " USD/mo · Instant ANDR-... license issued",
+        "processing": "Procesando..." if es else "Processing...",
+        "submit": "Continuar al Portal" if es else "Continue to Portal",
+        "activated": "Licencia activada" if es else "License activated",
+        "keyLabel": "Clave: " if es else "License key: ",
+        "openPortal": "Abrir Mi Portal & Descargar →" if es else "Open My Portal & Download →",
+        "errorPrefix": "Error: ",
+        "fallbackErr": "No se pudo completar" if es else "Could not complete request",
+        "connErr": "Error de conexión: " if es else "Connection error: ",
+    }
+
+    if es:
+        copy = {
+            "title": "ANDROMEDA OS — Motor Autónomo de Empresas con IA",
+            "hero_aria": "Presentación principal",
+            "hero_pill": f"v{ver} · MOTOR RUST · 44 HERRAMIENTAS IA · CLOUD 24/7 + MÓVIL PWA POR VOZ",
+            "hero_h1": "Construye, entrena y opera empresas autónomas con equipos de IA",
+            "hero_p": "ANDROMEDA OS une escritorio nativo ligero, Super Empresas multilingües con auto-aprendizaje programado, Research Lab para cualquier disciplina, Cyber Lab autorizado con Ollama Uncensored, Hub de Plugins &amp; Skills (<code>/</code> y <code>@</code>), Cloud 24/7 aislado y control por voz desde tu celular.",
+            "hero_dl": f"⬇ Descargar App v{ver} Gratis",
+            "hero_pro": "🚀 Activar Plan Pro ($29/mes)",
+            "hero_gh": "⭐ GitHub Open-Core",
+            "prev_aria": "Vista previa interactiva de comandos",
+            "prev_line1": "&gt; Usa /web-builder y @hormozi para mi SaaS",
+            "prev_line2": "✓ Skill activa: MotionSites Cinematic Web Builder",
+            "prev_line3": "✓ Research Lab: 4 regiones analizadas (ZH/EN/EU/AM)",
+            "prev_line4": "&gt; @sellbird encuentra 25 clínicas en Madrid",
+            "prev_line5": "✓ Auto-aprendizaje activo cada 12h + temporales limpiados",
+            "prev_foot": "Tokens ahorrados: 84% (lean-ctx)",
+            "m1": "Ahorro de tokens con lean-ctx Rust",
+            "m2": "Herramientas IA + Hub (/ y @)",
+            "m3": "Bóveda local cifrada + asientos",
+            "m4": "Cloud aislado + Voz HTTPS en móvil",
+            "mod_h2": "Todo lo que incluye la plataforma",
+            "mod_p": "Un solo sistema operativo para fundadores, equipos e investigadores que necesitan automatización real.",
+            "b1_b": "🚀 SUPER EMPRESAS MULTILINGÜES",
+            "b1_h": "Un objetivo → un equipo de bots que aprende solo",
+            "b1_p": "Investiga Web, Baidu, Blood Browser, YouTube y PDFs en múltiples idiomas en paralelo, traduce todo a tu idioma como <code>SKILL.md</code>, limpia temporales y programa auto-refresco periódico.",
+            "b2_b": "🔬 RESEARCH &amp; INVESTIGATION LAB",
+            "b2_h": "Cualquier tema o industria",
+            "b2_p": "Consulta PubMed, arXiv, OpenAlex, Europe PMC y web global en China, Asia, Europa y América para producir dossiers citados y evolucionar hipótesis v1 → v2.",
+            "b3_b": "🔌 PLUGINS &amp; SKILLS HUB",
+            "b3_h": "Invoca con / o @",
+            "b3_p": "Publica o descarga skills y plugins por categoría (Web, Marketing, APIs, Seguridad, Finanzas) y actívalos al instante en cualquier bot.",
+            "b4_b": "🛡️ VAULT, APPSEC &amp; CYBER LAB",
+            "b4_h": "Seguridad defensiva real",
+            "b4_p": "Secretos cifrados AES-256-GCM, escáner OWASP y laboratorio autorizado con repos de GitHub analizados por Ollama Uncensored local.",
+            "b5_b": "📱 VOZ MÓVIL PWA &amp; CLOUD 24/7",
+            "b5_h": "Control desde tu teléfono",
+            "b5_p": "Habla con Andromeda por voz (Whisper STT + Neural TTS) desde la PWA HTTPS instalable o usa tu instancia Cloud 24/7 con 1 clic.",
+            "steps_h2": "Cómo funciona en 4 pasos",
+            "s1_b": "PASO 1", "s1_h": "Descarga ligera", "s1_p": "Instalador nativo para Windows, Mac o Linux desde <code>/download</code> (sin clonar repositorios).",
+            "s2_b": "PASO 2", "s2_h": "Elige tu plan", "s2_p": "Community gratis o Pro / Cloud / Agency con emisión instantánea de licencia <code>ANDR-...</code> y correo en inglés.",
+            "s3_b": "PASO 3", "s3_h": "Activa y vincula", "s3_p": "Pega tu clave en la app (protección anti-piratería por asientos) o conecta tu Cloud 24/7 en 1 clic.",
+            "s4_b": "PASO 4", "s4_h": "Actualizaciones continuas", "s4_p": "Recibe nuevas versiones verificadas desde GitHub Releases sin perder tus bots ni llaves.",
+            "pr_h2": "Planes claros y escalables",
+            "pr_p": "Empieza gratis o escala a Cloud 24/7 aislado (cgroups en Fase 1 → servidor Hetzner dedicado en Fase 2).",
+            "bill_aria": "Periodicidad de facturación",
+            "bill_m": "Mensual", "bill_a": "Anual (-17%)",
+            "mp_p": "Sincronizado en vivo con el Harness. Filtra por categoría o busca por comando.",
+            "mp_all": "Todas", "mp_ph": "Buscar skill o /comando...", "mp_aria": "Buscar en marketplace",
+            "faq_h2": "Preguntas frecuentes",
+            "f1_q": "¿Cómo descargo la app sin que pese gigas?",
+            "f1_a": "En <code>/download</code> bajas el instalador nativo empaquetado (.exe, .dmg o .AppImage) generado por GitHub Releases. Incluye Rust <code>lean-ctx</code> y Blood Browser listos.",
+            "f2_q": "¿Cómo funciona la instancia Cloud 24/7 para que no se ponga lenta?",
+            "f2_a": "Cada cliente Cloud recibe un entorno aislado con límites de memoria y CPU por kernel (<code>cgroups: 1.5 GB RAM</code>) y token de acceso único cifrado vía HTTPS.",
+            "f3_q": "¿Puedo usarlo y hablarle desde el celular?",
+            "f3_a": "Sí. Escanea el QR en la app o entra a <code>app.andromeda-os.com/mobile</code> para instalar la PWA HTTPS con comandos de voz, streaming SSE y los 6 paneles.",
+            "f4_q": "¿Cómo evitan que se comparta o piratee una licencia?",
+            "f4_a": "Cada plan incluye un límite exacto de dispositivos activos (Pro: 2, Cloud: 3, Agency: 5, Client: 2). Desde <code>/portal</code> puedes revocar dispositivos o rotar una clave filtrada al instante.",
+            "co_badge": "ACTIVACIÓN INSTANTÁNEA", "co_title": "Activar Licencia", "co_close": "Cerrar ventana",
+            "co_name_l": "Nombre o Empresa", "co_name_h": "Ej: Mi Agencia IA (mínimo 2 caracteres)",
+            "co_name_e": "Escribe un nombre o empresa (mínimo 2 caracteres).",
+            "co_email_l": "Correo electrónico", "co_email_h": "Te enviaremos tu licencia y enlace al portal",
+            "co_email_e": "Ingresa un correo electrónico válido.",
+            "co_cancel": "Cancelar", "co_submit": "Continuar al Portal",
+            "footer": f"© 2026 ANDROMEDA OS · Plataforma Autónoma Multi-Agente · v{ver} · <a id='supportEmailLink' href='#support' style='color:#38bdf8;text-decoration:none'>Contact Support</a>",
+        }
+    else:
+        copy = {
+            "title": "ANDROMEDA OS — Autonomous AI Company & Research Operating System",
+            "hero_aria": "Hero overview",
+            "hero_pill": f"v{ver} · RUST ENGINE · 44 AI TOOLS · CLOUD 24/7 + VOICE MOBILE PWA",
+            "hero_h1": "Build, train, and operate autonomous companies with AI agent teams",
+            "hero_p": "ANDROMEDA OS combines a lightweight native desktop app, multilingual Super Companies with scheduled auto-learning, an any-discipline Research Lab, an authorized Cybersecurity Lab with local Ollama Uncensored, a Plugins &amp; Skills Hub (<code>/</code> &amp; <code>@</code>), isolated 24/7 Cloud, and HTTPS Voice control from your phone.",
+            "hero_dl": f"⬇ Download v{ver} Free",
+            "hero_pro": "🚀 Start Pro Plan ($29/mo)",
+            "hero_gh": "⭐ GitHub Open-Core",
+            "prev_aria": "Interactive command preview",
+            "prev_line1": "&gt; Use /web-builder and @hormozi for my SaaS launch",
+            "prev_line2": "✓ Active Skill: MotionSites Cinematic Web Builder",
+            "prev_line3": "✓ Research Lab: 4 global regions analyzed (ZH/EN/EU/AM)",
+            "prev_line4": "&gt; @sellbird find 25 dental clinics in Austin",
+            "prev_line5": "✓ Auto-learning active every 12h + temp files wiped",
+            "prev_foot": "Tokens saved: 84% (lean-ctx)",
+            "m1": "Token savings via lean-ctx Rust",
+            "m2": "Native AI tools + Hub (/ & @)",
+            "m3": "Encrypted local vault + device seats",
+            "m4": "Isolated Cloud + HTTPS Voice PWA",
+            "mod_h2": "Everything built into one operating system",
+            "mod_p": "Engineered for founders, researchers, and agencies who need reliable, verifiable autonomous execution.",
+            "b1_b": "🚀 MULTILINGUAL SUPER COMPANIES",
+            "b1_h": "One goal → a self-improving AI bot team",
+            "b1_p": "Researches Web, Baidu, Blood Browser, YouTube, and PDFs across multiple languages in parallel, translates everything into your language as <code>SKILL.md</code>, wipes temp downloads, and runs scheduled auto-learning cycles.",
+            "b2_b": "🔬 RESEARCH &amp; INVESTIGATION LAB",
+            "b2_h": "Any topic, discipline, or industry",
+            "b2_p": "Queries PubMed, arXiv, OpenAlex, Europe PMC, and global sources across China, Asia, Europe, and the Americas to generate cited dossiers and evolve findings v1 → v2.",
+            "b3_b": "🔌 PLUGINS &amp; SKILLS HUB",
+            "b3_h": "Invoke instantly with / or @",
+            "b3_p": "Publish or download categorized skills and plugins (Web, Marketing, APIs, Security, Finance) and attach them to any bot in one click.",
+            "b4_b": "🛡️ VAULT, APPSEC &amp; CYBER LAB",
+            "b4_h": "Authorized defensive security",
+            "b4_p": "AES-256-GCM encrypted secrets, OWASP static scanning, and an authorized lab that ingests GitHub security repos using local uncensored Ollama models.",
+            "b5_b": "📱 VOICE MOBILE PWA &amp; CLOUD 24/7",
+            "b5_h": "Command your agents from anywhere",
+            "b5_p": "Talk to Andromeda using real Whisper STT + Neural TTS from the installable HTTPS mobile PWA, or switch to your isolated 24/7 Cloud node in 1 click.",
+            "steps_h2": "How it works in 4 steps",
+            "s1_b": "STEP 1", "s1_h": "Lightweight download", "s1_p": "Grab the native installer for Windows, macOS, or Linux from <code>/download</code> (no repo cloning required).",
+            "s2_b": "STEP 2", "s2_h": "Pick your plan", "s2_p": "Free Community tier or Pro / Cloud / Agency with instant <code>ANDR-...</code> license delivery by email.",
+            "s3_b": "STEP 3", "s3_h": "Activate &amp; bind seats", "s3_p": "Paste your key inside the app (hardware-bound anti-piracy seats) or connect Cloud 24/7 in 1 click.",
+            "s4_b": "STEP 4", "s4_h": "Seamless updates", "s4_p": "Receive verified updates straight from GitHub Releases while preserving your bots, skills, and Vault keys.",
+            "pr_h2": "Transparent, scalable pricing",
+            "pr_p": "Start free locally or scale to dedicated isolated 24/7 Cloud (kernel cgroups → dedicated Hetzner nodes).",
+            "bill_aria": "Billing frequency",
+            "bill_m": "Monthly", "bill_a": "Annual (-17%)",
+            "mp_p": "Synced live with the Harness. Filter by category or search by slash command.",
+            "mp_all": "All", "mp_ph": "Search skill or /command...", "mp_aria": "Search marketplace",
+            "faq_h2": "Frequently asked questions",
+            "f1_q": "How do I download the app without pulling gigabytes of code?",
+            "f1_a": "Visit <code>/download</code> for the packaged native installer (.exe, .dmg, or .AppImage) built by GitHub Releases. Includes <code>lean-ctx</code> Rust and Blood Browser ready out of the box.",
+            "f2_q": "How does 24/7 Cloud stay fast and isolated for every customer?",
+            "f2_a": "Every Cloud customer gets a kernel-isolated runtime with strict memory limits (<code>cgroups: 1.5 GB RAM</code>) and a unique access token over encrypted Cloudflare Tunnel HTTPS.",
+            "f3_q": "Can I control and talk to my bots from my phone?",
+            "f3_a": "Yes. Scan the QR code inside desktop Settings or open <code>app.andromeda-os.com/mobile</code> to install the HTTPS PWA with live voice commands, SSE streaming, and all 6 control tabs.",
+            "f4_q": "How do you prevent license sharing or piracy?",
+            "f4_a": "Every license enforces hardware-bound seat limits (Pro: 2, Cloud: 3, Agency: 5, Client: 2). Revoke lost devices or rotate a leaked key in one click from <code>/portal</code>.",
+            "co_badge": "INSTANT ACTIVATION", "co_title": "Activate License", "co_close": "Close dialog",
+            "co_name_l": "Full Name or Company", "co_name_h": "Example: Apex AI Studio (min 2 characters)",
+            "co_name_e": "Enter your name or company (at least 2 characters).",
+            "co_email_l": "Work Email", "co_email_h": "We will send your license key and portal link here",
+            "co_email_e": "Enter a valid work email address.",
+            "co_cancel": "Cancel", "co_submit": "Continue to Portal",
+            "footer": f"© 2026 ANDROMEDA OS · Autonomous Multi-Agent Operating System · v{ver} · <a id='supportEmailLink' href='#support' style='color:#38bdf8;text-decoration:none'>Contact Support</a>",
+        }
+
     return f"""<!doctype html>
-<html lang="es"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<title>ANDROMEDA OS — Autonomous Multi-Agent Company Engine</title>
+<html lang="{lang}"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>{copy['title']}</title>
 <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700&family=Space+Grotesk:wght@600;700&display=swap" rel="stylesheet">
 <style>
 {_common_css()}
@@ -938,7 +1219,7 @@ def render_landing_html(nonce: str) -> str:
 @media(max-width:900px){{.hero{{grid-template-columns:1fr;text-align:center;margin-top:36px}}}}
 .hero-pill{{display:inline-block;padding:6px 14px;border-radius:999px;background:rgba(56,189,248,.12);border:1px solid rgba(56,189,248,.32);color:#38bdf8;font-size:11.5px;font-weight:700;letter-spacing:.9px;margin-bottom:16px}}
 .hero h1{{font-family:'Space Grotesk',sans-serif;font-size:clamp(34px,4.8vw,58px);line-height:1.05;margin:0 0 18px;background:linear-gradient(180deg,#fff 0%,#cbd5e1 100%);-webkit-background-clip:text;-webkit-text-fill-color:transparent}}
-.hero p{{color:#94a3b8;font-size:17px;margin:0 0 26px;max-width:600px}}
+.hero p{{color:#94a3b8;font-size:17px;margin:0 0 26px;max-width:620px}}
 @media(max-width:900px){{.hero p{{margin-inline:auto}}.actions{{justify-content:center}}}}
 .actions{{display:flex;gap:12px;flex-wrap:wrap}}
 .preview{{background:#060c1a;border:1px solid rgba(56,189,248,.28);border-radius:18px;padding:18px;box-shadow:0 28px 80px rgba(0,0,0,.55);font-family:ui-monospace,SFMono-Regular,Menlo,monospace;font-size:12.5px;text-align:left}}
@@ -966,149 +1247,149 @@ def render_landing_html(nonce: str) -> str:
 .steps{{display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:16px}}
 .lic-box{{display:none;margin-top:14px;padding:14px;border-radius:10px;background:#041512;border:1px solid #34d399;color:#a7f3d0;font-size:13px;word-break:break-all}}
 </style></head><body>
-{_header("home")}
+{_header("home", lang=lang, current_path="/")}
 <main>
-  <section class="hero" aria-label="Presentación principal">
+  <section class="hero" aria-label="{copy['hero_aria']}">
     <div>
-      <div class="hero-pill">v{ver} · MOTOR RUST · MULTI-LLM · CLOUD 24/7 + MÓVIL PWA</div>
-      <h1>Construye, entrena y opera empresas autónomas con equipos de IA</h1>
-      <p>ANDROMEDA OS une escritorio nativo ligero, un Hub de Plugins &amp; Skills invocables con <code>/comando</code> o <code>@mención</code>, instancias Cloud 24/7 aisladas, Vault AES-256 y control total desde tu celular.</p>
+      <div class="hero-pill">{copy['hero_pill']}</div>
+      <h1 id="main-content" tabindex="-1">{copy['hero_h1']}</h1>
+      <p>{copy['hero_p']}</p>
       <div class="actions">
-        <a class="btn btn-primary" href="/download">⬇ Descargar App v{ver} Gratis</a>
-        <button type="button" class="btn btn-ghost js-open-checkout" data-plan="PRO" data-price="29" data-label="Pro (Desktop + Sync)">🚀 Activar Plan Pro ($29/mes)</button>
-        <a class="btn btn-ghost" href="{GITHUB_REPO}" target="_blank" rel="noreferrer">⭐ GitHub Open-Core</a>
+        <a class="btn btn-primary" href="/download">{copy['hero_dl']}</a>
+        <button type="button" class="btn btn-ghost js-open-checkout" data-plan="PRO" data-price="29" data-annual="24" data-label="Pro (Desktop + Sync)">{copy['hero_pro']}</button>
+        <a class="btn btn-ghost" href="{GITHUB_REPO}" target="_blank" rel="noreferrer">{copy['hero_gh']}</a>
       </div>
     </div>
-    <div class="preview" aria-label="Vista previa interactiva de comandos">
+    <div class="preview" aria-label="{copy['prev_aria']}">
       <div class="preview-dots">
         <span style="background:#ef4444"></span><span style="background:#f59e0b"></span><span style="background:#34d399"></span>
-        <small style="color:#64748b;margin-left:8px">ANDROMEDA OS · Bot Console</small>
+        <small style="color:#64748b;margin-left:8px">ANDROMEDA OS · Agent Console</small>
       </div>
-      <div class="preview-line cmd">&gt; Usa /web-builder y @hormozi para mi SaaS</div>
-      <div class="preview-line ok">✓ Skill activa: MotionSites Cinematic Web Builder</div>
-      <div class="preview-line ok">✓ Skill activa: Hormozi Marketing Team &amp; Council</div>
-      <div class="preview-line cmd">&gt; @sellbird encuentra 25 clínicas en Madrid</div>
-      <div class="preview-line ok">✓ Plugin listo: Sellbird B2B Lead Finder</div>
+      <div class="preview-line cmd">{copy['prev_line1']}</div>
+      <div class="preview-line ok">{copy['prev_line2']}</div>
+      <div class="preview-line ok">{copy['prev_line3']}</div>
+      <div class="preview-line cmd">{copy['prev_line4']}</div>
+      <div class="preview-line ok">{copy['prev_line5']}</div>
       <div style="display:flex;justify-content:space-between;margin-top:10px;color:#64748b;font-size:11px">
-        <span>Tokens ahorrados: 84% (lean-ctx)</span><span>Vault: AES-256 🔒</span>
+        <span>{copy['prev_foot']}</span><span>Vault: AES-256 🔒</span>
       </div>
     </div>
   </section>
 
   <div class="metrics">
-    <div class="metric"><b>60–95%</b><span>Ahorro de tokens con lean-ctx Rust</span></div>
-    <div class="metric"><b>30+ MCP</b><span>Herramientas nativas + Hub (/ y @)</span></div>
-    <div class="metric"><b>AES-256</b><span>Bóveda local de secretos cifrada</span></div>
-    <div class="metric"><b>24/7 PWA</b><span>Instancia Cloud dedicada + Móvil</span></div>
+    <div class="metric"><b>60–95%</b><span>{copy['m1']}</span></div>
+    <div class="metric"><b>44+ MCP</b><span>{copy['m2']}</span></div>
+    <div class="metric"><b>AES-256</b><span>{copy['m3']}</span></div>
+    <div class="metric"><b>24/7 PWA</b><span>{copy['m4']}</span></div>
   </div>
 
   <section class="wrap" id="modules">
-    <h2 style="font-family:'Space Grotesk',sans-serif;font-size:32px;margin:0 0 8px">Todo lo que incluye la plataforma</h2>
-    <p style="color:#94a3b8;margin:0 0 24px">Un solo sistema operativo diseñado para fundadores, equipos y agencias que necesitan automatización real.</p>
+    <h2 style="font-family:'Space Grotesk',sans-serif;font-size:32px;margin:0 0 8px">{copy['mod_h2']}</h2>
+    <p style="color:#94a3b8;margin:0 0 24px">{copy['mod_p']}</p>
     <div class="bento">
       <div class="card wide">
-        <span class="badge">🚀 CREADOR DE SUPER EMPRESAS</span>
-        <h3 style="margin:0">Un objetivo → un equipo completo de bots trabajando</h3>
-        <p style="color:#94a3b8;margin:0;font-size:14px">Investiga Web, YouTube y PDFs en paralelo con nuestro motor en Rust, sintetiza playbooks <code>SKILL.md</code> reutilizables, diseña roles especializados y programa auto-refresco periódico.</p>
+        <span class="badge">{copy['b1_b']}</span>
+        <h3 style="margin:0">{copy['b1_h']}</h3>
+        <p style="color:#94a3b8;margin:0;font-size:14px">{copy['b1_p']}</p>
       </div>
       <div class="card">
-        <span class="badge">🔌 PLUGINS &amp; SKILLS HUB</span>
-        <h3 style="margin:0">Invoca con / o @</h3>
-        <p style="color:#94a3b8;margin:0;font-size:14px">Publica o descarga skills y plugins por categoría (Web, Marketing, APIs, Seguridad, Finanzas) y úsalos al instante en cualquier bot.</p>
+        <span class="badge">{copy['b2_b']}</span>
+        <h3 style="margin:0">{copy['b2_h']}</h3>
+        <p style="color:#94a3b8;margin:0;font-size:14px">{copy['b2_p']}</p>
       </div>
       <div class="card">
-        <span class="badge">⚙️ SETUP AUTO HITL</span>
-        <h3 style="margin:0">Onboarding asistido</h3>
-        <p style="color:#94a3b8;margin:0;font-size:14px">Configura cuentas, APIs y despliegues paso a paso pausando solo en verificaciones humanas (2FA, pagos, CAPTCHAs).</p>
+        <span class="badge">{copy['b3_b']}</span>
+        <h3 style="margin:0">{copy['b3_h']}</h3>
+        <p style="color:#94a3b8;margin:0;font-size:14px">{copy['b3_p']}</p>
       </div>
       <div class="card">
-        <span class="badge">🛡️ VAULT &amp; APPSEC SAST</span>
-        <h3 style="margin:0">Seguridad de grado empresarial</h3>
-        <p style="color:#94a3b8;margin:0;font-size:14px">Llaves cifradas AES-256-GCM en local y escáner estático defensivo OWASP Top 10 con reportes accionables.</p>
+        <span class="badge">{copy['b4_b']}</span>
+        <h3 style="margin:0">{copy['b4_h']}</h3>
+        <p style="color:#94a3b8;margin:0;font-size:14px">{copy['b4_p']}</p>
       </div>
       <div class="card">
-        <span class="badge">📱 CONTROL DESDE EL CELULAR</span>
-        <h3 style="margin:0">Mobile PWA + Gateway</h3>
-        <p style="color:#94a3b8;margin:0;font-size:14px">Supervisa tus bots, aprueba tareas y chatea desde WhatsApp, Telegram, Discord o el panel móvil PWA sin instalar apps pesadas.</p>
+        <span class="badge">{copy['b5_b']}</span>
+        <h3 style="margin:0">{copy['b5_h']}</h3>
+        <p style="color:#94a3b8;margin:0;font-size:14px">{copy['b5_p']}</p>
       </div>
     </div>
   </section>
 
   <section class="wrap">
-    <h2 style="font-family:'Space Grotesk',sans-serif;font-size:30px;margin:0 0 8px">Cómo funciona en 4 pasos</h2>
+    <h2 style="font-family:'Space Grotesk',sans-serif;font-size:30px;margin:0 0 8px">{copy['steps_h2']}</h2>
     <div class="steps" style="margin-top:18px">
-      <div class="card"><span class="badge">PASO 1</span><strong>Descarga ligera</strong><p style="color:#94a3b8;font-size:13px;margin:0">Instalador nativo para Windows, Mac o Linux desde <code>/download</code> (sin clonar repositorios).</p></div>
-      <div class="card"><span class="badge">PASO 2</span><strong>Elige tu plan</strong><p style="color:#94a3b8;font-size:13px;margin:0">Community gratis o suscripción Pro / Cloud / Agency con emisión instantánea de licencia <code>ANDR-...</code>.</p></div>
-      <div class="card"><span class="badge">PASO 3</span><strong>Activa en 1 clic</strong><p style="color:#94a3b8;font-size:13px;margin:0">Pega tu licencia en la app (o abre tu instancia Cloud 24/7 desde <code>/portal</code>).</p></div>
-      <div class="card"><span class="badge">PASO 4</span><strong>Actualizaciones automáticas</strong><p style="color:#94a3b8;font-size:13px;margin:0">Recibe nuevas versiones directo desde GitHub Releases sin perder tus bots ni llaves.</p></div>
+      <div class="card"><span class="badge">{copy['s1_b']}</span><strong>{copy['s1_h']}</strong><p style="color:#94a3b8;font-size:13px;margin:0">{copy['s1_p']}</p></div>
+      <div class="card"><span class="badge">{copy['s2_b']}</span><strong>{copy['s2_h']}</strong><p style="color:#94a3b8;font-size:13px;margin:0">{copy['s2_p']}</p></div>
+      <div class="card"><span class="badge">{copy['s3_b']}</span><strong>{copy['s3_h']}</strong><p style="color:#94a3b8;font-size:13px;margin:0">{copy['s3_p']}</p></div>
+      <div class="card"><span class="badge">{copy['s4_b']}</span><strong>{copy['s4_h']}</strong><p style="color:#94a3b8;font-size:13px;margin:0">{copy['s4_p']}</p></div>
     </div>
   </section>
 
   <section class="wrap" id="pricing">
-    <h2 style="font-family:'Space Grotesk',sans-serif;font-size:32px;margin:0 0 8px">Planes claros y escalables</h2>
-    <p style="color:#94a3b8;margin:0 0 18px">Empieza gratis o escala a Cloud 24/7 aislado (cgroups en Fase 1 → servidor Hetzner dedicado en Fase 2).</p>
-    <div class="toggle" role="group" aria-label="Periodicidad de facturación">
-      <button type="button" id="billMonthly" class="active" aria-pressed="true">Mensual</button>
-      <button type="button" id="billAnnual" aria-pressed="false">Anual (-17%)</button>
+    <h2 style="font-family:'Space Grotesk',sans-serif;font-size:32px;margin:0 0 8px">{copy['pr_h2']}</h2>
+    <p style="color:#94a3b8;margin:0 0 18px">{copy['pr_p']}</p>
+    <div class="toggle" role="group" aria-label="{copy['bill_aria']}">
+      <button type="button" id="billMonthly" class="active" aria-pressed="true">{copy['bill_m']}</button>
+      <button type="button" id="billAnnual" aria-pressed="false">{copy['bill_a']}</button>
     </div>
     <div class="grid4">{plan_cards}</div>
   </section>
 
   <section class="wrap" id="marketplace">
     <h2 style="font-family:'Space Grotesk',sans-serif;font-size:30px;margin:0 0 8px">Andromeda Hub · Plugins &amp; Skills ({len(mp_items)})</h2>
-    <p style="color:#94a3b8;margin:0 0 18px">Sincronizado en vivo con el Harness. Filtra por categoría o busca por comando.</p>
+    <p style="color:#94a3b8;margin:0 0 18px">{copy['mp_p']}</p>
     <div class="cat-bar">
-      <button type="button" class="cat-pill active js-cat-pill" data-cat="all">Todas</button>
+      <button type="button" class="cat-pill active js-cat-pill" data-cat="all">{copy['mp_all']}</button>
       {cat_buttons}
-      <input type="search" id="mpSearch" placeholder="Buscar skill o /comando..." aria-label="Buscar en marketplace" style="margin-left:auto;min-width:220px;padding:7px 12px;font-size:12.5px">
+      <input type="search" id="mpSearch" placeholder="{copy['mp_ph']}" aria-label="{copy['mp_aria']}" style="margin-left:auto;min-width:220px;padding:7px 12px;font-size:12.5px">
     </div>
     <div class="grid4" id="mpGrid">{mp_cards}</div>
   </section>
 
   <section class="wrap" id="faq" style="max-width:860px">
-    <h2 style="font-family:'Space Grotesk',sans-serif;font-size:30px;margin:0 0 18px">Preguntas frecuentes</h2>
-    <details class="faq-item"><summary>¿Cómo descargo la app sin que pese gigas?</summary><p>En <code>/download</code> bajas el instalador nativo empaquetado (.exe, .dmg o .AppImage) generado por GitHub Releases. No necesitas clonar el repositorio ni instalar compiladores.</p></details>
-    <details class="faq-item"><summary>¿Cómo funciona la instancia Cloud 24/7 para que no se ponga lenta?</summary><p>Cada cliente Cloud recibe un entorno totalmente aislado con límite de memoria y CPU por kernel (<code>cgroups: 1.5 GB RAM</code> en Fase 1) o un servidor dedicado Hetzner <code>cx22</code> (4 GB RAM / 2 vCPU) en Fase 2.</p></details>
-    <details class="faq-item"><summary>¿Puedo usarlo desde el celular?</summary><p>Sí. En <code>/download</code> y en tu <code>/portal</code> tienes el acceso directo y código QR al Panel Móvil PWA, además del Gateway para WhatsApp, Telegram, Discord y Slack.</p></details>
-    <details class="faq-item"><summary>¿Qué pasa si cancelo mi suscripción?</summary><p>La app verifica tu licencia en línea contra <code>/api/license/verify</code>. Al suspenderse o cancelarse, pasa automáticamente al plan Community manteniendo tus archivos locales intactos.</p></details>
+    <h2 style="font-family:'Space Grotesk',sans-serif;font-size:30px;margin:0 0 18px">{copy['faq_h2']}</h2>
+    <details class="faq-item"><summary>{copy['f1_q']}</summary><p>{copy['f1_a']}</p></details>
+    <details class="faq-item"><summary>{copy['f2_q']}</summary><p>{copy['f2_a']}</p></details>
+    <details class="faq-item"><summary>{copy['f3_q']}</summary><p>{copy['f3_a']}</p></details>
+    <details class="faq-item"><summary>{copy['f4_q']}</summary><p>{copy['f4_a']}</p></details>
   </section>
 </main>
 
 <dialog id="checkoutDialog" class="andromeda-dialog" closedby="any" aria-labelledby="coTitle">
   <div style="display:flex;justify-content:space-between;align-items:flex-start;gap:12px">
     <div>
-      <span class="badge">ACTIVACIÓN INSTANTÁNEA</span>
-      <h1 id="coTitle" style="margin:4px 0 6px;font-family:'Space Grotesk',sans-serif;font-size:22px">Activar Licencia</h1>
+      <span class="badge">{copy['co_badge']}</span>
+      <h1 id="coTitle" style="margin:4px 0 6px;font-family:'Space Grotesk',sans-serif;font-size:22px">{copy['co_title']}</h1>
     </div>
-    <button type="button" class="btn btn-ghost btn-sm" id="coCloseX" aria-label="Cerrar ventana">✕</button>
+    <button type="button" class="btn btn-ghost btn-sm" id="coCloseX" aria-label="{copy['co_close']}">✕</button>
   </div>
   <p id="coPrice" style="color:#94a3b8;font-size:13px;margin:0 0 16px"></p>
   <form id="checkoutForm" novalidate>
     <input type="hidden" id="coPlan" value="PRO" />
     <div class="field">
-      <label for="coName">Nombre o Empresa</label>
-      <span id="coNameHint" class="hint">Ej: Mi Agencia IA (mínimo 2 caracteres)</span>
+      <label for="coName">{copy['co_name_l']}</label>
+      <span id="coNameHint" class="hint">{copy['co_name_h']}</span>
       <input id="coName" name="name" type="text" required minlength="2" maxlength="100" autocomplete="organization" aria-describedby="coNameHint" data-error="coNameErr" autofocus>
-      <div id="coNameErr" class="error-msg"><span role="img" aria-label="Error">❌</span> Escribe un nombre o empresa (mínimo 2 caracteres).</div>
+      <div id="coNameErr" class="error-msg"><span role="img" aria-label="Error">❌</span> {copy['co_name_e']}</div>
     </div>
     <div class="field">
-      <label for="coEmail">Correo electrónico</label>
-      <span id="coEmailHint" class="hint">Formato: tu@empresa.com</span>
+      <label for="coEmail">{copy['co_email_l']}</label>
+      <span id="coEmailHint" class="hint">{copy['co_email_h']}</span>
       <input id="coEmail" name="email" type="email" required autocomplete="email" aria-describedby="coEmailHint" data-error="coEmailErr">
-      <div id="coEmailErr" class="error-msg"><span role="img" aria-label="Error">❌</span> Ingresa un correo válido (ejemplo: tu@empresa.com).</div>
+      <div id="coEmailErr" class="error-msg"><span role="img" aria-label="Error">❌</span> {copy['co_email_e']}</div>
     </div>
     <div style="display:flex;gap:10px;justify-content:flex-end;margin-top:16px">
-      <button type="button" class="btn btn-ghost" id="coCancel">Cancelar</button>
-      <button type="submit" class="btn btn-primary" id="coBtn">Continuar al Portal</button>
+      <button type="button" class="btn btn-ghost" id="coCancel">{copy['co_cancel']}</button>
+      <button type="submit" class="btn btn-primary" id="coBtn">{copy['co_submit']}</button>
     </div>
   </form>
   <div class="lic-box" id="coResult" role="status" aria-live="polite"></div>
 </dialog>
 
-<footer>© 2026 ANDROMEDA OS · Plataforma Autónoma Multi-Agente · v{ver}</footer>
+<footer>{copy['footer']}</footer>
 <script nonce="{nonce}">
 {_a11y_validation_js()}
-
+const T = {json.dumps(i18n_js, ensure_ascii=False)};
 const dialog = document.getElementById('checkoutDialog');
 const form = document.getElementById('checkoutForm');
 const coResult = document.getElementById('coResult');
@@ -1124,7 +1405,7 @@ function updatePrices() {{
     const v = billingMode === 'annual' ? el.dataset.annual : el.dataset.monthly;
     el.textContent = '$' + v;
     const sp = document.createElement('span');
-    sp.textContent = '/mes';
+    sp.textContent = T.perUnit;
     el.appendChild(sp);
   }});
 }}
@@ -1153,8 +1434,9 @@ document.getElementById('mpSearch').addEventListener('input', applyMpFilter);
 document.querySelectorAll('.js-open-checkout').forEach((btn) => {{
   btn.addEventListener('click', () => {{
     document.getElementById('coPlan').value = btn.dataset.plan || 'PRO';
-    document.getElementById('coTitle').textContent = 'Activar ' + (btn.dataset.label || btn.dataset.plan);
-    document.getElementById('coPrice').textContent = 'Plan ' + billingMode + ': $' + (btn.dataset.price || '29') + ' USD/mes · Emisión inmediata de licencia ANDR-...';
+    document.getElementById('coTitle').textContent = T.activatePrefix + (btn.dataset.label || btn.dataset.plan);
+    const chosenPrice = billingMode === 'annual' ? (btn.dataset.annual || btn.dataset.price || '24') : (btn.dataset.price || '29');
+    document.getElementById('coPrice').textContent = T.planPrefix + billingMode + ': $' + chosenPrice + T.usdSuffix;
     coResult.style.display = 'none';
     coResult.replaceChildren();
     dialog.showModal();
@@ -1172,7 +1454,7 @@ form.addEventListener('submit', async (e) => {{
     return;
   }}
   coBtn.disabled = true;
-  coBtn.textContent = 'Procesando...';
+  coBtn.textContent = T.processing;
   coResult.style.display = 'none';
   coResult.replaceChildren();
   try {{
@@ -1193,9 +1475,9 @@ form.addEventListener('submit', async (e) => {{
     coResult.style.display = 'block';
     if (d.ok) {{
       const strong = document.createElement('strong');
-      strong.textContent = '✅ Licencia activada (' + d.plan + ')';
+      strong.textContent = '✅ ' + T.activated + ' (' + d.plan + ')';
       const br1 = document.createElement('br');
-      const lbl = document.createTextNode('Clave: ');
+      const lbl = document.createTextNode(T.keyLabel);
       const code = document.createElement('code');
       code.textContent = d.licenseKey;
       const br2 = document.createElement('br');
@@ -1203,23 +1485,24 @@ form.addEventListener('submit', async (e) => {{
       const link = document.createElement('a');
       link.className = 'btn btn-primary btn-sm';
       link.href = d.portalUrl;
-      link.textContent = 'Abrir Mi Portal & Descargar →';
+      link.textContent = T.openPortal;
       coResult.append(strong, br1, lbl, code, br2, br3, link);
     }} else {{
-      coResult.textContent = 'Error: ' + (d.error || 'No se pudo completar');
+      coResult.textContent = T.errorPrefix + (d.error || T.fallbackErr);
     }}
   }} catch (err) {{
     coResult.style.display = 'block';
-    coResult.textContent = 'Error de conexión: ' + err;
+    coResult.textContent = T.connErr + err;
   }} finally {{
     coBtn.disabled = false;
-    coBtn.textContent = 'Continuar al Portal';
+    coBtn.textContent = T.submit;
   }}
 }});
 </script></body></html>"""
 
 
-def render_download_html(nonce: str) -> str:
+def render_download_html(nonce: str, lang: str = "en") -> str:
+    es = lang == "es"
     cfg = get_config()
     v = html_lib.escape(cfg["latest_version"])
     win_url = html_lib.escape(cfg["win_url"])
@@ -1227,69 +1510,119 @@ def render_download_html(nonce: str) -> str:
     mac_url = html_lib.escape(cfg["mac_url"])
     notes = html_lib.escape(cfg["release_notes"])
     vps_cmd = f"git clone --depth 1 {GITHUB_REPO}.git ANDROMEDA-OS && cd ANDROMEDA-OS && sudo ./scripts/install-andromeda-vps.sh"
+    copied_lbl = "¡Copiado! ✓" if es else "Copied! ✓"
+    if es:
+        c = {
+            "title": f"Descargar ANDROMEDA OS v{v} — Desktop + Móvil PWA + VPS",
+            "badge": f"CENTRO DE DESCARGAS · v{v}",
+            "h1": "Descarga ligera de ANDROMEDA OS",
+            "sub": f"Instaladores nativos empaquetados desde GitHub Releases (incluye Rust <code>lean-ctx</code> y Blood Browser). {notes}",
+            "win_p": "Instalador de un clic con verificador automático de actualizaciones.",
+            "win_b": "⬇ Descargar para Windows",
+            "mac_p": "Arrastra a Aplicaciones y empieza en segundos.",
+            "mac_b": "⬇ Descargar para macOS",
+            "lin_p": "Ejecutable portable sin instalación compleja.",
+            "lin_b": "⬇ Descargar para Linux",
+            "mob_ba": "📱 ACCESO DESDE EL CELULAR (PWA)",
+            "mob_h": "Controla y habla con tus bots desde tu teléfono",
+            "mob_p": 'Abre este enlace en tu celular y pulsa <strong>"Agregar a pantalla de inicio"</strong> para usarlo como app nativa HTTPS.',
+            "mob_qr": "Código QR Móvil PWA",
+            "mob_b": "Abrir Panel Móvil →",
+            "vps_ba": "🖥️ INSTALACIÓN EN VPS (1 LÍNEA)",
+            "vps_h": "Despliegue 24/7 en tu propio servidor",
+            "vps_p": "Ubuntu 22.04 / 24.04 — instala Ollama, Rust, 44 herramientas IA, Plugins &amp; Skills y este portal.",
+            "vps_copy": "Copiar comando",
+            "vps_gh": "Ver releases en GitHub →",
+            "foot": "© 2026 ANDROMEDA OS · Actualizaciones verificadas vía <code>/api/releases/latest</code>",
+        }
+    else:
+        c = {
+            "title": f"Download ANDROMEDA OS v{v} — Desktop + Mobile PWA + VPS",
+            "badge": f"DOWNLOAD CENTER · v{v}",
+            "h1": "Lightweight download for ANDROMEDA OS",
+            "sub": f"Packaged native installers from GitHub Releases (bundled with Rust <code>lean-ctx</code> and Blood Browser). {notes}",
+            "win_p": "One-click installer with automatic update checking.",
+            "win_b": "⬇ Download for Windows",
+            "mac_p": "Drag to Applications and launch in seconds.",
+            "mac_b": "⬇ Download for macOS",
+            "lin_p": "Portable executable ready to run on desktop Linux.",
+            "lin_b": "⬇ Download for Linux",
+            "mob_ba": "📱 MOBILE VOICE ACCESS (HTTPS PWA)",
+            "mob_h": "Control and talk to your bots from your phone",
+            "mob_p": 'Open this link on iOS or Android and tap <strong>"Add to Home Screen"</strong> to install as an app.',
+            "mob_qr": "Mobile PWA QR Code",
+            "mob_b": "Open Mobile App →",
+            "vps_ba": "🖥️ 1-LINE VPS INSTALLER",
+            "vps_h": "Self-host 24/7 on your own Linux server",
+            "vps_p": "Ubuntu 22.04 / 24.04 — installs Ollama, Rust, 44 AI tools, Plugins &amp; Skills, and this portal.",
+            "vps_copy": "Copy command",
+            "vps_gh": "View GitHub Releases →",
+            "foot": "© 2026 ANDROMEDA OS · Verified updates via <code>/api/releases/latest</code>",
+        }
+
     return f"""<!doctype html>
-<html lang="es"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<title>Descargar ANDROMEDA OS v{v} — Desktop + Móvil PWA + VPS</title>
+<html lang="{lang}"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>{c['title']}</title>
 <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;600;700&family=Space+Grotesk:wght@600;700&display=swap" rel="stylesheet">
 <style>{_common_css()}</style></head><body>
-{_header("download")}
+{_header("download", lang=lang, current_path="/download")}
 <main class="wrap">
-  <span class="badge">CENTRO DE DESCARGAS · v{v}</span>
-  <h1 style="font-family:'Space Grotesk',sans-serif;font-size:clamp(30px,4vw,46px);margin:8px 0">Descarga ligera de ANDROMEDA OS</h1>
-  <p style="color:#94a3b8;max-width:740px;margin:0 0 28px">Instaladores nativos empaquetados desde GitHub Releases (sin clonar miles de archivos ni instalar dependencias manualmente). {notes}</p>
+  <span class="badge">{c['badge']}</span>
+  <h1 id="main-content" tabindex="-1" style="font-family:'Space Grotesk',sans-serif;font-size:clamp(30px,4vw,46px);margin:8px 0">{c['h1']}</h1>
+  <p style="color:#94a3b8;max-width:760px;margin:0 0 28px">{c['sub']}</p>
 
   <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(260px,1fr));gap:18px;margin-bottom:28px">
     <div class="card" id="card-win">
       <span class="badge">WINDOWS 10 / 11 (x64)</span>
       <h3 style="margin:0">ANDROMEDA OS Setup (.exe)</h3>
-      <p style="font-size:13px;color:#94a3b8;margin:0;flex:1">Instalador de un clic con verificador automático de actualizaciones.</p>
-      <a class="btn btn-primary" href="{win_url}" target="_blank" rel="noreferrer">⬇ Descargar para Windows</a>
+      <p style="font-size:13px;color:#94a3b8;margin:0;flex:1">{c['win_p']}</p>
+      <a class="btn btn-primary" href="{win_url}" target="_blank" rel="noreferrer">{c['win_b']}</a>
     </div>
     <div class="card" id="card-mac">
       <span class="badge">MACOS (APPLE SILICON / INTEL)</span>
       <h3 style="margin:0">ANDROMEDA OS (.dmg)</h3>
-      <p style="font-size:13px;color:#94a3b8;margin:0;flex:1">Arrastra a Aplicaciones y empieza en segundos.</p>
-      <a class="btn btn-ghost" href="{mac_url}" target="_blank" rel="noreferrer">⬇ Descargar para macOS</a>
+      <p style="font-size:13px;color:#94a3b8;margin:0;flex:1">{c['mac_p']}</p>
+      <a class="btn btn-ghost" href="{mac_url}" target="_blank" rel="noreferrer">{c['mac_b']}</a>
     </div>
     <div class="card" id="card-linux">
       <span class="badge">LINUX (UBUNTU / DEBIAN / ARCH)</span>
       <h3 style="margin:0">ANDROMEDA OS (.AppImage)</h3>
-      <p style="font-size:13px;color:#94a3b8;margin:0;flex:1">Ejecutable portable sin instalación compleja.</p>
-      <a class="btn btn-ghost" href="{linux_url}" target="_blank" rel="noreferrer">⬇ Descargar para Linux</a>
+      <p style="font-size:13px;color:#94a3b8;margin:0;flex:1">{c['lin_p']}</p>
+      <a class="btn btn-ghost" href="{linux_url}" target="_blank" rel="noreferrer">{c['lin_b']}</a>
     </div>
   </div>
 
   <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(300px,1fr));gap:18px">
     <div class="card">
-      <span class="badge">📱 ACCESO DESDE EL CELULAR (PWA)</span>
-      <h3 style="margin:0">Controla tus bots desde tu teléfono</h3>
-      <p style="font-size:13px;color:#94a3b8;margin:0">Abre este enlace en tu celular y pulsa <strong>"Agregar a pantalla de inicio"</strong> para usarlo como app nativa.</p>
+      <span class="badge">{c['mob_ba']}</span>
+      <h3 style="margin:0">{c['mob_h']}</h3>
+      <p style="font-size:13px;color:#94a3b8;margin:0">{c['mob_p']}</p>
       <div style="display:flex;align-items:center;gap:16px;flex-wrap:wrap;margin-top:8px">
-        <div style="background:#fff;padding:10px;border-radius:12px;display:inline-flex" role="img" aria-label="Código QR Móvil PWA">
-          <svg width="88" height="88" viewBox="0 0 21 21" xmlns="http://www.w3.org/2000/svg">
+        <div style="background:#fff;padding:10px;border-radius:12px;display:inline-flex" role="img" aria-label="{c['mob_qr']}">
+          <svg width="88" height="88" viewBox="0 0 21 21" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
             <rect width="21" height="21" fill="#fff"/>
             <path fill="#050811" d="M0 0h7v7H0zM1 1v5h5V1zM2 2h3v3H2zM14 0h7v7h-7zM15 1v5h5V1zM16 2h3v3h-3zM0 14h7v7H0zM1 15v5h5v-5zM2 16h3v3H2zM9 1h2v2H9zM10 4h2v2h-2zM9 8h4v2H9zM14 9h3v2h-3zM9 12h2v3H9zM12 11h3v2h-3zM16 12h2v4h-2zM19 14h2v3h-2zM11 16h4v2h-4zM14 19h5v2h-5zM18 9h2v2h-2zM8 18h2v3H8z"/>
           </svg>
         </div>
         <div style="flex:1;min-width:180px">
           <code style="display:block;word-break:break-all;margin-bottom:10px">{MOBILE_PWA_URL}</code>
-          <a class="btn btn-primary btn-sm" href="{MOBILE_PWA_URL}" target="_blank" rel="noreferrer">Abrir Panel Móvil →</a>
+          <a class="btn btn-primary btn-sm" href="{MOBILE_PWA_URL}" target="_blank" rel="noreferrer">{c['mob_b']}</a>
         </div>
       </div>
     </div>
     <div class="card">
-      <span class="badge">🖥️ INSTALACIÓN EN VPS (1 LÍNEA)</span>
-      <h3 style="margin:0">Despliegue 24/7 en tu propio servidor</h3>
-      <p style="font-size:13px;color:#94a3b8;margin:0">Ubuntu 22.04 / 24.04 — instala Ollama, Rust, 30+ MCP Tools, Plugins &amp; Skills y este portal.</p>
+      <span class="badge">{c['vps_ba']}</span>
+      <h3 style="margin:0">{c['vps_h']}</h3>
+      <p style="font-size:13px;color:#94a3b8;margin:0">{c['vps_p']}</p>
       <code id="vpsCmd" style="display:block;padding:12px;word-break:break-all">{html_lib.escape(vps_cmd)}</code>
       <div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:6px">
-        <button type="button" class="btn btn-primary btn-sm" id="copyVpsBtn">Copiar comando</button>
-        <a class="btn btn-ghost btn-sm" href="{GITHUB_RELEASES}" target="_blank" rel="noreferrer">Ver releases en GitHub →</a>
+        <button type="button" class="btn btn-primary btn-sm" id="copyVpsBtn">{c['vps_copy']}</button>
+        <a class="btn btn-ghost btn-sm" href="{GITHUB_RELEASES}" target="_blank" rel="noreferrer">{c['vps_gh']}</a>
       </div>
     </div>
   </div>
 </main>
-<footer>© 2026 ANDROMEDA OS · Actualizaciones verificadas vía <code>/api/releases/latest</code></footer>
+<footer>{c['foot']}</footer>
 <script nonce="{nonce}">
 {_a11y_validation_js()}
 const ua = navigator.userAgent.toLowerCase();
@@ -1298,98 +1631,179 @@ const osCard = document.getElementById(osId);
 if (osCard) osCard.style.borderColor = '#34d399';
 document.getElementById('copyVpsBtn').addEventListener('click', (e) => {{
   navigator.clipboard?.writeText(document.getElementById('vpsCmd').textContent);
-  e.currentTarget.textContent = '¡Copiado! ✓';
+  e.currentTarget.textContent = {json.dumps(copied_lbl, ensure_ascii=False)};
 }});
 </script></body></html>"""
 
 
-def render_portal_html(nonce: str) -> str:
+def render_portal_html(nonce: str, lang: str = "en", token_param: str = "") -> str:
+    es = lang == "es"
+    extra_qs = {"token": token_param} if token_param else None
+    t_js = {
+        "sending": "Enviando..." if es else "Sending...",
+        "resent": "Correo reenviado ✓" if es else "Email resent ✓",
+        "queued": "Correo guardado en cola (configura Resend en /admin)" if es else "Email queued (configure Resend in /admin)",
+        "errPrefix": "Error: ",
+        "loadDevErr": "No se pudieron cargar los dispositivos" if es else "Unable to load devices",
+        "activeDev": "Dispositivos activos: " if es else "Active Devices: ",
+        "seatsUsed": " asientos usados" if es else " seats used",
+        "noDev": "Aún no hay dispositivos activados. Pega tu licencia en ANDROMEDA OS Desktop para vincular este asiento." if es else "No devices activated yet. Paste your license key in ANDROMEDA OS Desktop to bind this seat.",
+        "active": "ACTIVO" if es else "ACTIVE",
+        "revoked": "REVOCADO" if es else "REVOKED",
+        "revoke": "Revocar" if es else "Revoke",
+        "rotating": "Rotando..." if es else "Rotating...",
+        "rotated": "Nueva clave emitida y clave anterior revocada ✓" if es else "New license key issued & old key revoked ✓",
+        "rotateBtn": "Rotar clave filtrada" if es else "Rotate Leaked Key",
+        "copied": "¡Copiada! ✓" if es else "Copied! ✓",
+        "noSubs": "Sin sub-licencias aún (0/25)." if es else "No sub-licenses issued yet (0/25).",
+        "used": "Usadas: " if es else "Used: ",
+        "statusLbl": "Estado: " if es else "Status: ",
+        "backendLbl": " · Backend: ",
+        "ramLbl": " · Límite RAM: " if es else " · RAM Limit: ",
+        "mobileLbl": " · Móvil PWA: " if es else " · Mobile PWA: ",
+        "restartBtn": "Reiniciar instancia" if es else "Restart instance",
+        "noCloud": "Aún no has provisionado tu instancia Cloud 24/7." if es else "Your dedicated 24/7 Cloud instance has not been provisioned yet.",
+        "provBtn": "Provisionar mi Cloud 24/7 ahora" if es else "Provision Cloud 24/7 now",
+        "proving": "Provisionando..." if es else "Provisioning...",
+        "subErr": "Error creando sub-licencia" if es else "Error creating sub-license",
+        "errLoadDev": "Error cargando dispositivos" if es else "Error loading devices",
+    }
+    if es:
+        c = {
+            "title": "Mi Portal — ANDROMEDA OS",
+            "badge": "PORTAL DEL CLIENTE",
+            "h1": "Tu Licencia, Descargas y Cloud 24/7",
+            "login_h": "Ingresa tu token de acceso",
+            "login_p": "Recibiste tu enlace personal al activar tu plan. Pégalo aquí para abrir tu portal.",
+            "tok_l": "Token de acceso", "tok_ph": "token de acceso",
+            "tok_e": "Ingresa un token de acceso válido.", "tok_b": "Entrar a mi Portal",
+            "sub_b": "SUSCRIPCIÓN", "key_l": "Tu clave de licencia:",
+            "copy_b": "Copiar licencia", "resend_b": "Reenviar correo",
+            "dl_b": "DESCARGA &amp; ACTIVACIÓN", "dl_h": "Instala ANDROMEDA OS",
+            "dl_p": "1. Descarga el instalador ligero.<br>2. Abre la app → <strong>Enterprise &amp; Plan</strong> → pega tu clave <code>ANDR-...</code>.",
+            "dl_btn": "Descargar App", "mob_btn": "Abrir Móvil PWA",
+            "dev_b": "ANTI-PIRATERÍA &amp; DISPOSITIVOS ACTIVOS",
+            "dev_loading": "Cargando dispositivos activos...", "rotate_b": "Rotar clave filtrada",
+            "cloud_b": "☁️ INSTANCIA CLOUD 24/7 DEDICADA",
+            "ag_b": "🏢 AGENCY MULTI-TENANT (HASTA 25 SUB-LICENCIAS)",
+            "ag_p": "Genera claves aisladas <code>ANDR-CLIENT-...</code> para tus clientes.",
+            "ag_nl": "Nombre del cliente", "ag_np": "Cliente Studio", "ag_ne": "Requerido.",
+            "ag_el": "Correo del cliente", "ag_ep": "correo@cliente.com", "ag_ee": "Correo inválido.",
+            "ag_btn": "Crear Sub-Licencia",
+        }
+    else:
+        c = {
+            "title": "My Portal — ANDROMEDA OS",
+            "badge": "CUSTOMER PORTAL",
+            "h1": "Your License, Downloads & Cloud 24/7",
+            "login_h": "Enter your access token",
+            "login_p": "We emailed your personal portal link when your plan was activated. Paste your token below to continue.",
+            "tok_l": "Access token", "tok_ph": "access token",
+            "tok_e": "Enter a valid access token.", "tok_b": "Open My Portal",
+            "sub_b": "SUBSCRIPTION", "key_l": "Your license key:",
+            "copy_b": "Copy license", "resend_b": "Resend email",
+            "dl_b": "DOWNLOAD &amp; ACTIVATION", "dl_h": "Install ANDROMEDA OS",
+            "dl_p": "1. Download the lightweight installer.<br>2. Open the app → <strong>Enterprise &amp; Plan</strong> → paste your <code>ANDR-...</code> key.",
+            "dl_btn": "Download App", "mob_btn": "Open Mobile PWA",
+            "dev_b": "ANTI-PIRACY &amp; ACTIVE DEVICES",
+            "dev_loading": "Loading active devices...", "rotate_b": "Rotate Leaked Key",
+            "cloud_b": "☁️ DEDICATED CLOUD 24/7 INSTANCE",
+            "ag_b": "🏢 AGENCY MULTI-TENANT (UP TO 25 SUB-LICENSES)",
+            "ag_p": "Issue isolated <code>ANDR-CLIENT-...</code> keys for your clients.",
+            "ag_nl": "Client name", "ag_np": "Client Studio", "ag_ne": "Required.",
+            "ag_el": "Client email", "ag_ep": "client@company.com", "ag_ee": "Invalid email.",
+            "ag_btn": "Issue Sub-License",
+        }
+
     return f"""<!doctype html>
-<html lang="es"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<title>Mi Portal — ANDROMEDA OS</title>
+<html lang="{lang}"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>{c['title']}</title>
 <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;600;700&family=Space+Grotesk:wght@600;700&display=swap" rel="stylesheet">
 <style>{_common_css()}</style></head><body>
-{_header("portal")}
+{_header("portal", lang=lang, current_path="/portal", extra_qs=extra_qs)}
 <main class="wrap">
-  <span class="badge">PORTAL DEL CLIENTE</span>
-  <h1 style="font-family:'Space Grotesk',sans-serif;margin:6px 0 18px">Tu Licencia, Descargas y Cloud 24/7</h1>
+  <span class="badge">{c['badge']}</span>
+  <h1 id="main-content" tabindex="-1" style="font-family:'Space Grotesk',sans-serif;margin:6px 0 18px">{c['h1']}</h1>
 
   <div class="card" id="loginCard" style="max-width:540px;display:none">
-    <h3 style="margin:0">Ingresa tu token de acceso</h3>
-    <p style="font-size:13px;color:#94a3b8;margin:0">Recibiste tu enlace personal al activar tu plan. Pégalo aquí para abrir tu portal.</p>
+    <h3 style="margin:0">{c['login_h']}</h3>
+    <p style="font-size:13px;color:#94a3b8;margin:0">{c['login_p']}</p>
     <form id="portalLoginForm" novalidate>
       <div class="field" style="margin-top:8px">
-        <label for="tokInput">Token de acceso</label>
-        <input id="tokInput" type="text" required minlength="6" autocomplete="off" data-error="tokErr" placeholder="token de acceso">
-        <div id="tokErr" class="error-msg"><span role="img" aria-label="Error">❌</span> Ingresa un token de acceso válido.</div>
+        <label for="tokInput">{c['tok_l']}</label>
+        <input id="tokInput" type="text" required minlength="6" autocomplete="off" data-error="tokErr" placeholder="{c['tok_ph']}">
+        <div id="tokErr" class="error-msg"><span role="img" aria-label="Error">❌</span> {c['tok_e']}</div>
       </div>
-      <button type="submit" class="btn btn-primary btn-sm">Entrar a mi Portal</button>
+      <button type="submit" class="btn btn-primary btn-sm">{c['tok_b']}</button>
     </form>
   </div>
 
   <div id="portalBody" style="display:none;flex-direction:column;gap:18px">
     <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(280px,1fr));gap:18px">
       <div class="card">
-        <span class="badge">SUSCRIPCIÓN</span>
+        <span class="badge">{c['sub_b']}</span>
         <h3 id="pName" style="margin:0"></h3>
         <div style="display:flex;gap:8px;align-items:center">
           <span class="pill-ok" id="pPlan"></span>
           <span id="pStatus" class="pill-ok"></span>
         </div>
-        <div style="font-size:12px;color:#94a3b8;margin-top:4px">Tu clave de licencia:</div>
+        <div style="font-size:12px;color:#94a3b8;margin-top:4px">{c['key_l']}</div>
         <code id="pKey" style="padding:10px;display:block;word-break:break-all"></code>
-        <button type="button" class="btn btn-ghost btn-sm" id="copyKeyBtn">Copiar licencia</button>
-        <button type="button" class="btn btn-ghost btn-sm" id="resendEmailBtn" style="margin-left:6px">Reenviar correo</button>
-        <div id="resendMsg" style="font-size:12px;color:#34d399;margin-top:6px"></div>
+        <div style="display:flex;gap:8px;flex-wrap:wrap">
+          <button type="button" class="btn btn-ghost btn-sm" id="copyKeyBtn">{c['copy_b']}</button>
+          <button type="button" class="btn btn-ghost btn-sm" id="resendEmailBtn">{c['resend_b']}</button>
+        </div>
+        <div id="resendMsg" role="status" aria-live="polite" style="font-size:12px;color:#34d399;margin-top:6px"></div>
       </div>
       <div class="card">
-        <span class="badge">DESCARGA &amp; ACTIVACIÓN</span>
-        <h3 style="margin:0">Instala ANDROMEDA OS</h3>
-        <p style="font-size:13px;color:#94a3b8;margin:0">1. Descarga el instalador ligero.<br>2. Abre la app → <strong>Mi Plan</strong> → pega tu clave <code>ANDR-...</code>.</p>
+        <span class="badge">{c['dl_b']}</span>
+        <h3 style="margin:0">{c['dl_h']}</h3>
+        <p style="font-size:13px;color:#94a3b8;margin:0">{c['dl_p']}</p>
         <div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:6px">
-          <a class="btn btn-primary btn-sm" href="/download">Descargar App</a>
-          <a class="btn btn-ghost btn-sm" href="{MOBILE_PWA_URL}" target="_blank" rel="noreferrer">Abrir Móvil PWA</a>
+          <a class="btn btn-primary btn-sm" href="/download">{c['dl_btn']}</a>
+          <a class="btn btn-ghost btn-sm" href="{MOBILE_PWA_URL}" target="_blank" rel="noreferrer">{c['mob_btn']}</a>
         </div>
       </div>
     </div>
 
     <div class="card" id="devicesCard">
-      <span class="badge">ANTI-PIRACY &amp; ACTIVE DEVICES</span>
+      <span class="badge">{c['dev_b']}</span>
       <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:8px">
-        <div id="devQuota" style="font-size:13px;color:#cbd5e1">Loading active devices...</div>
-        <button type="button" class="btn btn-danger btn-sm" id="rotateKeyBtn">Rotate Leaked Key</button>
+        <div id="devQuota" style="font-size:13px;color:#cbd5e1">{c['dev_loading']}</div>
+        <button type="button" class="btn btn-danger btn-sm" id="rotateKeyBtn">{c['rotate_b']}</button>
       </div>
       <div id="devList" style="display:flex;flex-direction:column;gap:8px;margin-top:6px;font-size:13px"></div>
     </div>
 
     <div class="card" id="cloudCard" style="display:none">
-      <span class="badge">☁️ INSTANCIA CLOUD 24/7 DEDICADA</span>
+      <span class="badge">{c['cloud_b']}</span>
       <div id="cloudBody" style="font-size:13.5px;color:#cbd5e1"></div>
     </div>
 
     <div class="card" id="agencyCard" style="display:none">
-      <span class="badge">🏢 AGENCY MULTI-TENANT (HASTA 25 SUB-LICENCIAS)</span>
-      <p style="font-size:13px;color:#94a3b8;margin:0">Genera claves aisladas <code>ANDR-CLIENT-...</code> para tus clientes.</p>
+      <span class="badge">{c['ag_b']}</span>
+      <p style="font-size:13px;color:#94a3b8;margin:0">{c['ag_p']}</p>
       <form id="subForm" novalidate style="display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:10px;align-items:end">
         <div class="field" style="margin:0">
-          <label for="subName">Nombre del cliente</label>
-          <input id="subName" required minlength="2" data-error="subNameErr" placeholder="Cliente Studio">
-          <div id="subNameErr" class="error-msg"><span role="img" aria-label="Error">❌</span> Requerido.</div>
+          <label for="subName">{c['ag_nl']}</label>
+          <input id="subName" required minlength="2" data-error="subNameErr" placeholder="{c['ag_np']}">
+          <div id="subNameErr" class="error-msg"><span role="img" aria-label="Error">❌</span> {c['ag_ne']}</div>
         </div>
         <div class="field" style="margin:0">
-          <label for="subEmail">Correo del cliente</label>
-          <input id="subEmail" type="email" required data-error="subEmailErr" placeholder="correo@cliente.com">
-          <div id="subEmailErr" class="error-msg"><span role="img" aria-label="Error">❌</span> Correo inválido.</div>
+          <label for="subEmail">{c['ag_el']}</label>
+          <input id="subEmail" type="email" required data-error="subEmailErr" placeholder="{c['ag_ep']}">
+          <div id="subEmailErr" class="error-msg"><span role="img" aria-label="Error">❌</span> {c['ag_ee']}</div>
         </div>
-        <button type="submit" class="btn btn-primary btn-sm" style="height:40px">Crear Sub-Licencia</button>
+        <button type="submit" class="btn btn-primary btn-sm" style="height:40px">{c['ag_btn']}</button>
       </form>
       <div id="subList" style="margin-top:10px;font-size:13px"></div>
     </div>
   </div>
 </main>
-<footer>© 2026 ANDROMEDA OS</footer>
+<footer>© 2026 ANDROMEDA OS · <a id="supportEmailLink" href="#support" style="color:#38bdf8;text-decoration:none">Contact Support</a></footer>
 <script nonce="{nonce}">
 {_a11y_validation_js()}
+const T = {json.dumps(t_js, ensure_ascii=False)};
 const token = new URLSearchParams(location.search).get('token') || '';
 const loginCard = document.getElementById('loginCard');
 const portalBody = document.getElementById('portalBody');
@@ -1404,11 +1818,11 @@ document.getElementById('portalLoginForm').addEventListener('submit', (e) => {{
 }});
 document.getElementById('resendEmailBtn')?.addEventListener('click', async () => {{
   const msgEl = document.getElementById('resendMsg');
-  msgEl.textContent = 'Enviando...';
-  const rr = await fetch('/api/portal/resend-email', {{ method: 'POST', headers: {{ 'Content-Type': 'application/json' }}, body: JSON.stringify({{ token: currentToken }}) }});
+  msgEl.textContent = T.sending;
+  const rr = await fetch('/api/portal/resend-email', {{ method: 'POST', headers: {{ 'Content-Type': 'application/json' }}, body: JSON.stringify({{ token }}) }});
   const rd = await rr.json();
   const st = (rd.emailDelivery && rd.emailDelivery.status) || 'error';
-  msgEl.textContent = st === 'sent' ? 'Correo reenviado ✓' : (st === 'queued_no_provider' ? 'Correo guardado en cola (pendiente configurar SMTP/Resend en /admin)' : 'Error: ' + (rd.emailDelivery?.error || rd.error || st));
+  msgEl.textContent = st === 'sent' ? T.resent : (st === 'queued_no_provider' ? T.queued : T.errPrefix + ((rd.emailDelivery && rd.emailDelivery.error) || rd.error || st));
 }});
 async function loadPortalDevices() {{
   const devQuota = document.getElementById('devQuota');
@@ -1417,13 +1831,13 @@ async function loadPortalDevices() {{
   try {{
     const r = await fetch('/api/portal/devices?token=' + encodeURIComponent(token));
     const d = await r.json();
-    if (!d.ok) {{ devQuota.textContent = d.error || 'Unable to load devices'; return; }}
-    devQuota.textContent = 'Active Devices: ' + d.activeDevices + ' / ' + d.maxDevices + ' seats used';
+    if (!d.ok) {{ devQuota.textContent = d.error || T.loadDevErr; return; }}
+    devQuota.textContent = T.activeDev + d.activeDevices + ' / ' + d.maxDevices + T.seatsUsed;
     devList.replaceChildren();
     if (!d.devices || !d.devices.length) {{
       const empty = document.createElement('div');
       empty.style.color = '#94a3b8';
-      empty.textContent = 'No devices activated yet. Paste your license key in ANDROMEDA OS Desktop to bind this seat.';
+      empty.textContent = T.noDev;
       devList.appendChild(empty);
       return;
     }}
@@ -1435,14 +1849,14 @@ async function loadPortalDevices() {{
       strong.textContent = (dev.deviceName || dev.deviceId) + ' (' + (dev.platform || 'Desktop') + ') ';
       const pill = document.createElement('span');
       pill.className = dev.active ? 'pill-ok' : 'pill-bad';
-      pill.textContent = dev.active ? 'ACTIVE' : 'REVOKED';
+      pill.textContent = dev.active ? T.active : T.revoked;
       info.append(strong, pill);
       row.appendChild(info);
       if (dev.active) {{
         const btn = document.createElement('button');
         btn.type = 'button';
         btn.className = 'btn btn-danger btn-sm';
-        btn.textContent = 'Revoke';
+        btn.textContent = T.revoke;
         btn.addEventListener('click', async () => {{
           btn.disabled = true;
           await fetch('/api/portal/devices/revoke', {{
@@ -1455,12 +1869,12 @@ async function loadPortalDevices() {{
       }}
       devList.appendChild(row);
     }}
-  }} catch (_e) {{ devQuota.textContent = 'Error loading devices'; }}
+  }} catch (_e) {{ devQuota.textContent = T.errLoadDev; }}
 }}
 document.getElementById('rotateKeyBtn')?.addEventListener('click', async () => {{
   const btn = document.getElementById('rotateKeyBtn');
   btn.disabled = true;
-  btn.textContent = 'Rotating...';
+  btn.textContent = T.rotating;
   try {{
     const r = await fetch('/api/portal/license/rotate', {{
       method: 'POST', headers: {{ 'Content-Type': 'application/json' }},
@@ -1469,18 +1883,18 @@ document.getElementById('rotateKeyBtn')?.addEventListener('click', async () => {
     const d = await r.json();
     if (d.ok && d.licenseKey) {{
       document.getElementById('pKey').textContent = d.licenseKey;
-      document.getElementById('resendMsg').textContent = 'New license key issued & old key revoked ✓';
+      document.getElementById('resendMsg').textContent = T.rotated;
       loadPortalDevices();
     }}
   }} finally {{
     btn.disabled = false;
-    btn.textContent = 'Rotate Leaked Key';
+    btn.textContent = T.rotateBtn;
   }}
 }});
 if (token) loadPortalDevices();
 document.getElementById('copyKeyBtn').addEventListener('click', (e) => {{
   navigator.clipboard?.writeText(document.getElementById('pKey').textContent);
-  e.currentTarget.textContent = '¡Copiada! ✓';
+  e.currentTarget.textContent = T.copied;
 }});
 
 function renderSubs(list) {{
@@ -1488,12 +1902,12 @@ function renderSubs(list) {{
   if (!list.length) {{
     const sp = document.createElement('span');
     sp.style.color = '#94a3b8';
-    sp.textContent = 'Sin sub-licencias aún (0/25).';
+    sp.textContent = T.noSubs;
     subList.appendChild(sp);
     return;
   }}
   const hdr = document.createElement('div');
-  hdr.textContent = 'Usadas: ' + list.length + '/25';
+  hdr.textContent = T.used + list.length + '/25';
   hdr.style.fontWeight = '700';
   subList.appendChild(hdr);
   list.forEach((s) => {{
@@ -1538,14 +1952,14 @@ async function loadPortal() {{
       st.textContent = inst.status.toUpperCase();
       const c1 = document.createElement('code'); c1.textContent = inst.backend;
       const c2 = document.createElement('code'); c2.textContent = inst.memoryLimit;
-      info.append('Estado: ', st, ' · Backend: ', c1, ' · Límite RAM: ', c2);
+      info.append(T.statusLbl, st, T.backendLbl, c1, T.ramLbl, c2);
       const links = document.createElement('div');
       links.style.margin = '12px 0';
       const a1 = document.createElement('a'); a1.href = inst.url + '/health'; a1.target = '_blank'; a1.rel = 'noreferrer'; a1.style.color = '#38bdf8'; a1.textContent = inst.url;
       const a2 = document.createElement('a'); a2.href = inst.mobileUrl; a2.target = '_blank'; a2.rel = 'noreferrer'; a2.style.color = '#34d399'; a2.textContent = inst.mobileUrl;
-      links.append('API: ', a1, ' · Móvil PWA: ', a2);
+      links.append('API: ', a1, T.mobileLbl, a2);
       const rb = document.createElement('button');
-      rb.type = 'button'; rb.className = 'btn btn-ghost btn-sm'; rb.textContent = 'Reiniciar instancia';
+      rb.type = 'button'; rb.className = 'btn btn-ghost btn-sm'; rb.textContent = T.restartBtn;
       rb.addEventListener('click', async () => {{
         rb.disabled = true;
         await fetch('/api/cloud/action', {{ method: 'POST', headers: {{ 'Content-Type': 'application/json' }}, body: JSON.stringify({{ token, action: 'restart' }}) }});
@@ -1555,11 +1969,11 @@ async function loadPortal() {{
     }} else {{
       const txt = document.createElement('p');
       txt.style.margin = '0 0 10px';
-      txt.textContent = 'Aún no has provisionado tu instancia 24/7.';
+      txt.textContent = T.noCloud;
       const pb = document.createElement('button');
-      pb.type = 'button'; pb.className = 'btn btn-primary btn-sm'; pb.textContent = 'Provisionar mi Cloud 24/7 ahora';
+      pb.type = 'button'; pb.className = 'btn btn-primary btn-sm'; pb.textContent = T.provBtn;
       pb.addEventListener('click', async () => {{
-        pb.disabled = true; pb.textContent = 'Provisionando...';
+        pb.disabled = true; pb.textContent = T.proving;
         await fetch('/api/cloud/provision', {{ method: 'POST', headers: {{ 'Content-Type': 'application/json' }}, body: JSON.stringify({{ token, backend: 'local-systemd' }}) }});
         await loadPortal();
       }});
@@ -1585,7 +1999,7 @@ document.getElementById('subForm').addEventListener('submit', async (e) => {{
   }});
   const d = await r.json();
   if (!d.ok) {{
-    alert(d.error || 'Error creando sub-licencia');
+    alert(d.error || T.subErr);
   }} else {{
     document.getElementById('subName').value = '';
     document.getElementById('subEmail').value = '';
@@ -1595,7 +2009,6 @@ document.getElementById('subForm').addEventListener('submit', async (e) => {{
 
 loadPortal();
 </script></body></html>"""
-
 
 def render_admin_html(nonce: str) -> str:
     return f"""<!doctype html>
@@ -1640,7 +2053,7 @@ table{{width:100%;border-collapse:collapse;font-size:13px}}th,td{{padding:9px 8p
     <h3 style="margin:0 0 8px">Emitir Licencia / Crear Cliente</h3>
     <form id="createTenantForm" style="display:flex;gap:8px;flex-wrap:wrap;margin-bottom:14px">
       <input id="tname" required placeholder="Nombre cliente" />
-      <input id="temail" type="email" required placeholder="correo@cliente.com" />
+      <input id="temail" type="email" required placeholder="correo del cliente" />
       <input id="tslug" placeholder="SLUG" />
       <select id="tplan"><option value="PRO">PRO ($29)</option><option value="CLOUD">CLOUD ($79)</option><option value="AGENCY">AGENCY ($199)</option></select>
       <button type="submit" class="btn btn-primary btn-sm">Generar Licencia</button>
@@ -1819,10 +2232,12 @@ class AndromedaWebHandler(BaseHTTPRequestHandler):
             self.send_header("Access-Control-Allow-Origin", origin)
             self.send_header("Vary", "Origin")
 
-    def _send_html(self, code: int, html: str, nonce: str) -> None:
+    def _send_html(self, code: int, html: str, nonce: str, set_lang_cookie: str | None = None) -> None:
         raw = html.encode("utf-8")
         self.send_response(code)
         self._add_security_headers(nonce=nonce, is_html=True)
+        if set_lang_cookie in ("en", "es"):
+            self.send_header("Set-Cookie", f"andromeda_lang={set_lang_cookie}; Path=/; Max-Age=31536000; SameSite=Lax")
         self.send_header("Content-Type", "text/html; charset=utf-8")
         self.send_header("Content-Length", str(len(raw)))
         self.end_headers()
@@ -1866,7 +2281,12 @@ class AndromedaWebHandler(BaseHTTPRequestHandler):
             self._send_json(200, {"ok": True, "service": "andromeda-web-saas", "version": get_config().get("latest_version", "2.0.0")})
             return
         if path == "/api/plans":
-            self._send_json(200, {"ok": True, "plans": PLANS, "marketplace": get_marketplace_items()}, allow_cors=True)
+            p_lang, _ = _resolve_lang(qs, self.headers.get("Cookie", ""))
+            self._send_json(
+                200,
+                {"ok": True, "lang": p_lang, "plans": PLANS_ES if p_lang == "es" else PLANS_EN, "marketplace": get_marketplace_items()},
+                allow_cors=True,
+            )
             return
         if path == "/api/marketplace":
             self._send_json(200, {"ok": True, "items": get_marketplace_items()}, allow_cors=True)
@@ -1879,7 +2299,7 @@ class AndromedaWebHandler(BaseHTTPRequestHandler):
                     "ok": True,
                     "version": cfg.get("latest_version", "2.0.0"),
                     "releaseNotes": cfg.get("release_notes", ""),
-                    "downloadUrl": f"http://{PUBLIC_HOST}:4880/download",
+                    "downloadUrl": f"{cfg.get('public_base_url', 'https://andromeda-os.com').rstrip('/')}/download",
                     "assets": {
                         "windows": cfg.get("win_url", ""),
                         "linux": cfg.get("linux_url", ""),
@@ -2081,16 +2501,18 @@ class AndromedaWebHandler(BaseHTTPRequestHandler):
             return
 
         nonce = secrets.token_urlsafe(16)
+        lang, set_lang_cookie = _resolve_lang(qs, self.headers.get("Cookie", ""))
         if path.startswith("/download"):
-            self._send_html(200, render_download_html(nonce), nonce)
+            self._send_html(200, render_download_html(nonce, lang=lang), nonce, set_lang_cookie=set_lang_cookie)
             return
         if path.startswith("/portal"):
-            self._send_html(200, render_portal_html(nonce), nonce)
+            tok_q = (qs.get("token") or [""])[0]
+            self._send_html(200, render_portal_html(nonce, lang=lang, token_param=tok_q), nonce, set_lang_cookie=set_lang_cookie)
             return
         if path.startswith("/admin"):
             self._send_html(200, render_admin_html(nonce), nonce)
             return
-        self._send_html(200, render_landing_html(nonce), nonce)
+        self._send_html(200, render_landing_html(nonce, lang=lang), nonce, set_lang_cookie=set_lang_cookie)
 
     def do_POST(self) -> None:  # noqa: N802
         length = int(self.headers.get("Content-Length", "0") or 0)

@@ -1109,16 +1109,148 @@ def deploy_research_lab(lab_id_or_job_id: str) -> dict[str, Any]:
     return {"ok": True, "labId": record["labId"], "botsCreated": len(created_bots), "skillsInjected": injected, "bots": created_bots}
 
 
-def set_research_auto_refresh(lab_id: str, interval_hours: int = 24) -> dict[str, Any]:
-    RESEARCH_LABS_DIR.mkdir(parents=True, exist_ok=True)
-    items: list[dict[str, Any]] = []
-    if RESEARCH_SCHEDULES_FILE.exists():
+_RL_SCHED_LOCK = threading.RLock()
+_RL_RUNNING: set[str] = set()
+
+
+def _load_research_schedules() -> list[dict[str, Any]]:
+    with _RL_SCHED_LOCK:
+        if not RESEARCH_SCHEDULES_FILE.exists():
+            return []
         try:
-            items = json.loads(RESEARCH_SCHEDULES_FILE.read_text(encoding="utf-8"))
+            data = json.loads(RESEARCH_SCHEDULES_FILE.read_text(encoding="utf-8"))
+            return data if isinstance(data, list) else []
         except Exception:
-            items = []
-    items = [x for x in items if x.get("labId") != lab_id]
-    if int(interval_hours or 0) > 0:
-        items.append({"labId": lab_id, "intervalHours": int(interval_hours), "updatedAt": _now_iso(), "enabled": True})
-    RESEARCH_SCHEDULES_FILE.write_text(json.dumps(items, indent=2, ensure_ascii=False), encoding="utf-8")
-    return {"ok": True, "labId": lab_id, "intervalHours": int(interval_hours or 0), "schedules": items}
+            return []
+
+
+def _save_research_schedules(items: list[dict[str, Any]]) -> None:
+    with _RL_SCHED_LOCK:
+        RESEARCH_LABS_DIR.mkdir(parents=True, exist_ok=True)
+        RESEARCH_SCHEDULES_FILE.write_text(json.dumps(items, indent=2, ensure_ascii=False), encoding="utf-8")
+
+
+def set_research_auto_refresh(lab_id: str, interval_hours: int = 24) -> dict[str, Any]:
+    now_ep = time.time()
+    hrs = int(interval_hours or 0)
+    rec = _load_lab_record(lab_id) or {}
+    t_lang = str(rec.get("targetLanguage") or "es")
+    with _RL_SCHED_LOCK:
+        items = [x for x in _load_research_schedules() if x.get("labId") != lab_id]
+        if hrs > 0:
+            next_ep = now_ep + hrs * 3600
+            items.append({
+                "labId": lab_id,
+                "intervalHours": hrs,
+                "targetLanguage": t_lang,
+                "updatedAt": _now_iso(),
+                "lastRunAt": _now_iso(),
+                "nextRunEpoch": next_ep,
+                "nextRunAt": datetime.fromtimestamp(next_ep, tz=timezone.utc).isoformat(),
+                "runsCount": 1,
+                "lastStatus": "scheduled",
+                "enabled": True,
+            })
+        _save_research_schedules(items)
+    return {"ok": True, "labId": lab_id, "intervalHours": hrs, "schedules": items}
+
+
+def list_research_refresh_schedules() -> dict[str, Any]:
+    return {"ok": True, "schedules": _load_research_schedules()}
+
+
+def delete_research_refresh_schedule(lab_id: str) -> dict[str, Any]:
+    lid = (lab_id or "").strip()
+    with _RL_SCHED_LOCK:
+        items = _load_research_schedules()
+        kept = [x for x in items if x.get("labId") != lid]
+        _save_research_schedules(kept)
+    return {"ok": True, "deleted": len(items) - len(kept), "schedules": kept}
+
+
+def run_research_refresh_now(lab_id: str, focus_prompt: str = "") -> dict[str, Any]:
+    lid = (lab_id or "").strip()
+    with _RL_SCHED_LOCK:
+        if lid in _RL_RUNNING:
+            return {"ok": False, "error": "Research refresh already running", "busy": True}
+        _RL_RUNNING.add(lid)
+    try:
+        ev = evolve_research_lab_job(
+            lab_id=lid,
+            focus_prompt=focus_prompt or "Latest 2026 breakthroughs, clinical/experimental results, patents, and global updates",
+        )
+        if not ev.get("ok"):
+            return ev
+        jid = str(ev["jobId"])
+        deadline = time.time() + 180.0
+        final_job: dict[str, Any] = {}
+        while time.time() < deadline:
+            snap = get_research_lab_job(jid)
+            if snap.get("status") in ("completed", "failed"):
+                final_job = snap
+                break
+            time.sleep(2.0)
+
+        now_ep = time.time()
+        with _RL_SCHED_LOCK:
+            items = _load_research_schedules()
+            entry = next((x for x in items if x.get("labId") == lid), None)
+            if entry:
+                hrs = max(1, int(entry.get("intervalHours", 24) or 24))
+                next_ep = now_ep + hrs * 3600
+                entry["lastRunAt"] = _now_iso()
+                entry["nextRunEpoch"] = next_ep
+                entry["nextRunAt"] = datetime.fromtimestamp(next_ep, tz=timezone.utc).isoformat()
+                entry["runsCount"] = int(entry.get("runsCount", 0)) + 1
+                entry["lastStatus"] = str(final_job.get("status") or "running")
+                entry["lastJobId"] = jid
+                _save_research_schedules(items)
+
+        return {
+            "ok": final_job.get("status") == "completed",
+            "labId": lid,
+            "jobId": jid,
+            "iteration": ev.get("iteration"),
+            "status": final_job.get("status", "running"),
+            "runsCount": int(entry.get("runsCount", 1)) if entry else 1,
+            "result": final_job.get("result"),
+        }
+    finally:
+        with _RL_SCHED_LOCK:
+            _RL_RUNNING.discard(lid)
+
+
+class ResearchLabRefreshDaemon:
+    def __init__(self) -> None:
+        self._started = False
+
+    def tick_once(self) -> list[dict[str, Any]]:
+        now = time.time()
+        out: list[dict[str, Any]] = []
+        for item in _load_research_schedules():
+            lid = str(item.get("labId") or "")
+            if lid and item.get("enabled", True) and now >= float(item.get("nextRunEpoch", now + 3600)):
+                out.append(run_research_refresh_now(lid))
+        return out
+
+    def start(self) -> None:
+        if self._started:
+            return
+        self._started = True
+
+        def _loop() -> None:
+            while True:
+                try:
+                    now = time.time()
+                    for item in _load_research_schedules():
+                        lid = str(item.get("labId") or "")
+                        if lid and item.get("enabled", True) and now >= float(item.get("nextRunEpoch", now + 3600)):
+                            threading.Thread(target=run_research_refresh_now, args=(lid,), daemon=True).start()
+                except Exception:
+                    pass
+                time.sleep(60)
+
+        threading.Thread(target=_loop, daemon=True).start()
+
+
+RESEARCH_REFRESH_DAEMON = ResearchLabRefreshDaemon()

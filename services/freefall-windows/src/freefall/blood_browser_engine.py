@@ -250,9 +250,8 @@ def run_blood_action(
 
     t0 = time.monotonic()
     _cleanup_old_outputs()
-    BLOOD_OUT_DIR.mkdir(parents=True, exist_ok=True)
-
     if act in ("screenshot", "pdf"):
+        BLOOD_OUT_DIR.mkdir(parents=True, exist_ok=True)
         ext = "png" if act == "screenshot" else "pdf"
         out_file = BLOOD_OUT_DIR / f"bb_{int(time.time()*1000)}.{ext}"
         cmd = [b, act]
@@ -272,8 +271,13 @@ def run_blood_action(
             raw_bytes = out_file.read_bytes()
             b64 = base64.b64encode(raw_bytes).decode("ascii") if len(raw_bytes) <= 4 * 1024 * 1024 else ""
             size_kb = round(len(raw_bytes) / 1024.0, 1)
-            # Clean up temporary artifact immediately after encoding preview
+            # Clean up temporary artifact and empty container directory immediately
             out_file.unlink(missing_ok=True)
+            try:
+                if BLOOD_OUT_DIR.exists() and not any(BLOOD_OUT_DIR.iterdir()):
+                    BLOOD_OUT_DIR.rmdir()
+            except Exception:
+                pass
             return {
                 "ok": True,
                 "engine": "blood-browser",

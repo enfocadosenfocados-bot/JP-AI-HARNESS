@@ -257,9 +257,14 @@ def run_org_group_project(
             "roles": DEFAULT_ORG_ROLES,
         }
 
-    roles_list = list(group.get("roles") or DEFAULT_ORG_ROLES)
+    raw_roles = list(group.get("roles") or DEFAULT_ORG_ROLES)
+    roles_list = [
+        (r if isinstance(r, dict) else {"role": str(r).strip(), "preset": "arquitectura", "focus": str(r).strip()})
+        for r in raw_roles
+        if (isinstance(r, dict) and r.get("role")) or (isinstance(r, str) and r.strip())
+    ] or list(DEFAULT_ORG_ROLES)
     if selected_roles:
-        wanted = {r.lower() for r in selected_roles}
+        wanted = {str(r).lower() for r in selected_roles}
         filtered = [r for r in roles_list if str(r.get("role", "")).lower() in wanted]
         if filtered:
             roles_list = filtered

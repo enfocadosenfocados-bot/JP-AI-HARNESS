@@ -110,6 +110,10 @@ from freefall.research_investigation_lab import (
     get_research_lab_job,
     get_research_lab_presets,
     list_research_labs,
+    RESEARCH_REFRESH_DAEMON,
+    delete_research_refresh_schedule,
+    list_research_refresh_schedules,
+    run_research_refresh_now,
     set_research_auto_refresh,
     start_research_lab_job,
 )
@@ -176,6 +180,7 @@ from freefall.andromeda_openclaw_dsh import (
 )
 from freefall.super_company_builder import (
     SUPER_REFRESH_DAEMON,
+    delete_company_refresh_schedule,
     get_super_company_job,
     list_company_refresh_schedules,
     register_company_refresh_schedule,
@@ -1152,6 +1157,9 @@ class FreefallWinHandler(BaseHTTPRequestHandler):
         if self.path == "/research-lab/labs":
             self._send_json(200, list_research_labs())
             return
+        if self.path == "/research-lab/schedules":
+            self._send_json(200, list_research_refresh_schedules())
+            return
         if self.path.startswith("/research-lab/status/"):
             jid = self.path.split("/research-lab/status/", 1)[1].split("?", 1)[0]
             self._send_json(200, get_research_lab_job(jid))
@@ -1592,9 +1600,19 @@ class FreefallWinHandler(BaseHTTPRequestHandler):
                         goal=str(body.get("goal", "")),
                         pillars=body.get("pillars"),
                         interval_hours=int(body.get("intervalHours", 72) or 72),
+                        target_language=str(body.get("targetLanguage", "es")),
+                        search_languages=body.get("searchLanguages"),
+                        include_baidu=bool(body.get("includeBaidu", True)),
+                        use_browser=bool(body.get("useBrowser", True)),
+                        include_web=bool(body.get("includeWeb", True)),
+                        include_youtube=bool(body.get("includeYoutube", True)),
+                        include_pdfs=bool(body.get("includePdfs", True)),
                     ),
                 },
             )
+            return
+        if self.path == "/super-company/schedules/delete":
+            self._send_json(200, delete_company_refresh_schedule(str(body.get("scheduleId", ""))))
             return
         if self.path == "/super-company/refresh-now":
             self._send_json(200, run_company_refresh_now(str(body.get("scheduleId", ""))))
@@ -1975,6 +1993,12 @@ class FreefallWinHandler(BaseHTTPRequestHandler):
         if self.path == "/research-lab/auto-refresh":
             self._send_json(200, set_research_auto_refresh(str(body.get("labId", "")), int(body.get("intervalHours", 24) or 0)))
             return
+        if self.path == "/research-lab/refresh-now":
+            self._send_json(200, run_research_refresh_now(str(body.get("labId", "")), str(body.get("focusPrompt", ""))))
+            return
+        if self.path == "/research-lab/schedules/delete":
+            self._send_json(200, delete_research_refresh_schedule(str(body.get("labId", ""))))
+            return
         if self.path == "/cybersecurity-lab/search-repos":
             self._send_json(200, search_github_security_repos(str(body.get("query", "")), int(body.get("limit", 10) or 10)))
             return
@@ -2038,6 +2062,7 @@ def main() -> None:
     WATCHDOG.start(cron_runner)
     TELEGRAM_DAEMON.start(cron_runner)
     SUPER_REFRESH_DAEMON.start()
+    RESEARCH_REFRESH_DAEMON.start()
     import threading as _th
     _th.Thread(target=prewarm_ollama_model, kwargs={"keep_alive": "30m"}, daemon=True).start()
     host = os.environ.get("FREEFALL_WIN_HOST", "127.0.0.1")

@@ -210,6 +210,13 @@ def _wikipedia_multilang_extract(query: str, lang: str, max_articles: int = 2) -
             if sr.status_code != 200:
                 return []
             hits = (sr.json().get("query") or {}).get("search") or []
+            if not hits:
+                short_tokens = query.split()[:3]
+                short_q = " ".join(short_tokens) if len(short_tokens) >= 2 else query[:12]
+                if short_q and short_q != query:
+                    sr2 = client.get(api, params={"action": "query", "list": "search", "srsearch": short_q, "srlimit": max_articles, "format": "json"})
+                    if sr2.status_code == 200:
+                        hits = (sr2.json().get("query") or {}).get("search") or []
             for h in hits[:max_articles]:
                 title = str(h.get("title") or "").strip()
                 if not title:
