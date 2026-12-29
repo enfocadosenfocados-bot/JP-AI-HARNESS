@@ -2,6 +2,8 @@ import React, { useCallback, useEffect, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { Cpu, GitBranch, RefreshCw, Rocket, Search, ShieldAlert, ShieldCheck, Trash2 } from 'lucide-react'
 import { Button } from '@/components/ui/button'
+import { bridgeFetch } from '@/lib/andromeda-bridge'
+import { AndromedaPreflightHelper } from '@/components/brand/AndromedaSlashBar'
 
 const BRIDGE_URL = 'http://127.0.0.1:4849'
 
@@ -400,6 +402,14 @@ export function AndromedaCybersecurityTab({
             />
           </div>
         </div>
+
+        <AndromedaPreflightHelper
+          goal={goal}
+          contextModule="cyber"
+          bridgeFetch={bridgeFetch}
+          onApplyGoal={(txt) => setGoal(txt)}
+          language={targetLanguage}
+        />
 
         <div className="flex flex-wrap items-center gap-3">
           <label className="flex items-center gap-1.5 text-[11px] text-slate-300">

@@ -13,6 +13,7 @@ import {
 } from 'lucide-react'
 import { useAndromedaI18n } from '@/i18n/andromeda-i18n'
 import { bridgeFetch } from '@/lib/andromeda-bridge'
+import { AndromedaSlashBar } from '@/components/brand/AndromedaSlashBar'
 const SIDE_STORAGE_KEY = 'andromeda.mascot.side'
 
 type GuideMessage = {
@@ -546,6 +547,14 @@ export function AndromedaFloatingMascot(): React.JSX.Element | null {
                 {q}
               </button>
             ))}
+          </div>
+
+          {/* Power Slash Commands */}
+          <div className="border-t border-white/10 bg-[#060a14] px-2 pt-1.5">
+            <AndromedaSlashBar
+              compact
+              onPick={(txt) => setInput((prev) => (txt === '/compact' ? '/compact' : `${txt}${prev}`))}
+            />
           </div>
 
           {/* Input */}

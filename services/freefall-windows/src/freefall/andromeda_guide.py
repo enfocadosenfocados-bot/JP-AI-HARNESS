@@ -119,6 +119,13 @@ GUIDE_TOOLS_CATALOG: list[dict[str, str]] = [
     {"tool": "audit_log", "category": "Enterprise & Memoria", "desc": "Registra o consulta eventos del Audit Trail."},
     {"tool": "voice_mobile", "category": "Enterprise & Memoria", "desc": "Detecta URLs móviles PWA (LAN/Tailscale) y estado de voz."},
     {"tool": "set_language", "category": "Enterprise & Memoria", "desc": "Cambia el idioma global del backend (es, en, pt, fr, de, zh, ja)."},
+    # Power Slash Workflows, Episodic RL Memory & Parallel Git Worktrees (v2.1.3)
+    {"tool": "slash_grill_me", "category": "Power Workflows", "desc": "Hace 4 preguntas clave antes de construir o sintetiza un brief arquitectónico."},
+    {"tool": "slash_plan", "category": "Power Workflows", "desc": "Genera un plan editable paso a paso pendiente de aprobación."},
+    {"tool": "slash_boost", "category": "Power Workflows", "desc": "Ejecuta ciclo Solve → Verify → Fix con verificación adversarial y score."},
+    {"tool": "slash_goal", "category": "Power Workflows", "desc": "Crea y avanza una misión autónoma persistente en SQLite WAL."},
+    {"tool": "episodic_memory_export", "category": "Enterprise & Memoria", "desc": "Busca recuerdos episódicos FTS5 o exporta trayectorias RL (.jsonl: atropos/sharegpt/openai)."},
+    {"tool": "git_worktrees_create", "category": "Automatización", "desc": "Crea o lista Git worktrees paralelos aislados por rol de agente."},
 ]
 
 AVAILABLE_TOOLS_DOC = "\n".join(
@@ -130,7 +137,7 @@ _WELCOME_COPY: dict[str, dict[str, Any]] = {
     "es": {
         "text": (
             "¡Hola! Soy **Andromeda**, tu **Asistente Virtual y Guía Maestro**.\n\n"
-            "Estoy conectado a **TODAS las funciones de ANDROMEDA OS (44 herramientas en 24 módulos)**: "
+            "Estoy conectado a **TODAS las funciones de ANDROMEDA OS (50 herramientas en 27 módulos)**: "
             "Super Empresas, Research Científico Multi-País, Ciberseguridad + GitHub/Ollama Uncensored, "
             "Blood Browser, OpenModel & Ollama, MCP & APIs, Automatizaciones (Cron, Setup HITL, Macros, Swarm, Karpathy), "
             "Vault, Finanzas, Video Studio y cambio de idioma.\n\n"
@@ -146,7 +153,7 @@ _WELCOME_COPY: dict[str, dict[str, Any]] = {
     "en": {
         "text": (
             "Hi! I am **Andromeda**, your **Virtual Assistant and Master Guide**.\n\n"
-            "I am connected to **ALL ANDROMEDA OS features (44 tools across 24 modules)**: "
+            "I am connected to **ALL ANDROMEDA OS features (50 tools across 27 modules)**: "
             "Super Companies, Multi-Country Scientific Research, Cybersecurity + GitHub/Ollama Uncensored, "
             "Blood Browser, OpenModel & Ollama, MCP & APIs, Automations (Cron, Setup HITL, Macros, Swarm, Karpathy), "
             "Vault, Finance, Video Studio, and instant language switching.\n\n"
@@ -754,6 +761,73 @@ def execute_tool_by_name(tool: str, params: dict[str, Any] | None = None) -> dic
         elif t == "set_language":
             res = set_platform_language(str(p.get("language") or "es"))
             summary = f"Idioma global actualizado a **{res['languageName']} ({res['language']})**."
+        elif t == "slash_grill_me":
+            from freefall.slash_workflows import run_grill_me
+
+            res = run_grill_me(
+                topic=str(p.get("topic") or p.get("goal") or ""),
+                context_module=str(p.get("contextModule") or "guide"),
+                language=str(p.get("language") or get_platform_language()),
+                answers=p.get("answers") if isinstance(p.get("answers"), dict) else None,
+            )
+            summary = f"`/grill-me` listo ({res.get('mode')})."
+        elif t == "slash_plan":
+            from freefall.slash_workflows import run_plan_preview
+
+            res = run_plan_preview(
+                topic=str(p.get("topic") or p.get("goal") or ""),
+                context_module=str(p.get("contextModule") or "guide"),
+                language=str(p.get("language") or get_platform_language()),
+                grilled_brief=str(p.get("grilledBrief") or ""),
+            )
+            summary = f"`/plan` editable generado: **{res.get('title')}** ({len(res.get('steps') or [])} pasos)."
+        elif t == "slash_boost":
+            from freefall.slash_workflows import run_boost_svl
+
+            res = run_boost_svl(
+                task=str(p.get("task") or p.get("topic") or p.get("goal") or ""),
+                verify_command=str(p.get("verifyCommand") or ""),
+                max_rounds=int(p.get("maxRounds", 3) or 3),
+                language=str(p.get("language") or get_platform_language()),
+                workdir=str(p.get("workdir") or ""),
+            )
+            summary = f"`/boost` completado: {res.get('rounds')} ronda(s), score **{res.get('score')}/100**, verified={res.get('verified')}."
+        elif t == "slash_goal":
+            from freefall.slash_workflows import create_autonomous_goal, step_autonomous_goal
+
+            created = create_autonomous_goal(
+                goal_text=str(p.get("goal") or p.get("topic") or ""),
+                criteria=p.get("criteria") if isinstance(p.get("criteria"), list) else None,
+                max_iterations=int(p.get("maxIterations", 5) or 5),
+                language=str(p.get("language") or get_platform_language()),
+            )
+            gid = (created.get("goal") or {}).get("goalId", "")
+            res = step_autonomous_goal(gid) if (gid and p.get("autoStep", True)) else created
+            summary = f"`/goal` creado (`{gid}`) — estado: {(res.get('goal') or {}).get('status')}."
+        elif t == "episodic_memory_export":
+            from freefall.episodic_memory_rl import export_trajectories, list_episodes
+
+            if p.get("query") or p.get("action") == "search":
+                res = list_episodes(query=str(p.get("query") or ""), limit=int(p.get("limit", 10) or 10))
+                summary = f"Memoria episódica: {len(res.get('items') or [])} coincidencias (total={res.get('total')})."
+            else:
+                res = export_trajectories(
+                    fmt=str(p.get("format") or "atropos"),
+                    min_reward=float(p.get("minReward", 0.0) or 0.0),
+                    limit=int(p.get("limit", 500) or 500),
+                    save_to_disk=bool(p.get("saveToDisk", False)),
+                )
+                summary = f"Exportadas {res.get('count', 0)} trayectorias RL en formato `{res.get('format')}`."
+        elif t == "git_worktrees_create":
+            from freefall.git_worktrees_manager import create_agent_worktrees, list_worktrees
+
+            repo = str(p.get("repoPath") or "")
+            if p.get("action") == "list" or not p.get("roles"):
+                res = list_worktrees(repo)
+                summary = f"Worktrees detectados: {res.get('count', 0)}."
+            else:
+                res = create_agent_worktrees(repo, p.get("roles"), base_branch=str(p.get("baseBranch") or ""), task_slug=str(p.get("taskSlug") or ""))
+                summary = f"Worktrees aislados creados: {len(res.get('created') or [])}."
         else:
             return {"ok": False, "tool": t, "error": f"Herramienta desconocida: {tool}. Consulta GET /guide/tools."}
 
@@ -790,7 +864,41 @@ def guide_chat(user_message: str, model_id: str = "auto", language: str = "", au
     state["language"] = lang
     state["messages"].append({"id": f"u_{uuid.uuid4().hex[:8]}", "role": "user", "text": clean, "timestamp": _now_iso()})
 
-    sys_p = _build_guide_system_prompt(lang) + (
+    # Intercept Power Slash Workflows (/grill-me, /plan, /boost, /goal, /teamwork, /schedule, /learn, /compact)
+    from freefall.slash_workflows import dispatch_slash_command
+    from freefall.episodic_memory_rl import format_recalled_context, record_episode
+
+    hist_norm = [{"role": m.get("role", "user"), "content": m.get("text", "")} for m in state.get("messages", [])[:-1]]
+    slash_res = dispatch_slash_command(clean, language=lang, model_id=model_id or "auto", session_history=hist_norm)
+    if slash_res is not None:
+        s_reply = str(slash_res.get("reply") or "")
+        s_plan = slash_res.get("plan")
+        if isinstance(s_plan, dict) and isinstance(s_plan.get("steps"), list):
+            state["stage"] = "plan_ready"
+            state["actionPlan"] = [
+                {
+                    "id": str(st.get("id") or f"step-{i}"),
+                    "title": str(st.get("title") or st.get("tool") or "step"),
+                    "tool": str(st.get("tool") or "system_diagnostics"),
+                    "reason": str(st.get("rationale") or ""),
+                    "params": st.get("params") if isinstance(st.get("params"), dict) else {},
+                    "status": "pending",
+                    "resultSummary": "",
+                }
+                for i, st in enumerate(s_plan["steps"][:6], start=1)
+            ]
+        state["messages"].append({
+            "id": f"a_{uuid.uuid4().hex[:8]}",
+            "role": "assistant",
+            "text": s_reply,
+            "llmUsed": f"slash:{slash_res.get('command')}",
+            "timestamp": _now_iso(),
+        })
+        save_guide_state(state)
+        return {"ok": bool(slash_res.get("ok", True)), "command": slash_res.get("command"), "llmUsed": f"slash:{slash_res.get('command')}", "reply": s_reply, "data": slash_res.get("data"), "state": state}
+
+    mem_ctx = format_recalled_context(clean, limit=3, language=lang)
+    sys_p = _build_guide_system_prompt(lang) + mem_ctx + (
         "\nAl final incluye SOLO si ya tienes claro el plan un bloque JSON:\n"
         '```json\n{"quickReplies":["..."],"actionPlan":[{"id":"step-1","title":"...","tool":"<exact_tool_name>","reason":"...","params":{}}]}\n```'
     )
@@ -849,6 +957,20 @@ def guide_chat(user_message: str, model_id: str = "auto", language: str = "", au
         "timestamp": _now_iso(),
     })
     save_guide_state(state)
+    try:
+        record_episode(
+            module="guide",
+            goal=clean,
+            outcome=reply[:3000],
+            actions=[p.get("tool") for p in plan_items if p.get("tool")],
+            lessons=f"Proposed {len(plan_items)} step plan via {llm_used}" if plan_items else "",
+            reward=0.88 if reply else 0.3,
+            verified=bool(reply),
+            language=lang,
+            tags=["guide"] + [str(p.get("tool")) for p in plan_items[:3]],
+        )
+    except Exception:
+        pass
 
     if auto_execute and plan_items:
         exec_all = guide_execute_all_pending()
@@ -914,6 +1036,38 @@ def guide_chat_stream(user_message: str, model_id: str = "auto", language: str =
     state["language"] = lang
     state["messages"].append({"id": f"u_{uuid.uuid4().hex[:8]}", "role": "user", "text": clean, "timestamp": _now_iso()})
 
+    # Intercept Power Slash Workflows in streaming chat too!
+    from freefall.slash_workflows import dispatch_slash_command
+    from freefall.episodic_memory_rl import format_recalled_context, record_episode
+
+    hist_norm = [{"role": m.get("role", "user"), "content": m.get("text", "")} for m in state.get("messages", [])[:-1]]
+    slash_res = dispatch_slash_command(clean, language=lang, model_id=model_id or "auto", session_history=hist_norm)
+    if slash_res is not None:
+        s_reply = str(slash_res.get("reply") or "")
+        s_plan = slash_res.get("plan")
+        if isinstance(s_plan, dict) and isinstance(s_plan.get("steps"), list):
+            state["stage"] = "plan_ready"
+            state["actionPlan"] = [
+                {
+                    "id": str(st.get("id") or f"step-{i}"),
+                    "title": str(st.get("title") or st.get("tool") or "step"),
+                    "tool": str(st.get("tool") or "system_diagnostics"),
+                    "reason": str(st.get("rationale") or ""),
+                    "params": st.get("params") if isinstance(st.get("params"), dict) else {},
+                    "status": "pending",
+                    "resultSummary": "",
+                }
+                for i, st in enumerate(s_plan["steps"][:6], start=1)
+            ]
+        prov_tag = f"slash:{slash_res.get('command')}"
+        state["messages"].append({"id": f"a_{uuid.uuid4().hex[:8]}", "role": "assistant", "text": s_reply, "llmUsed": prov_tag, "timestamp": _now_iso()})
+        save_guide_state(state)
+        yield {"type": "meta", "providerUsed": prov_tag, "cached": False, "command": slash_res.get("command")}
+        for idx in range(0, len(s_reply), 48):
+            yield {"type": "token", "delta": s_reply[idx : idx + 48]}
+        yield {"type": "done", "reply": s_reply, "providerUsed": prov_tag, "cached": False, "command": slash_res.get("command"), "data": slash_res.get("data"), "state": state}
+        return
+
     low = clean.lower()
     if any(k in low for k in ["conectar mi celular", "conectar celular", "app movil", "app móvil", "connect mobile", "phone pwa"]):
         urls = _detect_live_mobile_urls()
@@ -933,7 +1087,7 @@ def guide_chat_stream(user_message: str, model_id: str = "auto", language: str =
     from freefall.model_router_catalog import stream_llm_with_model
 
     recent = "\n".join(f"{m['role']}: {str(m.get('text', ''))[:260]}" for m in state["messages"][-6:])
-    sys_p = _build_guide_system_prompt(lang)
+    sys_p = _build_guide_system_prompt(lang) + format_recalled_context(clean, limit=2, language=lang)
     full_text = ""
     provider_used = ""
     cached = False

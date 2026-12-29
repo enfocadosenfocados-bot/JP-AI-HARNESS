@@ -227,6 +227,32 @@ from freefall.andromeda_enterprise import (
     vault_set_secret,
 )
 from freefall.platform_preferences import get_platform_language_info, set_platform_language
+from freefall.episodic_memory_rl import (
+    delete_episode,
+    export_trajectories,
+    list_episodes,
+    recall_episodes,
+    record_episode,
+)
+from freefall.git_worktrees_manager import (
+    create_agent_worktrees,
+    diff_worktree,
+    list_worktrees,
+    merge_worktree,
+    remove_worktree,
+)
+from freefall.slash_workflows import (
+    SLASH_COMMANDS_CATALOG,
+    create_autonomous_goal,
+    delete_autonomous_goal,
+    dispatch_slash_command,
+    list_autonomous_goals,
+    run_boost_svl,
+    run_grill_me,
+    run_plan_preview,
+    step_autonomous_goal,
+    update_goal_status,
+)
 from freefall.andromeda_guide import (
     list_guide_tools,
     guide_chat,
@@ -1177,6 +1203,27 @@ class FreefallWinHandler(BaseHTTPRequestHandler):
         if self.path == "/guide/tools":
             self._send_json(200, list_guide_tools())
             return
+        if self.path == "/slash/commands":
+            self._send_json(200, {"ok": True, "commands": SLASH_COMMANDS_CATALOG})
+            return
+        if self.path == "/slash/goals":
+            self._send_json(200, list_autonomous_goals())
+            return
+        if self.path.startswith("/memory/episodes"):
+            parsed_m = urlparse(self.path)
+            qs_m = parse_qs(parsed_m.query)
+            q_val = (qs_m.get("q") or [""])[0]
+            mod_val = (qs_m.get("module") or [""])[0]
+            lim_val = int((qs_m.get("limit") or ["50"])[0] or 50)
+            min_r = float((qs_m.get("minReward") or ["0"])[0] or 0.0)
+            self._send_json(200, list_episodes(limit=lim_val, module=mod_val, min_reward=min_r, query=q_val))
+            return
+        if self.path.startswith("/worktrees/list"):
+            parsed_w = urlparse(self.path)
+            qs_w = parse_qs(parsed_w.query)
+            rp = (qs_w.get("repoPath") or [""])[0]
+            self._send_json(200, list_worktrees(rp))
+            return
         self._send_json(404, {"ok": False, "error": "Not found"})
 
     def do_POST(self):  # noqa: N802
@@ -1294,6 +1341,8 @@ class FreefallWinHandler(BaseHTTPRequestHandler):
                     str(body.get("groupId", "")),
                     _res_org.get("enrichedPrompt", str(body.get("objective", ""))),
                     body.get("selectedRoles"),
+                    use_worktrees=bool(body.get("useWorktrees", False)),
+                    project_path_override=str(body.get("projectPath") or ""),
                 ),
             )
             return
@@ -2036,6 +2085,151 @@ class FreefallWinHandler(BaseHTTPRequestHandler):
             if body.get("resetWelcome"):
                 reset_guide_state(lang=res_lang["language"])
             self._send_json(200, res_lang)
+            return
+        if self.path == "/slash/grill-me":
+            self._send_json(
+                200,
+                run_grill_me(
+                    topic=str(body.get("topic") or body.get("goal") or ""),
+                    context_module=str(body.get("contextModule") or "guide"),
+                    language=str(body.get("language") or get_platform_language_info().get("language", "es")),
+                    answers=body.get("answers") if isinstance(body.get("answers"), dict) else None,
+                    model_id=str(body.get("modelId") or "auto"),
+                ),
+            )
+            return
+        if self.path == "/slash/plan":
+            self._send_json(
+                200,
+                run_plan_preview(
+                    topic=str(body.get("topic") or body.get("goal") or ""),
+                    context_module=str(body.get("contextModule") or "guide"),
+                    language=str(body.get("language") or get_platform_language_info().get("language", "es")),
+                    grilled_brief=str(body.get("grilledBrief") or ""),
+                    model_id=str(body.get("modelId") or "auto"),
+                ),
+            )
+            return
+        if self.path == "/slash/boost":
+            self._send_json(
+                200,
+                run_boost_svl(
+                    task=str(body.get("task") or body.get("topic") or ""),
+                    verify_command=str(body.get("verifyCommand") or ""),
+                    max_rounds=int(body.get("maxRounds", 3) or 3),
+                    language=str(body.get("language") or get_platform_language_info().get("language", "es")),
+                    workdir=str(body.get("workdir") or ""),
+                    model_id=str(body.get("modelId") or "auto"),
+                ),
+            )
+            return
+        if self.path == "/slash/goal":
+            self._send_json(
+                200,
+                create_autonomous_goal(
+                    goal_text=str(body.get("goal") or body.get("topic") or ""),
+                    criteria=body.get("criteria") if isinstance(body.get("criteria"), list) else None,
+                    max_iterations=int(body.get("maxIterations", 5) or 5),
+                    language=str(body.get("language") or get_platform_language_info().get("language", "es")),
+                ),
+            )
+            return
+        if self.path == "/slash/goal/step":
+            self._send_json(200, step_autonomous_goal(str(body.get("goalId") or ""), model_id=str(body.get("modelId") or "auto")))
+            return
+        if self.path == "/slash/goal/status":
+            self._send_json(200, update_goal_status(str(body.get("goalId") or ""), str(body.get("status") or "paused")))
+            return
+        if self.path == "/slash/goal/delete":
+            self._send_json(200, delete_autonomous_goal(str(body.get("goalId") or "")))
+            return
+        if self.path == "/slash/run":
+            s_out = dispatch_slash_command(
+                str(body.get("message") or ""),
+                language=str(body.get("language") or get_platform_language_info().get("language", "es")),
+                model_id=str(body.get("modelId") or "auto"),
+                session_history=body.get("history") if isinstance(body.get("history"), list) else None,
+            )
+            self._send_json(200 if s_out is not None else 400, s_out or {"ok": False, "error": "Unknown slash command"})
+            return
+        if self.path == "/memory/episodes/record":
+            self._send_json(
+                200,
+                record_episode(
+                    module=str(body.get("module") or "guide"),
+                    goal=str(body.get("goal") or ""),
+                    outcome=str(body.get("outcome") or ""),
+                    actions=body.get("actions") if isinstance(body.get("actions"), list) else None,
+                    lessons=str(body.get("lessons") or ""),
+                    reward=float(body.get("reward", 1.0) if body.get("reward") is not None else 1.0),
+                    verified=bool(body.get("verified", True)),
+                    session_id=str(body.get("sessionId") or ""),
+                    plan_summary=str(body.get("planSummary") or ""),
+                    language=str(body.get("language") or "es"),
+                    tags=body.get("tags") if isinstance(body.get("tags"), list) else None,
+                ),
+            )
+            return
+        if self.path == "/memory/episodes/recall":
+            recalled = recall_episodes(
+                str(body.get("query") or ""),
+                limit=int(body.get("limit", 3) or 3),
+                min_reward=float(body.get("minReward", 0.0) or 0.0),
+                module=str(body.get("module") or ""),
+            )
+            self._send_json(200, {"ok": True, "count": len(recalled), "items": recalled})
+            return
+        if self.path == "/memory/episodes/export":
+            self._send_json(
+                200,
+                export_trajectories(
+                    fmt=str(body.get("format") or "atropos"),
+                    min_reward=float(body.get("minReward", 0.0) or 0.0),
+                    module=str(body.get("module") or ""),
+                    limit=int(body.get("limit", 500) or 500),
+                    save_to_disk=bool(body.get("saveToDisk", False)),
+                ),
+            )
+            return
+        if self.path == "/memory/episodes/delete":
+            self._send_json(200, delete_episode(str(body.get("episodeId") or "")))
+            return
+        if self.path == "/worktrees/create":
+            self._send_json(
+                200,
+                create_agent_worktrees(
+                    repo_path=str(body.get("repoPath") or ""),
+                    roles=body.get("roles") or ["agent-1"],
+                    base_branch=str(body.get("baseBranch") or ""),
+                    task_slug=str(body.get("taskSlug") or ""),
+                ),
+            )
+            return
+        if self.path == "/worktrees/diff":
+            self._send_json(200, diff_worktree(str(body.get("worktreePath") or ""), base_branch=str(body.get("baseBranch") or "")))
+            return
+        if self.path == "/worktrees/merge":
+            self._send_json(
+                200,
+                merge_worktree(
+                    repo_path=str(body.get("repoPath") or ""),
+                    branch=str(body.get("branch") or ""),
+                    commit_message=str(body.get("commitMessage") or ""),
+                    auto_commit_dirty=bool(body.get("autoCommitDirty", True)),
+                    remove_after=bool(body.get("removeAfter", False)),
+                ),
+            )
+            return
+        if self.path == "/worktrees/remove":
+            self._send_json(
+                200,
+                remove_worktree(
+                    repo_path=str(body.get("repoPath") or ""),
+                    worktree_path=str(body.get("worktreePath") or ""),
+                    branch=str(body.get("branch") or ""),
+                    delete_branch=bool(body.get("deleteBranch", True)),
+                ),
+            )
             return
         self._send_json(404, {"ok": False, "error": "Not found"})
 

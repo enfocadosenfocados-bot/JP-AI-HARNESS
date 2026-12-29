@@ -661,16 +661,17 @@ def render_mobile_dashboard_html() -> str:
   </div>
 
   <div class="wrap">
-    <!-- TAB 1: GUIA MAESTRO + VOZ + 44 TOOLS -->
+    <!-- TAB 1: GUIA MAESTRO + VOZ + 50 TOOLS -->
     <div id="tab-guide" class="tab active">
       <div class="card">
-        <h2>Guía Maestro + Voz (44 Herramientas)</h2>
+        <h2>Guía Maestro + Voz (50 Herramientas)</h2>
         <button id="micBtn" type="button" class="voice">Hablar con Andromeda (Voz)</button>
-        <div id="voiceStatus" class="muted" style="margin-bottom:8px;">Streaming SSE en vivo + 44 herramientas conectadas</div>
+        <div id="voiceStatus" class="muted" style="margin-bottom:8px;">Streaming SSE en vivo + 50 herramientas + 8 comandos slash</div>
         <audio id="voiceAudio" controls style="width:100%;display:none;margin-bottom:8px;"></audio>
         <div id="guideChat" class="chatbox"></div>
         <div id="guideChips" class="chips"></div>
-        <textarea id="guideInput" rows="2" placeholder="Escribe o dicta qué quieres crear, investigar o automatizar..."></textarea>
+        <div id="slashBar" class="chips" role="toolbar" aria-label="Power Slash Commands" style="margin-top:4px;overflow-x:auto;flex-wrap:nowrap;"></div>
+        <textarea id="guideInput" rows="2" placeholder="Escribe o dicta qué quieres crear (o usa /grill-me, /plan, /boost, /goal)..."></textarea>
         <div class="row">
           <button id="btnSendGuide" type="button">Enviar</button>
           <button id="btnExecPlan" type="button" class="sec" style="margin-top:0">Ejecutar Plan</button>
@@ -808,7 +809,8 @@ let deferredInstallPrompt = null;
 
 function initToken() {{
   const params = new URLSearchParams(window.location.search);
-  const urlTok = (params.get('token') || '').trim();
+  const hashParams = new URLSearchParams((window.location.hash || '').replace(/^#/, ''));
+  const urlTok = (params.get('token') || hashParams.get('token') || '').trim();
   if (urlTok) {{
     localStorage.setItem(TOKEN_KEY, urlTok);
     try {{ window.history.replaceState({{}}, '', '/mobile'); }} catch (_e) {{}}
@@ -1263,6 +1265,27 @@ if ('serviceWorker' in navigator) {{
 }}
 
 document.getElementById('btnGoToken')?.addEventListener('click', () => openTab('ctrl'));
+(function initSlashChips() {{
+  const bar = document.getElementById('slashBar');
+  const inp = document.getElementById('guideInput');
+  if (!bar || !inp) return;
+  const cmds = ['/grill-me ', '/plan ', '/boost ', '/goal ', '/teamwork ', '/schedule cada 60 min ', '/learn ', '/compact'];
+  bar.replaceChildren();
+  for (const c of cmds) {{
+    const btn = document.createElement('button');
+    btn.type = 'button';
+    btn.className = 'chip';
+    btn.style.flexShrink = '0';
+    btn.style.borderColor = '#38bdf866';
+    btn.style.color = '#7dd3fc';
+    btn.textContent = c.trim().split(' ')[0];
+    btn.addEventListener('click', () => {{
+      inp.value = c + (c === '/compact' ? '' : inp.value);
+      inp.focus();
+    }});
+    bar.appendChild(btn);
+  }}
+}})();
 initToken();
 loadInitial();
 </script>

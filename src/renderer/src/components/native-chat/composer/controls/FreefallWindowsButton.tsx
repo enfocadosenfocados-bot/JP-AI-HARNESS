@@ -55,6 +55,9 @@ const LOCAL_EXECUTION_HOST_ID = 'local' as const
 
 import { bridgeFetch } from '@/lib/andromeda-bridge'
 import { AndromedaCloudMobileCard } from '@/components/brand/AndromedaCloudMobileCard'
+import { AndromedaPreflightHelper, AndromedaSlashBar } from '@/components/brand/AndromedaSlashBar'
+import { AndromedaEpisodicMemoryCard } from '@/components/brand/AndromedaEpisodicMemoryCard'
+import { AndromedaWorktreesCard } from '@/components/brand/AndromedaWorktreesCard'
 const BRIDGE_URL = 'http://127.0.0.1:4849'
 
 type TabId =
@@ -199,6 +202,7 @@ export function FreefallWindowsButton({
   const [orgObjective, setOrgObjective] = useState('')
   const [orgReport, setOrgReport] = useState('')
   const [orgBusy, setOrgBusy] = useState(false)
+  const [orgUseWorktrees, setOrgUseWorktrees] = useState(false)
 
   // Tab 4: Karpathy Loop
   const [kTarget, setKTarget] = useState('downloads/calc_roi.py')
@@ -878,7 +882,7 @@ export function FreefallWindowsButton({
         await bridgeFetch(`/org/run-project`, {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ groupId: selectedOrgId, objective: clean })
+          body: JSON.stringify({ groupId: selectedOrgId, objective: clean, useWorktrees: orgUseWorktrees, projectPath: newOrgPath.trim() })
         })
       ).json()) as { ok?: boolean; report?: string; error?: string }
       if (data.ok && data.report) {
@@ -1203,7 +1207,12 @@ export function FreefallWindowsButton({
                       </div>
                     ) : null}
 
-                    {/* Chat Input + Voice Mic + Direct Suite Invocation Chips */}
+                    {/* Power Slash Commands + Chat Input + Voice Mic */}
+                    <AndromedaSlashBar
+                      onPick={(txt) =>
+                        setGuideInput((prev) => (txt === '/compact' ? '/compact' : `${txt}${prev}`))
+                      }
+                    />
                     <div className="flex gap-2">
                       <Button
                         type="button"
@@ -1455,6 +1464,12 @@ export function FreefallWindowsButton({
                           {orgBusy ? 'Consejo debatiendo por cada rol...' : 'Ejecutar Proyecto con Todo el Grupo'}
                         </Button>
                       </div>
+                      <AndromedaWorktreesCard
+                        bridgeFetch={bridgeFetch}
+                        useWorktrees={orgUseWorktrees}
+                        onToggleUseWorktrees={setOrgUseWorktrees}
+                        defaultRepoPath={newOrgPath}
+                      />
                     </div>
                     {orgReport ? <div className="max-h-72 overflow-y-auto whitespace-pre-wrap rounded-lg border border-emerald-500/25 bg-[#090d16] p-3 text-xs">{orgReport}</div> : null}
                   </>
@@ -1539,6 +1554,7 @@ export function FreefallWindowsButton({
                         Buscar RAG con Permisos
                       </Button>
                       {ragOutput ? <pre className="mt-2 max-h-36 overflow-auto rounded bg-[#0f131c] p-2 font-mono text-[10px] text-emerald-200">{ragOutput}</pre> : null}
+                      <AndromedaEpisodicMemoryCard bridgeFetch={bridgeFetch} />
                     </div>
 
                     <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
@@ -2788,6 +2804,13 @@ export function FreefallWindowsButton({
                         rows={2}
                         placeholder="Ej: Quiero crear un sistema de dropshipping que facture $1,000,000 USD/mes o una Agencia IA B2B a $100k/mes..."
                         className="mb-2 w-full rounded border border-white/15 bg-[#0f131c] p-2 text-xs text-white"
+                      />
+                      <AndromedaPreflightHelper
+                        goal={scGoal}
+                        contextModule="super-company"
+                        bridgeFetch={bridgeFetch}
+                        onApplyGoal={(txt) => setScGoal(txt)}
+                        language={detectedUiLang || 'es'}
                       />
                       <div className="mb-2 grid grid-cols-1 gap-2 sm:grid-cols-4">
                         <input

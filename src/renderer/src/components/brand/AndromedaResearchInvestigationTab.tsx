@@ -2,6 +2,8 @@ import React, { useCallback, useEffect, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { FlaskConical, Globe2, Microscope, RefreshCw, Rocket, Sparkles, Trash2 } from 'lucide-react'
 import { Button } from '@/components/ui/button'
+import { bridgeFetch } from '@/lib/andromeda-bridge'
+import { AndromedaPreflightHelper } from '@/components/brand/AndromedaSlashBar'
 
 const BRIDGE_URL = 'http://127.0.0.1:4849'
 
@@ -374,6 +376,14 @@ export function AndromedaResearchInvestigationTab(): React.JSX.Element {
             </label>
           ))}
         </div>
+
+        <AndromedaPreflightHelper
+          goal={topic}
+          contextModule="research"
+          bridgeFetch={bridgeFetch}
+          onApplyGoal={(txt) => setTopic(txt)}
+          language={targetLanguage}
+        />
 
         <div className="flex flex-wrap items-center gap-2">
           <Button type="button" size="sm" disabled={Boolean(jobId) || !topic.trim()} onClick={() => void startResearch()}>

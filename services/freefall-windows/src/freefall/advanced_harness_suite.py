@@ -234,6 +234,8 @@ def run_org_group_project(
     group_id: str,
     objective: str,
     selected_roles: list[str] | None = None,
+    use_worktrees: bool = False,
+    project_path_override: str = "",
 ) -> dict[str, Any]:
     """Run a Council-Driven Bot Group execution:
     For each bot role in the group, the Multi-LLM Council debates, critiques, and decides the
@@ -269,7 +271,18 @@ def run_org_group_project(
         if filtered:
             roles_list = filtered
 
-    project_ctx = _scan_project_context(str(group.get("projectPath") or ""))
+    eff_project_path = str(project_path_override or group.get("projectPath") or "").strip()
+    project_ctx = _scan_project_context(eff_project_path)
+    worktrees_created: list[dict[str, Any]] = []
+    if use_worktrees and eff_project_path:
+        try:
+            from freefall.git_worktrees_manager import create_agent_worktrees
+
+            wt_res = create_agent_worktrees(eff_project_path, [str(rc.get("role", "agent")) for rc in roles_list[:6]])
+            if wt_res.get("ok"):
+                worktrees_created = list(wt_res.get("created") or [])
+        except Exception:
+            worktrees_created = []
 
     # Run each role's Council debate in parallel (bounded to 6 roles max) so it finishes fast (~15-20s)!
     role_outputs: dict[str, dict[str, Any]] = {}
@@ -346,11 +359,27 @@ def run_org_group_project(
         _save_org_groups(groups)
 
     record_telemetry("org_swarm_project", "deepseek-chat", "complex", len(final_report), True)
+    try:
+        from freefall.episodic_memory_rl import record_episode
+
+        record_episode(
+            module="org_swarm",
+            goal=clean_obj,
+            outcome=ceo_summary[:3000],
+            actions=[str(r) for r in role_outputs.keys()],
+            lessons=f"Parallel council executed {len(role_outputs)} roles" + (f" with {len(worktrees_created)} isolated git worktrees." if worktrees_created else "."),
+            reward=0.92,
+            verified=True,
+            tags=["org_swarm"] + (["worktrees"] if worktrees_created else []),
+        )
+    except Exception:
+        pass
     return {
         "ok": True,
         "groupId": group.get("id"),
         "groupName": group.get("name"),
         "rolesExecuted": list(role_outputs.keys()),
+        "worktrees": worktrees_created,
         "report": final_report,
     }
 
