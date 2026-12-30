@@ -39,6 +39,15 @@ except ImportError:
     from cloud_provisioner import control_instance, get_cloud_runtime_capabilities, pause_idle_tenants, provision_instance, touch_tenant_activity, wake_tenant
 
 
+from enterprise_pages import (
+    ENTERPRISE_CSS,
+    ENTERPRISE_PAGE_SLUGS,
+    render_enterprise_footer,
+    render_enterprise_page,
+    render_pre_footer_cta,
+    render_trust_strip,
+)
+
 BASE_DIR = Path(__file__).resolve().parent
 DB_PATH = BASE_DIR / "andromeda_saas.db"
 LICENSE_SECRET = os.environ.get("ANDROMEDA_LICENSE_SECRET", "andromeda-os-hmac-v1-signing-secret")
@@ -49,6 +58,8 @@ GITHUB_REPO = "https://github.com/enfocadosenfocados-bot/JP-AI-HARNESS"
 GITHUB_RELEASES = f"{GITHUB_REPO}/releases"
 MOBILE_PWA_URL = os.environ.get("ANDROMEDA_MOBILE_URL", "https://app.andromeda-os.com/mobile")
 MAX_BODY_BYTES = 262_144  # 256 KB
+_CONTACT_RL_LOCK = threading.Lock()
+_CONTACT_RL: dict[str, list[float]] = {}
 
 _ADMIN_LOCK = threading.Lock()
 _ADMIN_FAILS: dict[str, list[float]] = {}
@@ -356,6 +367,15 @@ def _db() -> sqlite3.Connection:
         CREATE TABLE IF NOT EXISTS app_config (
             key TEXT PRIMARY KEY,
             value TEXT NOT NULL DEFAULT ''
+        );
+        CREATE TABLE IF NOT EXISTS contact_inquiries (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            name TEXT NOT NULL,
+            email TEXT NOT NULL,
+            topic TEXT NOT NULL,
+            message TEXT NOT NULL,
+            ip TEXT DEFAULT '',
+            created_at TEXT NOT NULL
         );
         CREATE TABLE IF NOT EXISTS marketplace_items (
             slug TEXT PRIMARY KEY,
@@ -848,12 +868,12 @@ details.adv-disclosure:not([open])::details-content{block-size:0}
 .lang-btn.active{background:var(--accent);color:#041016}
 .lang-btn:focus-visible{outline:2px solid #34d399;outline-offset:2px}
 footer{text-align:center;padding:34px 20px;color:#64748b;font-size:13px;border-top:1px solid rgba(255,255,255,.06);margin-top:64px}
-"""
+""" + ENTERPRISE_CSS
 
 
 def _a11y_validation_js() -> str:
     return r"""
-(function(){var el=document.getElementById('supportEmailLink');if(el){var e='support'+'\x40'+'andromeda-os.com';el.href='mailto:'+e;el.textContent=e;}})();
+(function(){var e='support'+'\x40'+'andromeda-os.com';document.querySelectorAll('[data-support-email],#supportEmailLink').forEach(function(el){el.href='mailto:'+e;el.textContent=e;});})();
 const stickyHeader = document.querySelector('header');
 if (stickyHeader) {
   window.addEventListener('scroll', () => {
@@ -1309,7 +1329,8 @@ def render_landing_html(nonce: str, lang: str = "en") -> str:
     <div class="metric"><b>24/7 PWA</b><span>{copy['m4']}</span></div>
   </div>
 
-  <section class="wrap" id="modules">
+  {render_trust_strip(lang)}
+<section class="wrap" id="modules">
     <h2 style="font-family:'Space Grotesk',sans-serif;font-size:32px;margin:0 0 8px">{copy['mod_h2']}</h2>
     <p style="color:#94a3b8;margin:0 0 24px">{copy['mod_p']}</p>
     <div class="bento">
@@ -1499,7 +1520,8 @@ def render_landing_html(nonce: str, lang: str = "en") -> str:
   <div class="lic-box" id="coResult" role="status" aria-live="polite"></div>
 </dialog>
 
-<footer>{copy['footer']}</footer>
+{render_pre_footer_cta(lang, ver)}
+{render_enterprise_footer(lang, ver)}
 <script nonce="{nonce}">
 {_a11y_validation_js()}
 const T = {json.dumps(i18n_js, ensure_ascii=False)};
@@ -1760,7 +1782,7 @@ def render_download_html(nonce: str, lang: str = "en") -> str:
     </div>
   </details>
 </main>
-<footer>{c['foot']}</footer>
+{render_enterprise_footer(lang, cfg["latest_version"])}
 <script nonce="{nonce}">
 {_a11y_validation_js()}
 const ua = navigator.userAgent.toLowerCase();
@@ -1971,7 +1993,7 @@ def render_portal_html(nonce: str, lang: str = "en", token_param: str = "") -> s
     </div>
   </div>
 </main>
-<footer>© 2026 ANDROMEDA OS · <a id="supportEmailLink" href="#support" style="color:#38bdf8;text-decoration:none">Contact Support</a></footer>
+{render_enterprise_footer(lang, get_config()["latest_version"])}
 <script nonce="{nonce}">
 {_a11y_validation_js()}
 const T = {json.dumps(t_js, ensure_ascii=False)};
@@ -2930,7 +2952,7 @@ class AndromedaWebHandler(BaseHTTPRequestHandler):
                     extra_headers={"X-Robots-Tag": "noindex, nofollow"},
                 )
                 return
-            if path.startswith(("/download", "/portal")):
+            if path.startswith(("/download", "/portal")) or path in ENTERPRISE_PAGE_SLUGS:
                 pub_base = str((get_config().get("public_base_url") or "https://andromeda-os.com")).rstrip("/")
                 dest = f"{pub_base}{path}" + (f"?{parsed.query}" if parsed.query else "")
                 self.send_response(302)
@@ -2949,6 +2971,16 @@ class AndromedaWebHandler(BaseHTTPRequestHandler):
         if path.startswith("/portal"):
             tok_q = (qs.get("token") or [""])[0]
             self._send_html(200, render_portal_html(nonce, lang=lang, token_param=tok_q), nonce, set_lang_cookie=set_lang_cookie)
+            return
+        if path in ENTERPRISE_PAGE_SLUGS:
+            ver_now = get_config().get("latest_version", "2.1.4")
+            hdr_html = _header(active="", lang=lang, current_path=path)
+            self._send_html(
+                200,
+                render_enterprise_page(path, nonce, lang, ver_now, _common_css(), hdr_html, _a11y_validation_js()),
+                nonce,
+                set_lang_cookie=set_lang_cookie,
+            )
             return
         self._send_html(200, render_landing_html(nonce, lang=lang), nonce, set_lang_cookie=set_lang_cookie)
 
@@ -3242,6 +3274,32 @@ class AndromedaWebHandler(BaseHTTPRequestHandler):
                             (k, str(v or "")),
                         )
             self._send_json(200, {"ok": True, "config": get_config()})
+            return
+
+        if path == "/api/contact":
+            ip = self._client_ip()
+            now_ts = time.time()
+            with _CONTACT_RL_LOCK:
+                hist = [t for t in _CONTACT_RL.get(ip, []) if now_ts - t < 900]
+                if len(hist) >= 5:
+                    self._send_json(429, {"ok": False, "error": "Too many inquiries. Please try again later."})
+                    return
+                hist.append(now_ts)
+                _CONTACT_RL[ip] = hist
+            c_name = str(body.get("name") or "").strip()[:120]
+            c_email = str(body.get("email") or "").strip()[:160]
+            c_topic = str(body.get("topic") or "support").strip()[:40]
+            c_msg = str(body.get("message") or "").strip()[:2000]
+            if len(c_name) < 2 or "@" not in c_email or "." not in c_email.split("@", 1)[-1] or len(c_msg) < 10:
+                self._send_json(400, {"ok": False, "error": "Invalid name, email, or message (min 10 chars)."})
+                return
+            with _db() as conn:
+                cur = conn.execute(
+                    "INSERT INTO contact_inquiries(name, email, topic, message, ip, created_at) VALUES (?,?,?,?,?,?)",
+                    (c_name, c_email, c_topic, c_msg, ip, _now_iso()),
+                )
+                inq_id = cur.lastrowid
+            self._send_json(200, {"ok": True, "inquiryId": inq_id})
             return
 
         if path == "/api/portal/request-link":
