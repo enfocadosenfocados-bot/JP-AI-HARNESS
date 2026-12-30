@@ -188,7 +188,7 @@ FAQS_I18N: dict[str, list[dict[str, str]]] = {
         },
         {
             "q": "3. En Linux el .AppImage no abre al hacer doble clic.",
-            "a": "Ejecuta chmod +x ANDROMEDA-OS-2.1.4.AppImage && ./ANDROMEDA-OS-2.1.4.AppImage. Si falta FUSE, instala libfuse2t64 (Ubuntu 24.04) o ejecuta con --appimage-extract-and-run.",
+            "a": "Ejecuta chmod +x ANDROMEDA-OS-2.1.5.AppImage && ./ANDROMEDA-OS-2.1.5.AppImage. Si falta FUSE, instala libfuse2t64 (Ubuntu 24.04) o ejecuta con --appimage-extract-and-run.",
         },
         {
             "q": "4. No me llegó el correo con mi licencia ANDR-... o el Magic Link.",
@@ -230,7 +230,7 @@ FAQS_I18N: dict[str, list[dict[str, str]]] = {
         },
         {
             "q": "3. On Linux, the .AppImage does not launch on double-click.",
-            "a": "Run chmod +x ANDROMEDA-OS-2.1.4.AppImage && ./ANDROMEDA-OS-2.1.4.AppImage. If FUSE is missing, install libfuse2t64 (Ubuntu 24.04) or launch with --appimage-extract-and-run.",
+            "a": "Run chmod +x ANDROMEDA-OS-2.1.5.AppImage && ./ANDROMEDA-OS-2.1.5.AppImage. If FUSE is missing, install libfuse2t64 (Ubuntu 24.04) or launch with --appimage-extract-and-run.",
         },
         {
             "q": "4. I did not receive the email with my ANDR-... license or Magic Link.",
@@ -272,7 +272,7 @@ FAQS_I18N: dict[str, list[dict[str, str]]] = {
         },
         {
             "q": "3. No Linux o .AppImage não abre com clique duplo.",
-            "a": "Execute chmod +x ANDROMEDA-OS-2.1.4.AppImage && ./ANDROMEDA-OS-2.1.4.AppImage. Se faltar FUSE, instale libfuse2t64 (Ubuntu 24.04) ou use --appimage-extract-and-run.",
+            "a": "Execute chmod +x ANDROMEDA-OS-2.1.5.AppImage && ./ANDROMEDA-OS-2.1.5.AppImage. Se faltar FUSE, instale libfuse2t64 (Ubuntu 24.04) ou use --appimage-extract-and-run.",
         },
         {
             "q": "4. Não recebi o e-mail com minha licença ANDR-... ou o Magic Link.",
@@ -314,7 +314,7 @@ FAQS_I18N: dict[str, list[dict[str, str]]] = {
         },
         {
             "q": "3. Sous Linux, le .AppImage ne s'ouvre pas au double-clic.",
-            "a": "Exécutez chmod +x ANDROMEDA-OS-2.1.4.AppImage && ./ANDROMEDA-OS-2.1.4.AppImage. Si FUSE manque, installez libfuse2t64 ou ajoutez --appimage-extract-and-run.",
+            "a": "Exécutez chmod +x ANDROMEDA-OS-2.1.5.AppImage && ./ANDROMEDA-OS-2.1.5.AppImage. Si FUSE manque, installez libfuse2t64 ou ajoutez --appimage-extract-and-run.",
         },
         {
             "q": "4. Je n'ai pas reçu l'e-mail avec ma licence ANDR-... ou le Magic Link.",
@@ -356,7 +356,7 @@ FAQS_I18N: dict[str, list[dict[str, str]]] = {
         },
         {
             "q": "3. Unter Linux startet das .AppImage nicht per Doppelklick.",
-            "a": "Führen Sie chmod +x ANDROMEDA-OS-2.1.4.AppImage && ./ANDROMEDA-OS-2.1.4.AppImage aus. Falls FUSE fehlt, installieren Sie libfuse2t64 oder nutzen Sie --appimage-extract-and-run.",
+            "a": "Führen Sie chmod +x ANDROMEDA-OS-2.1.5.AppImage && ./ANDROMEDA-OS-2.1.5.AppImage aus. Falls FUSE fehlt, installieren Sie libfuse2t64 oder nutzen Sie --appimage-extract-and-run.",
         },
         {
             "q": "4. Ich habe keine E-Mail mit meiner ANDR-...-Lizenz oder dem Magic Link erhalten.",
@@ -398,7 +398,7 @@ FAQS_I18N: dict[str, list[dict[str, str]]] = {
         },
         {
             "q": "3. Linux 上双击 .AppImage 无法启动。",
-            "a": "运行 chmod +x ANDROMEDA-OS-2.1.4.AppImage && ./ANDROMEDA-OS-2.1.4.AppImage。若缺少 FUSE，请安装 libfuse2t64 或附加 --appimage-extract-and-run。",
+            "a": "运行 chmod +x ANDROMEDA-OS-2.1.5.AppImage && ./ANDROMEDA-OS-2.1.5.AppImage。若缺少 FUSE，请安装 libfuse2t64 或附加 --appimage-extract-and-run。",
         },
         {
             "q": "4. 没有收到包含 ANDR-... 许可证或 Magic Link 的邮件。",
@@ -440,7 +440,7 @@ FAQS_I18N: dict[str, list[dict[str, str]]] = {
         },
         {
             "q": "3. Linux で .AppImage をダブルクリックしても起動しません。",
-            "a": "chmod +x ANDROMEDA-OS-2.1.4.AppImage && ./ANDROMEDA-OS-2.1.4.AppImage を実行してください。FUSE がない場合は libfuse2t64 を導入するか --appimage-extract-and-run を付けて起動します。",
+            "a": "chmod +x ANDROMEDA-OS-2.1.5.AppImage && ./ANDROMEDA-OS-2.1.5.AppImage を実行してください。FUSE がない場合は libfuse2t64 を導入するか --appimage-extract-and-run を付けて起動します。",
         },
         {
             "q": "4. ANDR-... ライセンスや Magic Link のメールが届きません。",

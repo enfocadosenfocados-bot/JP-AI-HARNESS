@@ -30,7 +30,7 @@ import httpx
 
 ANDROMEDA_DIR = Path.home() / ".andromeda"
 DB_PATH = ANDROMEDA_DIR / "connectors.db"
-APP_VERSION = "2.1.4"
+APP_VERSION = "2.1.5"
 _LOCK = threading.Lock()
 _SEEDED = False
 

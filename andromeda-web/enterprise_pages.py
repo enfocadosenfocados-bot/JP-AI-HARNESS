@@ -341,7 +341,7 @@ def render_trust_strip(lang: str = "en") -> str:
     return f'<div class="trust-strip"><div class="trust-bar" aria-label="Platform highlights">{chips}</div></div>'
 
 
-def render_pre_footer_cta(lang: str = "en", ver: str = "2.1.4") -> str:
+def render_pre_footer_cta(lang: str = "en", ver: str = "2.1.5") -> str:
     is_es = lang == "es"
     v = html_lib.escape(ver)
     if is_es:
@@ -373,7 +373,7 @@ def render_pre_footer_cta(lang: str = "en", ver: str = "2.1.4") -> str:
 </section>"""
 
 
-def render_enterprise_footer(lang: str = "en", ver: str = "2.1.4") -> str:
+def render_enterprise_footer(lang: str = "en", ver: str = "2.1.5") -> str:
     is_es = lang == "es"
     v = html_lib.escape(ver)
     if is_es:
@@ -779,6 +779,7 @@ def _page_content(slug: str, lang: str, ver: str) -> dict[str, str]:
                 "title": "Historial de Versiones",
                 "meta": f"Última versión estable: v{html_lib.escape(ver)} · Windows, macOS y Linux",
                 "body": f"""
+<section class="doc-section"><h2>v2.1.5 — Marketplace Certificado A2A (70/30), Guía Práctica 7 Idiomas &amp; 52 Herramientas</h2><p><strong>30 de diciembre de 2026</strong></p><ul><li><strong>Certified Human &amp; A2A Marketplace (70/30 · Pago Único)</strong>: tienda integrada en <code>/marketplace</code> y pestaña nativa en escritorio con 14 productos oficiales certificados (6 gratis, 8 de pago en 7 categorías), escáner SAST/anti-prompt-injection, firma digital HMAC-SHA256, Wallet 70/30 con hold de 14 días y retiros desde $50 vía PayPal, Transferencia Bancaria, USDC o USDT.</li><li><strong>Discovery Agent-to-Agent &amp; MCP</strong>: <code>/.well-known/andromeda-marketplace.json</code>, herramienta #52 <code>marketplace_store</code> en Guía Maestro y 2 nuevas herramientas MCP (<code>andromeda_marketplace_discover</code> y <code>andromeda_marketplace_install</code>).</li><li><strong>Guía Práctica Integrada en 7 Idiomas</strong>: botón y pestaña dedicada en el harness (ES/EN/PT/FR/DE/ZH/JA) con 12 capítulos, 10 FAQs oficiales, 9 comandos slash, índice de herramientas y descarga en Markdown.</li><li><strong>Endurecimiento de Seguridad &amp; Auditoría 0 FAIL</strong>: ventana anti-replay Stripe (±300s), auth admin en publicación, aislamiento cross-tenant en Cloud, soporte Bearer <code>ANDR-API-...</code> en OpenAI Gateway/MCP y 10 FAQs bilingües en la web.</li></ul></section>
 <section class="doc-section"><h2>v2.1.4 — Massive Swarm 6 Etapas, Heretic, vLLM 0.36.0 &amp; Auto-Sleep</h2>
 <ul>
   <li>Motor <strong>Massive Swarm 6 Etapas</strong> (<code>/swarm-scale</code>, 5 tablas SQL, cola atómica, work stealing y Git Worktrees paralelos).</li>
@@ -796,6 +797,7 @@ def _page_content(slug: str, lang: str, ver: str) -> dict[str, str]:
             "title": "Release Changelog",
             "meta": f"Latest stable release: v{html_lib.escape(ver)} · Windows, macOS &amp; Linux",
             "body": f"""
+<section class="doc-section"><h2>v2.1.5 — Certified A2A Marketplace (70/30), 7-Language Practical Guide &amp; 52 Tools</h2><p><strong>December 30, 2026</strong></p><ul><li><strong>Certified Human &amp; A2A Marketplace (70/30 · One-Time)</strong>: integrated storefront at <code>/marketplace</code> and native desktop tab shipping with 14 official certified assets (6 free, 8 paid across 7 categories), automated SAST/prompt-injection scanning, HMAC-SHA256 certification signatures, 70/30 Wallet with 14-day hold, and $50+ payouts via PayPal, Bank Transfer, USDC, or USDT.</li><li><strong>Agent-to-Agent Discovery &amp; MCP</strong>: live <code>/.well-known/andromeda-marketplace.json</code>, Master Guide tool #52 <code>marketplace_store</code>, and 2 new MCP tools (<code>andromeda_marketplace_discover</code> and <code>andromeda_marketplace_install</code>).</li><li><strong>Built-In 7-Language Practical Guide</strong>: top-bar button &amp; dedicated tab (ES/EN/PT/FR/DE/ZH/JA) with 12 chapters, 10 official FAQs, 9 slash commands, full tool index, and Markdown export.</li><li><strong>Security Hardening &amp; 0-FAIL Audit</strong>: Stripe webhook replay tolerance (±300s), admin-guarded publishing, cross-tenant Cloud isolation, Bearer <code>ANDR-API-...</code> support on OpenAI Gateway/MCP, and 10 bilingual FAQs on the landing page.</li></ul></section>
 <section class="doc-section"><h2>v2.1.4 — 6-Stage Massive Swarm, Heretic Cyber Lab, vLLM 0.36.0 &amp; Auto-Sleep</h2>
 <ul>
   <li><strong>6-Stage Massive Swarm Harness</strong> (<code>/swarm-scale</code>, 5 shared SQL tables, atomic lease queue, work stealing, and parallel Git Worktrees; 51 total tools).</li>
