@@ -707,12 +707,18 @@ def _create_stripe_checkout(name: str, email: str, plan: str, host_header: str) 
     price_id = cfg.get(f"stripe_price_{plan.lower()}", "").strip()
     if not sk or not price_id:
         return None
-    scheme = "https" if "https" in host_header else "http"
-    base_url = f"{scheme}://{host_header}" if host_header else f"http://{PUBLIC_HOST}:4880"
+    pub = str(cfg.get("public_base_url") or "").strip().rstrip("/")
+    if pub.startswith(("http://", "https://")):
+        base_url = pub
+    elif host_header:
+        base_url = f"https://{host_header.split('://')[-1]}"
+    else:
+        base_url = "https://andromeda-os.com"
     data = urllib.parse.urlencode(
         {
             "mode": "subscription",
             "customer_email": email,
+            "allow_promotion_codes": "true",
             "line_items[0][price]": price_id,
             "line_items[0][quantity]": "1",
             "success_url": f"{base_url}/portal?stripe=success&session_id={{CHECKOUT_SESSION_ID}}",
@@ -735,8 +741,101 @@ def _create_stripe_checkout(name: str, email: str, plan: str, host_header: str) 
         with urllib.request.urlopen(req, timeout=15) as resp:
             session = json.loads(resp.read().decode("utf-8"))
             return {"ok": True, "mode": "stripe", "checkoutUrl": session.get("url"), "sessionId": session.get("id")}
+    except urllib.error.HTTPError as exc:
+        err_txt = exc.read().decode("utf-8", "replace")[:300]
+        return {"ok": False, "mode": "stripe_error", "error": f"Stripe Checkout error HTTP {exc.code}: {err_txt}"}
+    except Exception as exc:
+        return {"ok": False, "mode": "stripe_error", "error": f"Stripe Checkout error: {exc}"}
+
+
+def _provision_paid_stripe_checkout(obj: dict[str, Any]) -> dict[str, Any]:
+    """Idempotently provision a tenant from a completed Stripe Checkout session (webhook or /portal redirect)."""
+    meta = obj.get("metadata") or {}
+    sub_id = str(obj.get("subscription") or "").strip()
+    cust_id = str(obj.get("customer") or "").strip()
+    em_addr = str(
+        obj.get("customer_email")
+        or (obj.get("customer_details") or {}).get("email")
+        or meta.get("email")
+        or ""
+    ).strip()
+    name = str(
+        meta.get("name")
+        or (obj.get("customer_details") or {}).get("name")
+        or "ANDROMEDA Customer"
+    ).strip()
+    plan = str(meta.get("plan") or "PRO").strip().upper()
+
+    # Idempotency check: never create duplicate tenants or double-send welcome emails for same subscription
+    if sub_id:
+        with _db() as conn:
+            existing = conn.execute(
+                "SELECT * FROM tenants WHERE stripe_subscription_id = ?",
+                (sub_id,),
+            ).fetchone()
+        if existing:
+            return {
+                "ok": True,
+                "idempotent": True,
+                "slug": existing["slug"],
+                "plan": existing["plan"],
+                "licenseKey": existing["license_key"],
+                "accessToken": existing["access_token"],
+                "portalUrl": f"/portal?token={existing['access_token']}",
+                "cloudProvision": None,
+            }
+
+    res = upsert_tenant(
+        name=name,
+        email=em_addr or "cliente@stripe.local",
+        plan=plan,
+        stripe_customer_id=cust_id,
+        stripe_subscription_id=sub_id,
+    )
+    cfg_now = get_config()
+    base_pub = str(cfg_now.get("public_base_url") or "https://andromeda-os.com").rstrip("/")
+    if "@" in em_addr:
+        send_welcome_license_email(
+            DB_PATH,
+            cfg_now,
+            name,
+            em_addr,
+            res["plan"],
+            res["licenseKey"],
+            f"{base_pub}/portal?token={res['accessToken']}",
+            is_sub_license=False,
+            email_kind="welcome",
+        )
+    provision_res = None
+    if res["plan"] == "CLOUD":
+        provision_res = _do_provision(res["slug"], "CLOUD", backend="local-systemd")
+    res["idempotent"] = False
+    res["cloudProvision"] = provision_res
+    return res
+
+
+def _resolve_stripe_session_token(session_id: str) -> str:
+    """Verify a paid Stripe Checkout session_id on redirect and return the customer's portal access token."""
+    sid = (session_id or "").strip()
+    if not sid.startswith("cs_") or len(sid) > 128 or any(c.isspace() for c in sid):
+        return ""
+    sk = get_config().get("stripe_secret_key", "").strip()
+    if not sk:
+        return ""
+    req = urllib.request.Request(
+        f"https://api.stripe.com/v1/checkout/sessions/{urllib.parse.quote(sid)}",
+        headers={"Authorization": f"Bearer {sk}"},
+        method="GET",
+    )
+    try:
+        with urllib.request.urlopen(req, timeout=15) as resp:
+            session = json.loads(resp.read().decode("utf-8"))
+        if session.get("payment_status") in ("paid", "no_payment_required") or session.get("status") == "complete":
+            prov = _provision_paid_stripe_checkout(session)
+            return str(prov.get("accessToken") or "")
     except Exception:
-        return None
+        return ""
+    return ""
 
 
 def _do_provision(tenant_slug: str, plan: str, backend: str = "local-systemd") -> dict[str, Any]:
@@ -2970,6 +3069,14 @@ class AndromedaWebHandler(BaseHTTPRequestHandler):
             return
         if path.startswith("/portal"):
             tok_q = (qs.get("token") or [""])[0]
+            sess_q = (qs.get("session_id") or [""])[0]
+            if not tok_q and sess_q:
+                resolved_tok = _resolve_stripe_session_token(sess_q)
+                if resolved_tok:
+                    self.send_response(302)
+                    self.send_header("Location", f"/portal?token={urllib.parse.quote(resolved_tok)}")
+                    self.end_headers()
+                    return
             self._send_html(200, render_portal_html(nonce, lang=lang, token_param=tok_q), nonce, set_lang_cookie=set_lang_cookie)
             return
         if path in ENTERPRISE_PAGE_SLUGS:
@@ -3003,7 +3110,7 @@ class AndromedaWebHandler(BaseHTTPRequestHandler):
                 device_name=str(body.get("deviceName") or ""),
                 platform=str(body.get("platform") or ""),
             )
-            http_code = 403 if (vres.get("seatLimitReached") or vres.get("revoked") or (vres.get("status") and vres.get("status") != "active")) else 200
+            http_code = 403 if (vres.get("seatLimitReached") or vres.get("revoked") or (vres.get("status") and vres.get("status") != "active")) else (401 if not vres.get("valid") else 200)
             self._send_json(http_code, vres)
             return
 
@@ -3103,9 +3210,16 @@ class AndromedaWebHandler(BaseHTTPRequestHandler):
             if len(name) < 2 or "@" not in email:
                 self._send_json(400, {"ok": False, "error": "Nombre y correo válidos son obligatorios"})
                 return
-            stripe_res = _create_stripe_checkout(name, email, plan, self.headers.get("Host", ""))
-            if stripe_res:
-                self._send_json(200, stripe_res)
+            if plan not in ("PRO", "CLOUD", "AGENCY"):
+                self._send_json(400, {"ok": False, "error": f"Invalid plan: {plan}"})
+                return
+            cfg_co = get_config()
+            if cfg_co.get("stripe_secret_key", "").strip():
+                stripe_res = _create_stripe_checkout(name, email, plan, self.headers.get("Host", ""))
+                if stripe_res and stripe_res.get("ok"):
+                    self._send_json(200, stripe_res)
+                    return
+                self._send_json(502, stripe_res or {"ok": False, "error": f"Stripe price not configured for {plan}"})
                 return
             res = upsert_tenant(name=name, email=email, plan=plan)
             cfg_now = get_config()
@@ -3125,26 +3239,8 @@ class AndromedaWebHandler(BaseHTTPRequestHandler):
             ev_type = str(body.get("type") or "")
             obj = (body.get("data") or {}).get("object") or {}
             if ev_type == "checkout.session.completed":
-                meta = obj.get("metadata") or {}
-                res = upsert_tenant(
-                    name=str(meta.get("name") or "Cliente Stripe"),
-                    email=str(obj.get("customer_email") or meta.get("email") or "cliente@stripe.local"),
-                    plan=str(meta.get("plan") or "PRO"),
-                    stripe_customer_id=str(obj.get("customer") or ""),
-                    stripe_subscription_id=str(obj.get("subscription") or ""),
-                )
-                cfg_now = get_config()
-                base_pub = str(cfg_now.get("public_base_url") or f"http://{PUBLIC_HOST}:4880").rstrip("/")
-                em_addr = str(obj.get("customer_email") or meta.get("email") or "").strip()
-                if "@" in em_addr:
-                    send_welcome_license_email(
-                        DB_PATH, cfg_now, str(meta.get("name") or "Customer"), em_addr,
-                        res["plan"], res["licenseKey"], f"{base_pub}/portal?token={res['accessToken']}",
-                        is_sub_license=False, email_kind="welcome"
-                    )
-                provision_res = None
-                if res["plan"] == "CLOUD":
-                    provision_res = _do_provision(res["slug"], "CLOUD", backend="local-systemd")
+                res = _provision_paid_stripe_checkout(obj)
+                provision_res = res.get("cloudProvision")
                 self._send_json(
                     200,
                     {

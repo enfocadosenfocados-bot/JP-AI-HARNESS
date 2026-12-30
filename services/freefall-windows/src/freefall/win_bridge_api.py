@@ -1738,7 +1738,12 @@ class FreefallWinHandler(BaseHTTPRequestHandler):
             )
             return
         if self.path == "/vault/delete":
-            self._send_json(200, vault_delete_secret(int(body.get("id", 0) or 0)))
+            try:
+                sec_id = int(body.get("id", 0) or 0)
+            except (TypeError, ValueError):
+                self._send_json(400, {"ok": False, "error": "id must be an integer"})
+                return
+            self._send_json(200, vault_delete_secret(sec_id))
             return
         if self.path == "/finance/entry":
             self._send_json(

@@ -1269,7 +1269,7 @@ document.getElementById('btnGoToken')?.addEventListener('click', () => openTab('
   const bar = document.getElementById('slashBar');
   const inp = document.getElementById('guideInput');
   if (!bar || !inp) return;
-  const cmds = ['/grill-me ', '/plan ', '/boost ', '/goal ', '/teamwork ', '/schedule cada 60 min ', '/learn ', '/compact'];
+  const cmds = ['/grill-me ', '/plan ', '/boost ', '/goal ', '/teamwork ', '/schedule cada 60 min ', '/learn ', '/compact', '/swarm-scale '];
   bar.replaceChildren();
   for (const c of cmds) {{
     const btn = document.createElement('button');
