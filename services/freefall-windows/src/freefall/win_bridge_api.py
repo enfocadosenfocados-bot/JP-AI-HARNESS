@@ -255,6 +255,7 @@ from freefall.slash_workflows import (
     step_autonomous_goal,
     update_goal_status,
 )
+from freefall.practical_guide_i18n import get_practical_guide
 from freefall.andromeda_guide import (
     list_guide_tools,
     guide_chat,
@@ -1207,6 +1208,11 @@ class FreefallWinHandler(BaseHTTPRequestHandler):
         if self.path == "/settings/language":
             self._send_json(200, get_platform_language_info())
             return
+        if self.path == "/guide/manual" or self.path.startswith("/guide/manual?"):
+            qs = urllib.parse.parse_qs(urllib.parse.urlsplit(self.path).query)
+            req_lang = (qs.get("lang") or [""])[0].strip() or None
+            inc_md = (qs.get("markdown") or ["1"])[0].strip() not in ("0", "false", "no")
+            return self._send_json(200, get_practical_guide(lang=req_lang, include_markdown=inc_md))
         if self.path == "/guide/tools":
             self._send_json(200, list_guide_tools())
             return

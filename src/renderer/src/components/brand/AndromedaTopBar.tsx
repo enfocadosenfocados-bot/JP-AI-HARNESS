@@ -1,5 +1,5 @@
 import React from 'react'
-import { Building2, Compass, Cpu, Globe, KeyRound, Microscope, Plug, Rocket, Settings2, ShieldAlert, ShieldCheck, Smartphone } from 'lucide-react'
+import { BookOpen, Building2, Compass, Cpu, Globe, KeyRound, Microscope, Plug, Rocket, Settings2, ShieldAlert, ShieldCheck, Smartphone } from 'lucide-react'
 import { ANDROMEDA_LANGUAGES, type AndromedaLang, useAndromedaI18n } from '@/i18n/andromeda-i18n'
 import { FreefallWindowsButton } from '../native-chat/composer/controls/FreefallWindowsButton'
 import { AndromedaLogo } from './AndromedaBrand'
@@ -34,6 +34,15 @@ export function AndromedaTopBar(): React.JSX.Element {
         >
           <Compass className="size-3.5 text-cyan-300" />
           <span>{tA('nav.guide')}</span>
+        </button>
+        <button
+          type="button"
+          onClick={() => openTab('practical-guide')}
+          className="inline-flex items-center gap-1 rounded-md border border-emerald-400/35 bg-emerald-500/10 px-2 py-1 text-[11px] font-semibold text-emerald-300 transition hover:bg-emerald-500/20"
+          title={tA('nav.practicalGuide')}
+        >
+          <BookOpen className="size-3" />
+          <span>{tA('nav.practicalGuide')}</span>
         </button>
         <button
           type="button"

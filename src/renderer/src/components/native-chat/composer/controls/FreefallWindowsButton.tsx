@@ -46,6 +46,8 @@ import { AndromedaMcpConnectorsHub } from '@/components/brand/AndromedaMcpConnec
 import { AndromedaBloodBrowserTab } from '@/components/brand/AndromedaBloodBrowserTab'
 import { AndromedaResearchInvestigationTab } from '@/components/brand/AndromedaResearchInvestigationTab'
 import { AndromedaCybersecurityTab } from '@/components/brand/AndromedaCybersecurityTab'
+import { AndromedaPracticalGuideTab } from '@/components/brand/AndromedaPracticalGuideTab'
+import { useAndromedaI18n } from '@/i18n/andromeda-i18n'
 import { Button } from '@/components/ui/button'
 import { createBot, useBots } from '@/lib/bot-catalog'
 import { callBotGroupRpc } from '@/lib/bot-group-rpc'
@@ -63,6 +65,7 @@ const BRIDGE_URL = 'http://127.0.0.1:4849'
 
 type TabId =
   | 'guide'
+  | 'practical-guide'
   | 'freefall'
   | 'council'
   | 'org'
@@ -137,6 +140,7 @@ export function FreefallWindowsButton({
   listenGlobalEvent?: boolean
 }): React.JSX.Element {
   const [open, setOpen] = useState(false)
+  const { tA } = useAndromedaI18n()
   const [tab, setTab] = useState<TabId>('guide')
   const [status, setStatus] = useState<'idle' | 'checking' | 'online' | 'offline'>('idle')
   const [statusDetail, setStatusDetail] = useState('Verificando JP AI HARNESS Bridge...')
@@ -966,6 +970,7 @@ export function FreefallWindowsButton({
               <div className="flex flex-wrap gap-1 border-b border-white/10 bg-[#090d16] px-4 py-2 text-[11px]">
                 {[
                   { id: 'guide' as const, label: 'Guía Maestro', icon: Compass },
+                  { id: 'practical-guide' as const, label: tA('nav.practicalGuide'), icon: BookOpen },
                   { id: 'openmodel-ollama' as const, label: 'OpenModel & Ollama', icon: Cpu },
                   { id: 'mcp-connectors' as const, label: 'MCP & APIs', icon: Plug },
                   { id: 'blood-browser' as const, label: 'Blood Browser', icon: Zap },
@@ -3872,6 +3877,9 @@ export function FreefallWindowsButton({
                 {tab === 'research-lab' ? <AndromedaResearchInvestigationTab /> : null}
                 {tab === 'cybersecurity-lab' ? (
                   <AndromedaCybersecurityTab onOpenTab={(t) => void onTabSelect(t as TabId)} />
+                ) : null}
+                {tab === 'practical-guide' ? (
+                  <AndromedaPracticalGuideTab onOpenTab={(t) => void onTabSelect(t as TabId)} />
                 ) : null}
               </div>
             </div>
