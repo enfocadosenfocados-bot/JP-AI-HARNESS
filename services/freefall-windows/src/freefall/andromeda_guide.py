@@ -1,4 +1,4 @@
-"""ANDROMEDA OS — Guía Maestro Autónomo v2.0.7 (Omni-Connected to ALL 44 Harness Tools).
+"""ANDROMEDA OS — Guía Maestro Autónomo v2.1.4 (Omni-Connected to ALL 51 Harness Tools).
 
 Serves both the full-screen Guía Maestro tab AND the bottom-right Floating Andromeda Mascot.
 Supports multi-language responses (es, en, pt, fr, de, zh, ja), real SSE streaming,
@@ -170,7 +170,7 @@ _WELCOME_COPY: dict[str, dict[str, Any]] = {
     "pt": {
         "text": (
             "Olá! Sou **Andromeda**, sua **Assistente Virtual e Guia Mestre**.\n\n"
-            "Estou conectada a **TODAS as funções do ANDROMEDA OS (44 ferramentas em 24 módulos)**. "
+            "Estou conectada a **TODAS as funções do ANDROMEDA OS (51 ferramentas em 28 módulos)**. "
             "Diga o que deseja criar, pesquisar ou automatizar e eu monto e executo o plano para você."
         ),
         "replies": [
@@ -183,7 +183,7 @@ _WELCOME_COPY: dict[str, dict[str, Any]] = {
     "fr": {
         "text": (
             "Bonjour ! Je suis **Andromeda**, votre **Assistant Virtuel et Guide Maître**.\n\n"
-            "Je suis connecté à **TOUTES les fonctions d'ANDROMEDA OS (44 outils sur 24 modules)**. "
+            "Je suis connecté à **TOUTES les fonctions d'ANDROMEDA OS (51 outils sur 28 modules)**. "
             "Dites-moi ce que vous souhaitez construire, rechercher ou automatiser."
         ),
         "replies": [
@@ -196,7 +196,7 @@ _WELCOME_COPY: dict[str, dict[str, Any]] = {
     "de": {
         "text": (
             "Hallo! Ich bin **Andromeda**, dein **Virtueller Assistent und Master Guide**.\n\n"
-            "Ich bin mit **ALLEN Funktionen von ANDROMEDA OS (44 Tools in 24 Modulen)** verbunden. "
+            "Ich bin mit **ALLEN Funktionen von ANDROMEDA OS (51 Tools in 28 Modulen)** verbunden. "
             "Sag mir einfach, was wir heute bauen oder automatisieren sollen."
         ),
         "replies": [
@@ -209,7 +209,7 @@ _WELCOME_COPY: dict[str, dict[str, Any]] = {
     "zh": {
         "text": (
             "你好！我是 **Andromeda**，你的**虚拟助手与总向导**。\n\n"
-            "我已连接 **ANDROMEDA OS 的全部功能（24 个模块、44 个可执行工具）**。"
+            "我已连接 **ANDROMEDA OS 的全部功能（28 个模块、51 个可执行工具）**。"
             "告诉我你想构建、研究或自动化的任务，我将为你规划并直接执行。"
         ),
         "replies": [
@@ -222,7 +222,7 @@ _WELCOME_COPY: dict[str, dict[str, Any]] = {
     "ja": {
         "text": (
             "こんにちは！**Andromeda**（バーチャルアシスタント＆マスターガイド）です。\n\n"
-            "**ANDROMEDA OS の全機能（24 モジュール・44 ツール）**に接続されています。"
+            "**ANDROMEDA OS の全機能（28 モジュール・51 ツール）**に接続されています。"
             "構築・研究・自動化したい内容を教えてください。"
         ),
         "replies": [
@@ -335,8 +335,18 @@ def reset_guide_state(lang: str | None = None) -> dict[str, Any]:
 
 
 def execute_tool_by_name(tool: str, params: dict[str, Any] | None = None) -> dict[str, Any]:
-    """Dispatch real execution to ANY of the 44 ANDROMEDA OS harness tools."""
-    t = (tool or "").strip().lower()
+    """Dispatch real execution to ANY of the 51 ANDROMEDA OS harness tools."""
+    _aliases = {
+        "system_diagnostics": "openmodel_manage",
+        "rag_query": "rag_memory",
+        "super_company_start": "super_company",
+        "cyber_lab_start": "cyber_team_start",
+        "council_run": "council_debate",
+        "skills_learn": "learn_skills",
+        "cron_create": "cron_schedule",
+    }
+    raw_t = (tool or "").strip().lower()
+    t = _aliases.get(raw_t, raw_t)
     p = params or {}
     lang = normalize_platform_lang(str(p.get("language") or p.get("targetLanguage") or get_platform_language()), "es")
     try:
@@ -400,7 +410,10 @@ def execute_tool_by_name(tool: str, params: dict[str, Any] | None = None) -> dic
                 focus_prompt=str(p.get("focusPrompt") or ""),
                 target_language=lang,
             )
-            summary = f"Evolución de laboratorio `{res.get('labId')}` → v{res.get('iteration')} (job `{res.get('jobId')}`)."
+            if res.get("ok"):
+                summary = f"Evolución de laboratorio `{res.get('labId')}` → v{res.get('iteration')} (job `{res.get('jobId')}`)."
+            else:
+                summary = f"Error en evolución de laboratorio: {res.get('error') or 'error desconocido'}."
         elif t == "research_lab_deploy":
             from freefall.research_investigation_lab import deploy_research_lab
 
@@ -525,7 +538,7 @@ def execute_tool_by_name(tool: str, params: dict[str, Any] | None = None) -> dic
                 summary = f"Test modelo `{p.get('modelId')}`: ok={res.get('ok')}."
             else:
                 res = get_openmodels_status()
-                summary = f"OpenModel & Ollama: selected={res.get('selectedModel')}, ollama={res.get('ollamaRunning')}, local={len(res.get('installedOllamaModels') or [])}."
+                summary = f"OpenModel & Ollama: selected={res.get('selectedModel')}, ollama={(res.get('hardware') or {}).get('ollamaOnline')}, local={len(res.get('installedOllamaModels') or [])}."
         elif t == "mcp_connectors":
             from freefall.mcp_api_connectors import call_connector_tool, create_api_key, list_connectors, register_connector, test_and_discover_connector
 
@@ -608,7 +621,7 @@ def execute_tool_by_name(tool: str, params: dict[str, Any] | None = None) -> dic
             if act == "start":
                 res = MACRO_RECORDER.start(str(p.get("name") or "guide-macro"))
             elif act == "stop":
-                res = MACRO_RECORDER.stop()
+                res = MACRO_RECORDER.stop_and_save_skill(str(p.get("description") or ""))
             else:
                 res = MACRO_RECORDER.status()
             summary = f"Macro Recorder ({act}): recording={res.get('recording')} steps={res.get('stepsCount', 0)}."
@@ -629,7 +642,7 @@ def execute_tool_by_name(tool: str, params: dict[str, Any] | None = None) -> dic
                 goal=str(p.get("goal") or "Optimizar calidad"),
                 iterations=max(1, min(3, int(p.get("iterations", 1) or 1))),
             )
-            summary = f"Karpathy Loop completado: ok={res.get('ok')} bestScore={res.get('bestScore')}."
+            summary = f"Karpathy Loop completado: ok={res.get('ok')} bestScore={res.get('finalScore', res.get('bestScore'))}."
         elif t == "playbooks_sandbox":
             from freefall.advanced_harness_suite import SANDBOX
 
@@ -691,7 +704,7 @@ def execute_tool_by_name(tool: str, params: dict[str, Any] | None = None) -> dic
                 summary = f"RAG reindexado: {res.get('filesIndexed', res.get('chunks', 0))}."
             else:
                 res = query_rag_memory(str(p.get("query") or "andromeda"), limit=int(p.get("limit", 5) or 5))
-                summary = f"RAG query: {len(res.get('results') or [])} resultados."
+                summary = f"RAG query: {len(res.get('hits') or res.get('results') or [])} resultados."
         elif t == "vault_secrets":
             act = str(p.get("action") or "list").lower()
             if act == "set":
@@ -903,7 +916,7 @@ def guide_chat(user_message: str, model_id: str = "auto", language: str = "", au
                 {
                     "id": str(st.get("id") or f"step-{i}"),
                     "title": str(st.get("title") or st.get("tool") or "step"),
-                    "tool": str(st.get("tool") or "system_diagnostics"),
+                    "tool": str(st.get("tool") or "openmodel_manage"),
                     "reason": str(st.get("rationale") or ""),
                     "params": st.get("params") if isinstance(st.get("params"), dict) else {},
                     "status": "pending",
@@ -1075,7 +1088,7 @@ def guide_chat_stream(user_message: str, model_id: str = "auto", language: str =
                 {
                     "id": str(st.get("id") or f"step-{i}"),
                     "title": str(st.get("title") or st.get("tool") or "step"),
-                    "tool": str(st.get("tool") or "system_diagnostics"),
+                    "tool": str(st.get("tool") or "openmodel_manage"),
                     "reason": str(st.get("rationale") or ""),
                     "params": st.get("params") if isinstance(st.get("params"), dict) else {},
                     "status": "pending",

@@ -283,7 +283,7 @@ def run_plan_preview(
     sys_p = (
         "You are the ANDROMEDA OS Plan Architect. Return ONLY valid JSON with this exact shape: "
         "{\"title\": \"...\", \"summary\": \"...\", \"suggestedBots\": [\"Role 1\", \"Role 2\"], "
-        "\"steps\": [{\"id\": \"s1\", \"title\": \"...\", \"tool\": \"system_diagnostics|rag_query|super_company_start|research_lab_start|cyber_lab_start|org_run_project|council_run|skills_learn|cron_create\", \"params\": {}, \"rationale\": \"...\"}]}. "
+        "\"steps\": [{\"id\": \"s1\", \"title\": \"...\", \"tool\": \"openmodel_manage|token_saver_status|rag_memory|super_company|research_lab_start|cyber_team_start|org_run_project|council_debate|learn_skills|cron_schedule\", \"params\": {}, \"rationale\": \"...\"}]}. "
         "Include 3 to 5 concrete executable steps. Do NOT execute anything yet. "
         + ("Write strictly in English." if lang == "en" else "Escribe estrictamente en español.")
         + mem_ctx
@@ -291,12 +291,21 @@ def run_plan_preview(
     usr_p = f"Module: {context_module}\nObjective: {clean_topic}{brief_block}"
     provider, raw = call_llm_with_model(sys_p, usr_p, model_id=model_id, max_tokens=900, use_cache=False)
     parsed = _extract_json(raw)
+    _tool_aliases = {
+        "system_diagnostics": "openmodel_manage",
+        "rag_query": "rag_memory",
+        "super_company_start": "super_company",
+        "cyber_lab_start": "cyber_team_start",
+        "council_run": "council_debate",
+        "skills_learn": "learn_skills",
+        "cron_create": "cron_schedule",
+    }
     default_tool = {
-        "super-company": "super_company_start",
+        "super-company": "super_company",
         "research": "research_lab_start",
-        "cyber": "cyber_lab_start",
+        "cyber": "cyber_team_start",
         "org": "org_run_project",
-    }.get(context_module, "council_run")
+    }.get(context_module, "council_debate")
 
     steps: list[dict[str, Any]] = []
     suggested_bots: list[str] = []
@@ -314,7 +323,7 @@ def run_plan_preview(
                         {
                             "id": str(st.get("id") or f"step-{idx}"),
                             "title": str(st.get("title")).strip()[:140],
-                            "tool": str(st.get("tool") or default_tool).strip()[:40],
+                            "tool": _tool_aliases.get(str(st.get("tool") or default_tool).strip().lower(), str(st.get("tool") or default_tool).strip())[:40],
                             "params": st.get("params") if isinstance(st.get("params"), dict) else {"topic": clean_topic},
                             "rationale": str(st.get("rationale") or "").strip()[:220],
                             "status": "pending",
@@ -322,8 +331,8 @@ def run_plan_preview(
                     )
     if not steps:
         steps = [
-            {"id": "step-1", "title": "Validate environment & context" if lang == "en" else "Validar entorno y contexto", "tool": "system_diagnostics", "params": {}, "rationale": "Baseline health check", "status": "pending"},
-            {"id": "step-2", "title": f"Design architecture: {clean_topic[:60]}" if lang == "en" else f"Diseñar arquitectura: {clean_topic[:60]}", "tool": "council_run", "params": {"topic": clean_topic}, "rationale": "Multi-LLM critique", "status": "pending"},
+            {"id": "step-1", "title": "Validate environment & context" if lang == "en" else "Validar entorno y contexto", "tool": "openmodel_manage", "params": {"action": "status"}, "rationale": "Baseline health check", "status": "pending"},
+            {"id": "step-2", "title": f"Design architecture: {clean_topic[:60]}" if lang == "en" else f"Diseñar arquitectura: {clean_topic[:60]}", "tool": "council_debate", "params": {"topic": clean_topic}, "rationale": "Multi-LLM critique", "status": "pending"},
             {"id": "step-3", "title": "Execute specialist workflow" if lang == "en" else "Ejecutar flujo especialista", "tool": default_tool, "params": {"goal": clean_topic}, "rationale": "Deliver output", "status": "pending"},
         ]
         if not suggested_bots:

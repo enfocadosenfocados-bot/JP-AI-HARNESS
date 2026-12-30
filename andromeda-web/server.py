@@ -85,14 +85,14 @@ PLANS_EN = [
         "name": "Community (Open Core)",
         "priceUsd": 0,
         "annualUsd": 0,
-        "tagline": "Local BYOK / Ollama Harness + Rust Engine + Plugins & Skills (/ & @) + 44 AI Tools",
+        "tagline": "Local BYOK / Ollama Harness + Rust Engine + Plugins & Skills (/ & @) + 51 AI Tools",
         "cta": "Download Free",
         "features": [
             "Lightweight native installer (.exe / .dmg / .AppImage)",
             "Rust engine + lean-ctx token saver (60–95% fewer tokens)",
             "Plugins & Skills by category invocable with / and @",
             "Local Ollama models ($0) or your own API keys",
-            "44 Guide tools + MCP Connectors · 1 Super Company",
+            "51 Guide tools + MCP Connectors · 1 Super Company",
         ],
     },
     {
@@ -148,14 +148,14 @@ PLANS_ES = [
         "name": "Community (Open Core)",
         "priceUsd": 0,
         "annualUsd": 0,
-        "tagline": "Harness local BYOK / Ollama + Motor Rust + Plugins & Skills (/ y @) + 44 Herramientas IA",
+        "tagline": "Harness local BYOK / Ollama + Motor Rust + Plugins & Skills (/ y @) + 51 Herramientas IA",
         "cta": "Descargar Gratis",
         "features": [
             "Instalador nativo ligero (.exe / .dmg / .AppImage)",
             "Motor Rust + ahorro lean-ctx (60–95% tokens)",
             "Plugins & Skills por categoría invocables con / y @",
             "Modelos locales Ollama ($0) o tus propias API keys",
-            "44 herramientas en Guía Maestro + MCP · 1 Super Empresa",
+            "51 herramientas en Guía Maestro + MCP · 1 Super Empresa",
         ],
     },
     {
@@ -634,6 +634,12 @@ def _verify_stripe_signature(raw_body: bytes, sig_header: str, secret: str) -> b
     ts = (parts.get("t") or [""])[0]
     sigs = parts.get("v1") or []
     if not ts or not sigs:
+        return False
+    try:
+        ts_int = int(ts)
+    except ValueError:
+        return False
+    if abs(time.time() - ts_int) > 300:
         return False
     signed_payload = f"{ts}.".encode("utf-8") + raw_body
     expected = hmac.new(secret.encode("utf-8"), signed_payload, hashlib.sha256).hexdigest()
@@ -1225,7 +1231,7 @@ def render_landing_html(nonce: str, lang: str = "en") -> str:
         copy = {
             "title": "ANDROMEDA OS — Motor Autónomo de Empresas con IA",
             "hero_aria": "Presentación principal",
-            "hero_pill": f"v{ver} · MOTOR RUST · 44 HERRAMIENTAS IA · CLOUD 24/7 + MÓVIL PWA POR VOZ",
+            "hero_pill": f"v{ver} · MOTOR RUST · 51 HERRAMIENTAS IA · CLOUD 24/7 + MÓVIL PWA POR VOZ",
             "hero_h1": "Construye, entrena y opera empresas autónomas con equipos de IA",
             "hero_p": "ANDROMEDA OS une escritorio nativo ligero, Super Empresas multilingües con auto-aprendizaje programado, Research Lab para cualquier disciplina, Cyber Lab autorizado con Ollama Uncensored, Hub de Plugins &amp; Skills (<code>/</code> y <code>@</code>), Cloud 24/7 aislado y control por voz desde tu celular.",
             "hero_dl": f"⬇ Descargar App v{ver} Gratis",
@@ -1291,7 +1297,7 @@ def render_landing_html(nonce: str, lang: str = "en") -> str:
         copy = {
             "title": "ANDROMEDA OS — Autonomous AI Company & Research Operating System",
             "hero_aria": "Hero overview",
-            "hero_pill": f"v{ver} · RUST ENGINE · 44 AI TOOLS · CLOUD 24/7 + VOICE MOBILE PWA",
+            "hero_pill": f"v{ver} · RUST ENGINE · 51 AI TOOLS · CLOUD 24/7 + VOICE MOBILE PWA",
             "hero_h1": "Build, train, and operate autonomous companies with AI agent teams",
             "hero_p": "ANDROMEDA OS combines a lightweight native desktop app, multilingual Super Companies with scheduled auto-learning, an any-discipline Research Lab, an authorized Cybersecurity Lab with local Ollama Uncensored, a Plugins &amp; Skills Hub (<code>/</code> &amp; <code>@</code>), isolated 24/7 Cloud, and HTTPS Voice control from your phone.",
             "hero_dl": f"⬇ Download v{ver} Free",
@@ -1423,7 +1429,7 @@ def render_landing_html(nonce: str, lang: str = "en") -> str:
 
   <div class="metrics">
     <div class="metric"><b>60–95%</b><span>{copy['m1']}</span></div>
-    <div class="metric"><b>44+ MCP</b><span>{copy['m2']}</span></div>
+    <div class="metric"><b>51+ MCP</b><span>{copy['m2']}</span></div>
     <div class="metric"><b>AES-256</b><span>{copy['m3']}</span></div>
     <div class="metric"><b>24/7 PWA</b><span>{copy['m4']}</span></div>
   </div>
@@ -1497,8 +1503,8 @@ def render_landing_html(nonce: str, lang: str = "en") -> str:
       </div>
       <div class="card">
         <span class="badge">{'COBERTURA GLOBAL' if es else 'GLOBAL COVERAGE'}</span>
-        <div style="font-family:'Space Grotesk',sans-serif;font-size:34px;font-weight:700;color:#fbbf24;line-height:1.1">4+ / 50</div>
-        <strong style="font-size:14px">{'Idiomas y 50 herramientas IA' if es else 'Languages &amp; 50 AI tools'}</strong>
+        <div style="font-family:'Space Grotesk',sans-serif;font-size:34px;font-weight:700;color:#fbbf24;line-height:1.1">4+ / 51</div>
+        <strong style="font-size:14px">{'Idiomas y 51 herramientas IA' if es else 'Languages &amp; 51 AI tools'}</strong>
         <p style="color:#94a3b8;font-size:12.5px;margin:0">{'PubMed, arXiv, OpenAlex, Europe PMC y Baidu traducidos a SKILL.md.' if es else 'PubMed, arXiv, OpenAlex, Europe PMC &amp; Baidu synthesized to SKILL.md.'}</p>
       </div>
     </div>
@@ -1525,13 +1531,13 @@ def render_landing_html(nonce: str, lang: str = "en") -> str:
                       ("Instaladores 3 SO + Cloud 24/7 en 1 clic", "✓ Sí (.exe/.dmg/.AppImage + Cloud)", "✕ CLI / Docker / SSH", "◐ Desktop (sin Cloud SaaS completo)"),
                       ("Ahorro Rust lean-ctx (60–95% tokens)", "✓ Empaquetado nativo", "✕ No incluido", "✕ No incluido"),
                       ("Modelos $0 Ollama + Uncensored 1-clic", "✓ Detector RAM/GPU + abliterated", "◐ Manual por CLI", "✕ Requiere suscripción paga"),
-                      ("8 Flujos Slash (/grill-me, /plan, /boost, /goal)", "✓ Integrados en UI y Móvil", "◐ Parciales / scripts", "◐ Sin /grill-me de negocio"),
+                      ("9 Flujos Slash (/grill-me, /plan, /boost, /goal, /swarm-scale)", "✓ Integrados en UI y Móvil", "◐ Parciales / scripts", "◐ Sin /grill-me de negocio"),
                       ("Super Empresas + Auto-Aprendizaje periódico", "✓ Daemon 24/7 + Skills", "✕ Solo agentes individuales", "✕ Solo repos de código"),
                       ("Research Lab científico multi-idioma", "✓ PubMed, arXiv, OpenAlex, Baidu", "✕ No incluido", "✕ No incluido"),
                       ("Cybersecurity Lab ético + repos GitHub", "✓ Bloqueo legal + uncensored", "✕ No incluido", "✕ No incluido"),
                       ("Memoria episódica FTS5 + Export RL", "✓ Atropos / ShareGPT / OpenAI", "✓ Episódica / Atropos (Hermes)", "✕ No incluido"),
                       ("Git Worktrees paralelos multi-agente", "✓ Merge seguro + Diff UI", "✕ No nativo", "✓ Nativo"),
-                      ("App Móvil PWA HTTPS con Voz en 1 QR", "✓ ES/EN + 50 herramientas", "◐ Bots texto Telegram/WhatsApp", "◐ Aprobación PRs"),
+                      ("App Móvil PWA HTTPS con Voz en 1 QR", "✓ ES/EN + 51 herramientas", "◐ Bots texto Telegram/WhatsApp", "◐ Aprobación PRs"),
                       ("Consejo 3-LLM, Blood Browser MCP & Video", "✓ Todo integrado", "◐ Plugins separados", "✕ No incluido"),
                       ("Portal Cliente, Anti-Piratería & 25 Agencias", "✓ Listo para vender SaaS", "✕ Sin capa comercial", "✕ Sin capa comercial"),
                   ]
@@ -1540,13 +1546,13 @@ def render_landing_html(nonce: str, lang: str = "en") -> str:
                       ("Native 3-OS Desktop + 1-Click Cloud 24/7", "✓ Yes (.exe/.dmg/.AppImage + Cloud)", "✕ CLI / Docker / SSH", "◐ Desktop (no full SaaS Cloud)"),
                       ("Bundled Rust lean-ctx (60–95% fewer tokens)", "✓ Built-in out of the box", "✕ Not included", "✕ Not included"),
                       ("$0 Local Ollama + 1-Click Uncensored Models", "✓ RAM/GPU check + abliterated", "◐ Manual CLI setup", "✕ Paid subscriptions required"),
-                      ("8 Power Slash Workflows (/grill-me, /plan, /boost, /goal)", "✓ Visual bar on Desktop & Mobile", "◐ Partial / custom scripts", "◐ Code-focused only"),
+                      ("9 Power Slash Workflows (/grill-me, /plan, /boost, /goal, /swarm-scale)", "✓ Visual bar on Desktop & Mobile", "◐ Partial / custom scripts", "◐ Code-focused only"),
                       ("Autonomous Super Companies + Auto-Learning", "✓ 24/7 Daemon + Skills injection", "✕ Single agents only", "✕ Code repos only"),
                       ("Multi-Country Scientific Research Lab", "✓ PubMed, arXiv, OpenAlex, Baidu", "✕ Not included", "✕ Not included"),
                       ("Ethical Cyber Lab + GitHub Uncensored", "✓ Legal scope gate + abliterated", "✕ Not included", "✕ Not included"),
                       ("FTS5 Episodic Memory + RL Trajectory Export", "✓ Atropos / ShareGPT / OpenAI", "✓ Episodic / Atropos (Hermes)", "✕ Not included"),
                       ("Parallel Git Worktrees Multi-Agent Isolation", "✓ Conflict-safe merge & Diff UI", "✕ Not native", "✓ Native"),
-                      ("HTTPS Voice Mobile PWA in 1 QR Scan", "✓ Voice ES/EN + 50 tools", "◐ Text chat bots", "◐ PR approvals only"),
+                      ("HTTPS Voice Mobile PWA in 1 QR Scan", "✓ Voice ES/EN + 51 tools", "◐ Text chat bots", "◐ PR approvals only"),
                       ("3-LLM Council, Blood Browser MCP & Video", "✓ All built-in", "◐ Separate plugins", "✕ Not included"),
                       ("Customer Portal, Anti-Piracy & 25 Agency Seats", "✓ Ready to sell SaaS", "✕ No billing/portal layer", "✕ No billing/portal layer"),
                   ]
@@ -1770,7 +1776,7 @@ def render_download_html(nonce: str, lang: str = "en") -> str:
             "cloud_portal": "Abrir Mi Portal",
             "vps_sum": "Avanzado / Desarrolladores: Auto-alojar en tu propio servidor Linux Ubuntu (solo SSH)",
             "vps_warn": "Solo para servidores Linux Ubuntu 22.04 / 24.04 vía SSH. No ejecutes este comando en Windows ni macOS — usa los instaladores de arriba o Cloud Hosted 24/7.",
-            "vps_p": "Instala Ollama, Rust, 44 herramientas IA, Plugins &amp; Skills y tu puente privado en una VPS Ubuntu propia.",
+            "vps_p": "Instala Ollama, Rust, 51 herramientas IA, Plugins &amp; Skills y tu puente privado en una VPS Ubuntu propia.",
             "vps_copy": "Copiar comando",
             "vps_gh": "Ver releases en GitHub →",
             "foot": "© 2026 ANDROMEDA OS · Actualizaciones verificadas vía <code>/api/releases/latest</code>",
@@ -1800,7 +1806,7 @@ def render_download_html(nonce: str, lang: str = "en") -> str:
             "cloud_portal": "Open My Portal",
             "vps_sum": "Advanced / Developers: Self-host on your own Ubuntu Linux VPS (SSH only)",
             "vps_warn": "For Ubuntu 22.04 / 24.04 Linux servers over SSH only. Do NOT run this command on Windows or macOS — use the Desktop installers above or Cloud Hosted 24/7.",
-            "vps_p": "Installs Ollama, Rust, 44 AI tools, Plugins &amp; Skills, and your private bridge on your own Ubuntu VPS.",
+            "vps_p": "Installs Ollama, Rust, 51 AI tools, Plugins &amp; Skills, and your private bridge on your own Ubuntu VPS.",
             "vps_copy": "Copy command",
             "vps_gh": "View GitHub Releases →",
             "foot": "© 2026 ANDROMEDA OS · Verified updates via <code>/api/releases/latest</code>",
@@ -3170,6 +3176,8 @@ class AndromedaWebHandler(BaseHTTPRequestHandler):
             return
 
         if path == "/api/marketplace/publish":
+            if not self._require_admin():
+                return
             slug = str(body.get("slug") or "").strip().lower()
             title = str(body.get("title") or "").strip()
             if not slug or not title:
@@ -3276,6 +3284,9 @@ class AndromedaWebHandler(BaseHTTPRequestHandler):
             if not target_slug:
                 self._send_json(400, {"ok": False, "error": "slug requerido"})
                 return
+            if not is_admin and target_slug != str(tenant_row["slug"]).strip().lower():
+                self._send_json(403, {"ok": False, "error": "No autorizado para gestionar otro tenant"})
+                return
             backend = str(body.get("backend") or "local-systemd")
             plan = tenant_row["plan"] if tenant_row else "CLOUD"
             self._send_json(200, _do_provision(target_slug, plan, backend=backend))
@@ -3288,6 +3299,12 @@ class AndromedaWebHandler(BaseHTTPRequestHandler):
                 self._send_json(403, {"ok": False, "error": "No autorizado"})
                 return
             slug = str(body.get("slug") or (tenant_row["slug"] if tenant_row else "")).strip().lower()
+            if not slug:
+                self._send_json(400, {"ok": False, "error": "slug requerido"})
+                return
+            if not is_admin and slug != str(tenant_row["slug"]).strip().lower():
+                self._send_json(403, {"ok": False, "error": "No autorizado para gestionar otro tenant"})
+                return
             action = str(body.get("action") or "status").strip().lower()
             if not is_admin and action == "delete":
                 self._send_json(403, {"ok": False, "error": "Solo admin puede eliminar instancias"})
@@ -3317,11 +3334,14 @@ class AndromedaWebHandler(BaseHTTPRequestHandler):
                 if cnt >= 25:
                     self._send_json(400, {"ok": False, "error": "Límite máximo de 25 sub-licencias alcanzado"})
                     return
-                sub_slug = "".join(c for c in c_name.upper() if c.isalnum())[:10] or f"SUB{cnt+1}"
+                base_slug = "".join(c for c in c_name.upper() if c.isalnum())[:10] or f"SUB{cnt+1}"
+                sub_slug = base_slug
+                while conn.execute("SELECT 1 FROM agency_sub_licenses WHERE sub_slug = ?", (sub_slug,)).fetchone():
+                    sub_slug = (base_slug[:6] or "SUB") + secrets.token_hex(2).upper()
                 lic = issue_license("CLIENT", sub_slug)
                 conn.execute(
                     """
-                    INSERT OR REPLACE INTO agency_sub_licenses (agency_slug, client_name, client_email, sub_slug, license_key, status, created_at)
+                    INSERT INTO agency_sub_licenses (agency_slug, client_name, client_email, sub_slug, license_key, status, created_at)
                     VALUES (?, ?, ?, ?, ?, 'active', ?)
                     """,
                     (t["slug"], c_name[:120], c_email[:160], sub_slug, lic, _now_iso()),
@@ -3398,7 +3418,7 @@ class AndromedaWebHandler(BaseHTTPRequestHandler):
             self._send_json(200, {"ok": True, "inquiryId": inq_id})
             return
 
-        if path == "/api/portal/request-link":
+        if path in ("/api/portal/request-link", "/api/portal/magic-link"):
             em = str(body.get("email") or "").strip().lower()
             if not _SIMPLE_EMAIL_RE.match(em):
                 self._send_json(400, {"ok": False, "error": "Enter a valid email address."})

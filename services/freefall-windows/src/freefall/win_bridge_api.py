@@ -758,6 +758,11 @@ class FreefallWinHandler(BaseHTTPRequestHandler):
             got = (qs.get("token") or [""])[0].strip()
         if got == expected:
             return True
+        if clean_path in ("/v1/models", "/v1/chat/completions", "/mcp"):
+            auth_hdr = (self.headers.get("Authorization") or "").strip()
+            if auth_hdr.lower().startswith("bearer "):
+                if verify_bearer_token(auth_hdr).get("ok"):
+                    return True
         self._send_json(401, {"ok": False, "error": "Unauthorized: X-Andromeda-Token required"})
         return False
 

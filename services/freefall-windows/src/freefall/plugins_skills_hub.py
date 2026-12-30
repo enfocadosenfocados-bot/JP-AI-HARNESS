@@ -10,6 +10,7 @@ Provides:
 from __future__ import annotations
 
 import json
+import os
 import re
 import shutil
 import urllib.request
@@ -675,10 +676,21 @@ def _sync_to_andromeda_web(item: dict[str, Any]) -> bool:
             "slashCommand": f"/{item['slug']}",
             "sourceRepo": item.get("sourceRepo", ""),
         }).encode("utf-8")
+        headers = {"Content-Type": "application/json"}
+        admin_key = os.environ.get("ANDROMEDA_ADMIN_KEY", "").strip()
+        if not admin_key:
+            env_admin = REPO_ROOT / "andromeda-web" / ".env.admin"
+            if env_admin.exists():
+                for line in env_admin.read_text(encoding="utf-8", errors="ignore").splitlines():
+                    if line.strip().startswith("ANDROMEDA_ADMIN_KEY="):
+                        admin_key = line.split("=", 1)[1].strip().strip('"').strip("'")
+                        break
+        if admin_key:
+            headers["X-Admin-Key"] = admin_key
         req = urllib.request.Request(
             "http://127.0.0.1:4880/api/marketplace/publish",
             data=payload,
-            headers={"Content-Type": "application/json"},
+            headers=headers,
             method="POST",
         )
         with urllib.request.urlopen(req, timeout=3) as resp:

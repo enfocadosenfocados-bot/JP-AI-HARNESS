@@ -650,7 +650,11 @@ def get_license_status() -> dict[str, Any]:
             key = rec.get("licenseKey", "")
             v = verify_license_key(key)
             if v.get("valid"):
-                online = _verify_license_online(key)
+                online = _verify_license_online(
+                    key,
+                    device_id=str(rec.get("deviceId") or "") or None,
+                    device_name=str(rec.get("deviceName") or "") or None,
+                )
                 if online is not None and not online.get("valid"):
                     return {
                         "ok": True,

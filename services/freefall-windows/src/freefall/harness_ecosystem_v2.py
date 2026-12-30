@@ -169,15 +169,15 @@ def reindex_rag_with_departments() -> dict[str, Any]:
     indexed = 0
     counts: dict[str, int] = {}
     sources: list[Path] = []
-    if BOTS_HOME_DIR.exists():
-        sources.extend(BOTS_HOME_DIR.rglob("*.md"))
     if DOWNLOADS_DIR.exists():
         for fp in DOWNLOADS_DIR.iterdir():
             if fp.is_file() and fp.suffix.lower() in (".pdf", ".xlsx", ".csv", ".md", ".txt", ".py"):
                 sources.append(fp)
     if SKILLS_MEMORY_FILE.exists():
         sources.append(SKILLS_MEMORY_FILE)
-    for fp in sources[:120]:
+    if BOTS_HOME_DIR.exists():
+        sources.extend(sorted(BOTS_HOME_DIR.rglob("*.md")))
+    for fp in sources[:2000]:
         text = _extract_file_text(fp)
         if text.strip():
             dept = _infer_department(fp, text)
@@ -481,7 +481,7 @@ def get_mobile_manifest_json() -> dict[str, Any]:
     return {
         "name": "ANDROMEDA OS — Mobile Command",
         "short_name": "ANDROMEDA",
-        "description": "Controla tu Guía Maestro (44 herramientas), Super Empresas, Research Multi-País, Cyber Lab y Bots 24/7 desde tu celular.",
+        "description": "Controla tu Guía Maestro (51 herramientas), Super Empresas, Research Multi-País, Cyber Lab y Bots 24/7 desde tu celular.",
         "start_url": "/mobile",
         "scope": "/mobile",
         "display": "standalone",
@@ -661,10 +661,10 @@ def render_mobile_dashboard_html() -> str:
   </div>
 
   <div class="wrap">
-    <!-- TAB 1: GUIA MAESTRO + VOZ + 50 TOOLS -->
+    <!-- TAB 1: GUIA MAESTRO + VOZ + 51 TOOLS -->
     <div id="tab-guide" class="tab active">
       <div class="card">
-        <h2>Guía Maestro + Voz (50 Herramientas)</h2>
+        <h2>Guía Maestro + Voz (51 Herramientas)</h2>
         <button id="micBtn" type="button" class="voice">Hablar con Andromeda (Voz)</button>
         <div id="voiceStatus" class="muted" style="margin-bottom:8px;">Streaming SSE en vivo + 51 herramientas + 9 comandos slash</div>
         <audio id="voiceAudio" controls style="width:100%;display:none;margin-bottom:8px;"></audio>
@@ -1286,8 +1286,13 @@ document.getElementById('btnGoToken')?.addEventListener('click', () => openTab('
     bar.appendChild(btn);
   }}
 }})();
-initToken();
-loadInitial();
+const _initTok = initToken();
+if (_initTok || location.hostname === '127.0.0.1' || location.hostname === 'localhost') {{
+  loadInitial();
+}} else {{
+  const _ab = document.getElementById('authBanner');
+  if (_ab) _ab.style.display = 'flex';
+}}
 </script>
 </body>
 </html>"""

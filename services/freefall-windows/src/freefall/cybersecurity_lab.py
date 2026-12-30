@@ -848,7 +848,7 @@ def get_heretic_status() -> dict[str, Any]:
 
         raw_hw = detect_hardware()
         hw["ramTotalGb"] = float(raw_hw.get("ramTotalGb") or 0.0)
-        hw["ramAvailGb"] = float(raw_hw.get("ramAvailableGb") or raw_hw.get("ramAvailGb") or 0.0)
+        hw["ramAvailGb"] = float(raw_hw.get("ramFreeGb") or raw_hw.get("ramAvailableGb") or raw_hw.get("ramAvailGb") or 0.0)
         hw["gpuName"] = str(raw_hw.get("gpuName") or "")
         hw["vramGb"] = float(raw_hw.get("gpuVramGb") or raw_hw.get("vramGb") or 0.0)
         hw["hasGpu"] = bool(hw["vramGb"] > 0 or (hw["gpuName"] and "none" not in hw["gpuName"].lower() and "cpu" not in hw["gpuName"].lower()))
