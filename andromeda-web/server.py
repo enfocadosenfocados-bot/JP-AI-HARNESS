@@ -21,7 +21,14 @@ import secrets
 import sqlite3
 import threading
 import time
-from email_service import ensure_outbox_table, list_outbox_emails, send_portal_access_email, send_welcome_license_email
+from email_service import (
+    _send_via_resend,
+    _send_via_smtp,
+    ensure_outbox_table,
+    list_outbox_emails,
+    send_portal_access_email,
+    send_welcome_license_email,
+)
 import urllib.error
 import urllib.parse
 import urllib.request
@@ -47,6 +54,15 @@ from enterprise_pages import (
     render_pre_footer_cta,
     render_trust_strip,
 )
+import marketplace_engine as mp_engine
+from marketplace_pages import (
+    render_creator_portal_html,
+    render_developer_profile_html,
+    render_marketplace_404_html,
+    render_marketplace_asset_html,
+    render_marketplace_store_html,
+)
+from marketplace_seed import seed_official_marketplace
 
 BASE_DIR = Path(__file__).resolve().parent
 DB_PATH = BASE_DIR / "andromeda_saas.db"
@@ -137,7 +153,7 @@ PLANS_EN = [
             "3 dedicated Cloud 24/7 nodes included (extra $29/mo)",
             "White-Label, exportable Audit Trail Replay & RBAC",
             "Shared Knowledge Graph across client teams",
-            "80/20 Rev-Share in Andromeda Hub Marketplace",
+            "70/30 Rev-Share in ANDROMEDA Certified Marketplace",
         ],
     },
 ]
@@ -200,7 +216,7 @@ PLANS_ES = [
             "3 instancias Cloud 24/7 incluidas (extra $29/mes)",
             "White-Label, Audit Trail Replay exportable y RBAC",
             "Shared Knowledge Graph entre equipos",
-            "Rev-Share 80/20 en Andromeda Hub Marketplace",
+            "Rev-Share 70/30 en ANDROMEDA Marketplace Certificado",
         ],
     },
 ]
@@ -844,6 +860,275 @@ def _resolve_stripe_session_token(session_id: str) -> str:
     return ""
 
 
+def _send_marketplace_email(
+    *,
+    cfg: dict[str, str],
+    to_email: str,
+    subject: str,
+    headline: str,
+    body_html: str,
+    text_body: str,
+    ref_tag: str = "",
+    plan_tag: str = "MARKETPLACE",
+) -> dict[str, Any]:
+    """Send a Marketplace transactional email via Resend/SMTP and persist to email_outbox."""
+    version = (cfg.get("latest_version") or "2.1.4").strip()
+    from_addr = (cfg.get("smtp_from") or "ANDROMEDA OS <no-reply@andromeda-os.com>").strip()
+    full_html = f"""<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"></head>
+<body style="margin:0;padding:0;background:#040711;color:#edf2ff;font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,sans-serif;">
+  <div style="max-width:600px;margin:0 auto;padding:32px 20px;">
+    <div style="background:#0c1426;border:1px solid #1e3a5f;border-radius:18px;padding:28px;">
+      <div style="font-size:12px;font-weight:700;letter-spacing:1.3px;color:#38bdf8;text-transform:uppercase;">ANDROMEDA OS MARKETPLACE &middot; v{html_lib.escape(version)}</div>
+      <h1 style="margin:10px 0 10px;font-size:22px;color:#ffffff;">{html_lib.escape(headline)}</h1>
+      <div style="color:#cbd5e1;font-size:14.5px;line-height:1.6;">{body_html}</div>
+      <hr style="border:0;border-top:1px solid #1e293b;margin:20px 0;" />
+      <p style="margin:0;color:#94a3b8;font-size:12px;">&copy; 2026 ANDROMEDA OS &middot; Certified Human &amp; A2A Marketplace (70/30)</p>
+    </div>
+  </div>
+</body></html>"""
+
+    resend_key = (cfg.get("resend_api_key") or "").strip()
+    smtp_host = (cfg.get("smtp_host") or "").strip()
+    smtp_port = int((cfg.get("smtp_port") or "587").strip() or "587")
+    smtp_user = (cfg.get("smtp_user") or "").strip()
+    smtp_pass = (cfg.get("smtp_pass") or "").strip()
+    smtp_tls = (cfg.get("smtp_use_tls") or "true").strip().lower() not in ("0", "false", "no")
+
+    provider = "none"
+    status = "queued_no_provider"
+    err = ""
+    if resend_key:
+        provider = "resend"
+        ok, detail = _send_via_resend(resend_key, from_addr, to_email, subject, full_html, text_body)
+        status = "sent" if ok else "failed"
+        err = "" if ok else detail
+    elif smtp_host:
+        provider = "smtp"
+        ok, detail = _send_via_smtp(
+            smtp_host, smtp_port, smtp_user, smtp_pass, from_addr, smtp_tls, to_email, subject, full_html, text_body
+        )
+        status = "sent" if ok else "failed"
+        err = "" if ok else detail
+
+    try:
+        with sqlite3.connect(str(DB_PATH)) as conn:
+            ensure_outbox_table(conn)
+            conn.execute(
+                """
+                INSERT INTO email_outbox (recipient, subject, license_key, plan, provider, status, error, html_body, created_at)
+                VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
+                """,
+                (to_email, subject, ref_tag[:120], plan_tag[:40], provider, status, err, full_html, _now_iso()),
+            )
+            conn.commit()
+    except Exception:
+        pass
+
+    return {"ok": status in ("sent", "queued_no_provider"), "provider": provider, "status": status, "error": err, "recipient": to_email, "subject": subject}
+
+
+def _public_base_url(host_header: str = "") -> str:
+    cfg = get_config()
+    pub = str(cfg.get("public_base_url") or "").strip().rstrip("/")
+    if pub.startswith(("http://", "https://")):
+        return pub
+    if host_header:
+        return f"https://{host_header.split('://')[-1].strip().rstrip('/')}"
+    return "https://andromeda-os.com"
+
+
+def _create_marketplace_stripe_checkout(
+    asset: dict[str, Any],
+    buyer_name: str,
+    buyer_email: str,
+    buyer_license_key: str,
+    host_header: str,
+) -> dict[str, Any]:
+    cfg = get_config()
+    sk = cfg.get("stripe_secret_key", "").strip()
+    if not sk:
+        return {"ok": False, "statusCode": 503, "error": "Stripe Live Checkout is not configured."}
+    base_url = _public_base_url(host_header)
+    slug = str(asset.get("slug") or "").strip()
+    price_cents = int(asset.get("priceCents") or asset.get("price_cents") or 0)
+    if not slug or price_cents <= 0:
+        return {"ok": False, "statusCode": 400, "error": "Asset is not a paid certified asset."}
+    title = str(asset.get("titleEn") or asset.get("title_en") or slug)[:110]
+    tagline = str(asset.get("taglineEn") or asset.get("tagline_en") or "ANDROMEDA OS Certified Marketplace Asset")[:240]
+    form_fields = {
+        "mode": "payment",
+        "customer_email": buyer_email,
+        "allow_promotion_codes": "true",
+        "line_items[0][price_data][currency]": "usd",
+        "line_items[0][price_data][unit_amount]": str(price_cents),
+        "line_items[0][price_data][product_data][name]": f"{title} (ANDROMEDA Certified)",
+        "line_items[0][price_data][product_data][description]": tagline,
+        "line_items[0][quantity]": "1",
+        "success_url": f"{base_url}/marketplace/{urllib.parse.quote(slug)}?purchase=success&session_id={{CHECKOUT_SESSION_ID}}",
+        "cancel_url": f"{base_url}/marketplace/{urllib.parse.quote(slug)}?purchase=cancel",
+        "metadata[kind]": "marketplace_asset",
+        "metadata[asset_id]": str(asset.get("id") or ""),
+        "metadata[slug]": slug,
+        "metadata[buyer_email]": buyer_email,
+        "metadata[buyer_license_key]": buyer_license_key,
+        "metadata[buyer_name]": buyer_name[:100],
+    }
+    data = urllib.parse.urlencode(form_fields).encode("utf-8")
+    req = urllib.request.Request(
+        "https://api.stripe.com/v1/checkout/sessions",
+        data=data,
+        headers={"Authorization": f"Bearer {sk}", "Content-Type": "application/x-www-form-urlencoded"},
+        method="POST",
+    )
+    try:
+        with urllib.request.urlopen(req, timeout=15) as resp:
+            session = json.loads(resp.read().decode("utf-8"))
+            return {
+                "ok": True,
+                "statusCode": 200,
+                "mode": "stripe",
+                "checkoutUrl": session.get("url"),
+                "sessionId": session.get("id"),
+                "slug": slug,
+                "priceCents": price_cents,
+            }
+    except urllib.error.HTTPError as exc:
+        err_txt = exc.read().decode("utf-8", "replace")[:300]
+        return {"ok": False, "statusCode": 502, "error": f"Stripe Checkout error HTTP {exc.code}: {err_txt}"}
+    except Exception as exc:
+        return {"ok": False, "statusCode": 502, "error": f"Stripe Checkout error: {exc}"}
+
+
+def _fulfill_marketplace_order_and_emails(obj: dict[str, Any]) -> dict[str, Any]:
+    """Idempotently record a paid Marketplace Stripe Checkout order and queue buyer/developer emails."""
+    meta = obj.get("metadata") or {}
+    stripe_session_id = str(obj.get("id") or "").strip()
+    payment_intent = str(obj.get("payment_intent") or "").strip()
+    raw_asset_ref = meta.get("asset_id") or meta.get("slug") or ""
+    asset_ref: int | str = int(raw_asset_ref) if str(raw_asset_ref).isdigit() else str(raw_asset_ref).strip()
+    buyer_email = str(
+        meta.get("buyer_email")
+        or obj.get("customer_email")
+        or (obj.get("customer_details") or {}).get("email")
+        or ""
+    ).strip().lower()
+    buyer_license_key = str(meta.get("buyer_license_key") or "").strip()
+    gross_cents = int(obj.get("amount_total") or obj.get("amount_subtotal") or 0)
+    raw_fee = meta.get("stripe_fee_cents")
+    stripe_fee_cents = int(raw_fee) if raw_fee not in (None, "") else None
+
+    res = mp_engine.record_paid_marketplace_order(
+        stripe_session_id=stripe_session_id,
+        payment_intent=payment_intent,
+        asset_id=asset_ref,
+        buyer_email=buyer_email,
+        buyer_license_key=buyer_license_key,
+        gross_cents=gross_cents,
+        stripe_fee_cents=stripe_fee_cents,
+        db_path=DB_PATH,
+    )
+    if not res.get("ok"):
+        return res
+
+    if not res.get("idempotent"):
+        cfg_now = get_config()
+        base_pub = _public_base_url()
+        slug = str(res.get("assetSlug") or meta.get("slug") or "")
+        title = str(res.get("assetTitle") or slug)
+        dl_tok = str(res.get("downloadToken") or "")
+        slash_cmd = str(res.get("slashCommand") or f"/{slug}")
+        at_trig = str(res.get("atTrigger") or f"@{slug}")
+        asset_url = f"{base_pub}/marketplace/{urllib.parse.quote(slug)}"
+        split = res.get("split") or {}
+        if "@" in buyer_email:
+            buyer_html = (
+                f"<p>Thank you for purchasing <strong>{html_lib.escape(title)}</strong> on ANDROMEDA OS Certified Marketplace.</p>"
+                f"<div style='background:#050811;border:1px solid #34d39966;border-radius:10px;padding:14px;margin:14px 0;'>"
+                f"<div style='font-size:11px;color:#34d399;font-weight:700;'>YOUR DOWNLOAD TOKEN</div>"
+                f"<code style='font-size:15px;color:#ffffff;word-break:break-all;'>{html_lib.escape(dl_tok)}</code></div>"
+                f"<p><strong>1-Click Install:</strong> Open ANDROMEDA OS Desktop &rarr; Marketplace &rarr; enter your email or download token, "
+                f"or visit <a href='{html_lib.escape(asset_url)}' style='color:#38bdf8;'>{html_lib.escape(asset_url)}</a>.</p>"
+                f"<p><strong>Invoke anywhere:</strong> <code>{html_lib.escape(slash_cmd)}</code> or <code>{html_lib.escape(at_trig)}</code>.</p>"
+            )
+            buyer_text = (
+                f"Your ANDROMEDA Certified Marketplace receipt\n\n"
+                f"Asset: {title}\nDownload Token: {dl_tok}\n"
+                f"Page & Guide: {asset_url}\nTriggers: {slash_cmd} / {at_trig}\n"
+            )
+            res["buyerEmail"] = _send_marketplace_email(
+                cfg=cfg_now,
+                to_email=buyer_email,
+                subject=f"Receipt & Download Token: {title} — ANDROMEDA Marketplace",
+                headline=f"Unlocked: {title}",
+                body_html=buyer_html,
+                text_body=buyer_text,
+                ref_tag=dl_tok,
+                plan_tag="MP_BUYER",
+            )
+        dev_email = str(res.get("developerEmail") or "").strip()
+        dev_name = str(res.get("developerName") or "Creator").strip()
+        if "@" in dev_email:
+            g_usd = int(split.get("gross_cents") or gross_cents) / 100.0
+            p_usd = int(split.get("platform_share_cents") or 0) / 100.0
+            f_usd = int(split.get("stripe_fee_cents") or 0) / 100.0
+            d_usd = int(split.get("developer_share_cents") or 0) / 100.0
+            avail_at = str(res.get("availableAt") or "")[:10]
+            dev_html = (
+                f"<p>Hi <strong>{html_lib.escape(dev_name)}</strong>, you just made a certified sale of <strong>{html_lib.escape(title)}</strong>!</p>"
+                f"<ul><li>Gross Sale: <strong>${g_usd:.2f}</strong></li>"
+                f"<li>ANDROMEDA OS Share (30%): <strong>${p_usd:.2f}</strong></li>"
+                f"<li>Stripe Processing Fee: <strong>${f_usd:.2f}</strong></li>"
+                f"<li>Your Net Credit (70% minus Stripe fee): <strong style='color:#34d399;'>${d_usd:.2f}</strong></li></ul>"
+                f"<p>Funds enter a standard 14-day anti-chargeback hold and become available for withdrawal on <strong>{html_lib.escape(avail_at)}</strong> in <a href='{html_lib.escape(base_pub)}/creator' style='color:#38bdf8;'>Creator Portal</a>.</p>"
+            )
+            dev_text = (
+                f"New Marketplace Sale: {title}\nGross: ${g_usd:.2f} | Platform (30%): ${p_usd:.2f} | "
+                f"Stripe Fee: ${f_usd:.2f} | Your Net Credit: ${d_usd:.2f}\nAvailable after 14-day hold: {avail_at}\n"
+            )
+            res["developerEmailResult"] = _send_marketplace_email(
+                cfg=cfg_now,
+                to_email=dev_email,
+                subject=f"New Sale (+${d_usd:.2f}): {title} — ANDROMEDA Creator Wallet",
+                headline="You Made a Certified Sale!",
+                body_html=dev_html,
+                text_body=dev_text,
+                ref_tag=stripe_session_id,
+                plan_tag="MP_SALE",
+            )
+    return res
+
+
+def _resolve_marketplace_stripe_session(session_id: str) -> str:
+    """Verify a paid Marketplace Stripe Checkout session_id and return its download token."""
+    sid = (session_id or "").strip()
+    if not sid.startswith("cs_") or len(sid) > 128 or any(c.isspace() for c in sid):
+        return ""
+    ents = mp_engine.get_buyer_entitlements(session_id=sid, db_path=DB_PATH)
+    if ents:
+        return str(ents[0].get("downloadToken") or "")
+    sk = get_config().get("stripe_secret_key", "").strip()
+    if not sk:
+        return ""
+    req = urllib.request.Request(
+        f"https://api.stripe.com/v1/checkout/sessions/{urllib.parse.quote(sid)}",
+        headers={"Authorization": f"Bearer {sk}"},
+        method="GET",
+    )
+    try:
+        with urllib.request.urlopen(req, timeout=15) as resp:
+            session = json.loads(resp.read().decode("utf-8"))
+        meta = session.get("metadata") or {}
+        if str(meta.get("kind") or "") == "marketplace_asset" and (
+            session.get("payment_status") in ("paid", "no_payment_required") or session.get("status") == "complete"
+        ):
+            ful = _fulfill_marketplace_order_and_emails(session)
+            return str(ful.get("downloadToken") or "")
+    except Exception:
+        return ""
+    return ""
+
+
 def _do_provision(tenant_slug: str, plan: str, backend: str = "local-systemd") -> dict[str, Any]:
     cfg = get_config()
     with _db() as conn:
@@ -1130,7 +1415,7 @@ def _header(
     labels = {
         "modules": "Módulos" if es else "Modules",
         "pricing": "Precios" if es else "Pricing",
-        "mp": "Plugins &amp; Skills",
+        "mp": "Marketplace",
         "faq": "FAQ",
         "download": "Descargar App" if es else "Download App",
         "portal": "Mi Portal" if es else "My Portal",
@@ -1141,7 +1426,7 @@ def _header(
   <nav aria-label="{nav_label}">
     <a href="/#modules"{_ac("home")}>{labels["modules"]}</a>
     <a href="/#pricing">{labels["pricing"]}</a>
-    <a href="/#marketplace">{labels["mp"]}</a>
+    <a href="/marketplace"{_ac("marketplace")}>{labels["mp"]}</a>
     <a href="/#faq">{labels["faq"]}</a>
     <a href="/download"{_ac("download")}>{labels["download"]}</a>
     <a href="/portal"{_ac("portal")}>{labels["portal"]}</a>
@@ -1156,8 +1441,9 @@ def _header(
 def render_landing_html(nonce: str, lang: str = "en") -> str:
     es = lang == "es"
     cfg = get_config()
-    mp_items = get_marketplace_items()
-    categories = sorted({m["category"] for m in mp_items})
+    cert_catalog = mp_engine.list_public_catalog(sort="featured", db_path=DB_PATH)
+    featured_assets = cert_catalog[:8] if cert_catalog else []
+    categories = sorted({str(m.get("category") or "General") for m in featured_assets})
     ver = html_lib.escape(cfg["latest_version"])
     plans = PLANS_ES if es else PLANS_EN
     per_unit = "/mes" if es else "/mo"
@@ -1195,21 +1481,24 @@ def render_landing_html(nonce: str, lang: str = "en") -> str:
 
     mp_cards = "".join(
         f"""
-        <div class="card mp-card" data-cat="{html_lib.escape(m['category'])}" data-search="{html_lib.escape((m['title'] + ' ' + m['desc'] + ' ' + m['category'] + ' ' + (m['slashCommand'] or '')).lower())}">
-          <div style="display:flex;justify-content:space-between;align-items:center;gap:6px">
-            <span class="badge">{html_lib.escape(m['kind'])} · {free_txt if m['priceUsd']==0 else '$' + str(int(m['priceUsd']))}</span>
-            <span style="font-size:10px;background:rgba(129,140,248,.16);color:#a5b4fc;padding:3px 8px;border-radius:999px;font-weight:600">{html_lib.escape(m['category'])}</span>
+        <div class="card mp-card" data-cat="{html_lib.escape(str(m.get('category') or ''))}" data-search="{html_lib.escape((str(m.get('titleEs' if es else 'titleEn') or '') + ' ' + str(m.get('taglineEs' if es else 'taglineEn') or '') + ' ' + str(m.get('category') or '') + ' ' + str(m.get('slashCommand') or '')).lower())}">
+          <div style="display:flex;justify-content:space-between;align-items:center;gap:6px;flex-wrap:wrap">
+            <span class="pill-ok">✓ {'Certificado' if es else 'Certified'} · SAST {int(m.get('securityScore') or 98)}/100</span>
+            <span style="font-size:11px;font-weight:800;color:{'#34d399' if int(m.get('priceCents') or 0) <= 0 else '#38bdf8'}">{free_txt if int(m.get('priceCents') or 0) <= 0 else '$' + str(int(m.get('priceCents') or 0) // 100)}</span>
           </div>
-          <h4 style="margin:2px 0 0;font-size:15.5px">{html_lib.escape(m['title'])}</h4>
-          <p style="font-size:13px;color:#94a3b8;margin:0;flex:1">{html_lib.escape(m['desc'])}</p>
+          <h4 style="margin:2px 0 0;font-size:15.5px"><a href="/marketplace/{html_lib.escape(str(m.get('slug') or ''))}" style="color:#f8fafc;text-decoration:none">{html_lib.escape(str(m.get('titleEs' if es else 'titleEn') or m.get('slug') or ''))}</a></h4>
+          <p style="font-size:13px;color:#94a3b8;margin:0;flex:1">{html_lib.escape(str(m.get('taglineEs' if es else 'taglineEn') or ''))}</p>
           <div style="display:flex;gap:6px;flex-wrap:wrap">
-            <code>{html_lib.escape(m['slashCommand'] or '/' + m['slug'])}</code>
-            <code>@{html_lib.escape((m['slashCommand'] or m['slug']).lstrip('/'))}</code>
+            <code>{html_lib.escape(str(m.get('slashCommand') or '/' + str(m.get('slug') or '')))}</code>
+            <code>{html_lib.escape(str(m.get('atTrigger') or '@' + str(m.get('slug') or '')))}</code>
           </div>
-          <div style="font-size:12px;color:#64748b">{by_txt} {html_lib.escape(m['creator'])} · Rev-Share 80/20</div>
+          <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;font-size:12px;color:#64748b;flex-wrap:wrap">
+            <span>{by_txt} <a href="/dev/{html_lib.escape(str((m.get('developer') or {}).get('handle') or 'andromeda-labs'))}" style="color:#94a3b8;text-decoration:none">{html_lib.escape(str((m.get('developer') or {}).get('displayName') or 'ANDROMEDA Labs'))}</a> · 70/30</span>
+            <a href="/marketplace/{html_lib.escape(str(m.get('slug') or ''))}" style="color:#34d399;font-weight:700;text-decoration:none">{'Ver Guía →' if es else 'View Guide →'}</a>
+          </div>
         </div>
         """
-        for m in mp_items
+        for m in featured_assets
     )
 
     i18n_js = {
@@ -1599,8 +1888,17 @@ def render_landing_html(nonce: str, lang: str = "en") -> str:
   </section>
 
   <section class="wrap" id="marketplace">
-    <h2 style="font-family:'Space Grotesk',sans-serif;font-size:30px;margin:0 0 8px">Andromeda Hub · Plugins &amp; Skills ({len(mp_items)})</h2>
-    <p style="color:#94a3b8;margin:0 0 18px">{copy['mp_p']}</p>
+    <div style="display:flex;justify-content:space-between;align-items:flex-end;flex-wrap:wrap;gap:14px;margin-bottom:16px">
+      <div>
+        <span class="badge">{'MARKETPLACE CERTIFICADO · HUMANOS + AGENTES A2A · 70/30' if es else 'CERTIFIED MARKETPLACE · HUMANS + A2A AGENTS · 70/30'}</span>
+        <h2 style="font-family:'Space Grotesk',sans-serif;font-size:30px;margin:6px 0 6px">{'ANDROMEDA Certified Marketplace (' + str(len(cert_catalog)) + ' Activos)' if es else 'ANDROMEDA Certified Marketplace (' + str(len(cert_catalog)) + ' Assets)'}</h2>
+        <p style="color:#94a3b8;margin:0">{copy['mp_p']}</p>
+      </div>
+      <div style="display:flex;gap:10px;flex-wrap:wrap">
+        <a class="btn btn-primary btn-sm" href="/marketplace">{'Explorar Tienda Completa →' if es else 'Explore Full Marketplace →'}</a>
+        <a class="btn btn-ghost btn-sm" href="/creator">{'Vende tus Herramientas (70%) →' if es else 'Sell Assets & Earn 70% →'}</a>
+      </div>
+    </div>
     <div class="cat-bar">
       <button type="button" class="cat-pill active js-cat-pill" data-cat="all">{copy['mp_all']}</button>
       {cat_buttons}
@@ -2394,6 +2692,7 @@ def render_admin_html(nonce: str, lang: str = "en") -> str:
             "k_ver": "ÚLTIMA VERSIÓN",
             "tab_t": "Clientes &amp; Licencias",
             "tab_c": "Instancias Cloud 24/7",
+            "tab_mp": "🏪 Marketplace, Developers &amp; Payouts",
             "tab_cfg": "Stripe, Hetzner &amp; Releases",
             "h_new_t": "Emitir Licencia / Crear Cliente",
             "t_name_ph": "Nombre del cliente",
@@ -2432,6 +2731,7 @@ def render_admin_html(nonce: str, lang: str = "en") -> str:
             "k_ver": "LATEST RELEASE",
             "tab_t": "Customers &amp; Licenses",
             "tab_c": "Cloud 24/7 Instances",
+            "tab_mp": "🏪 Marketplace, Developers &amp; Payouts",
             "tab_cfg": "Stripe, Hetzner &amp; Releases",
             "h_new_t": "Issue License / Create Customer",
             "t_name_ph": "Customer name",
@@ -2520,6 +2820,7 @@ table{{width:100%;border-collapse:collapse;font-size:13px}}th,td{{padding:9px 8p
     <div class="tabs" role="tablist">
       <button type="button" class="active js-tab" data-tab="tTenants" role="tab">{c['tab_t']}</button>
       <button type="button" class="js-tab" data-tab="tCloud" role="tab">{c['tab_c']}</button>
+      <button type="button" class="js-tab" data-tab="tMarketplace" role="tab">{c['tab_mp']}</button>
       <button type="button" class="js-tab" data-tab="tConfig" role="tab">{c['tab_cfg']}</button>
     </div>
 
@@ -2546,6 +2847,45 @@ table{{width:100%;border-collapse:collapse;font-size:13px}}th,td{{padding:9px 8p
       </form>
       <div style="overflow-x:auto">
         <table><thead><tr><th>{c['th_slug']}</th><th>{c['th_back']}</th><th>{c['th_url']}</th><th>{c['th_ram']}</th><th>{c['th_st']}</th><th>{c['th_act']}</th></tr></thead><tbody id="cloudBody"></tbody></table>
+      </div>
+    </div>
+
+    <div id="tMarketplace" class="card" style="display:none;gap:18px">
+      <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:10px">
+        <div>
+          <span class="badge">CERTIFIED MARKETPLACE · 70/30 ECONOMY</span>
+          <h3 style="margin:4px 0 0">🏪 Marketplace, Developers &amp; Payouts</h3>
+        </div>
+        <div id="mpAdminStatus" style="font-size:12.5px;color:#34d399"></div>
+      </div>
+
+      <div class="kpis" style="margin-bottom:4px">
+        <div class="card kpi"><span class="badge">CERTIFIED ASSETS</span><b id="mpKAssets">0</b></div>
+        <div class="card kpi"><span class="badge">VERIFIED DEVS</span><b id="mpKDevs">0</b></div>
+        <div class="card kpi"><span class="badge">GROSS GMV</span><b id="mpKGmv">$0.00</b></div>
+        <div class="card kpi"><span class="badge">PLATFORM 30% REV</span><b id="mpKPlat">$0.00</b></div>
+        <div class="card kpi"><span class="badge">PENDING PAYOUTS</span><b id="mpKPay">0</b></div>
+      </div>
+
+      <div>
+        <h4 style="margin:0 0 8px;color:#e2e8f0">Developers Certification Queue</h4>
+        <div style="overflow-x:auto">
+          <table><thead><tr><th>Handle</th><th>Name / Email</th><th>Status</th><th>Badge</th><th>Payout Method</th><th>Actions</th></tr></thead><tbody id="mpDevsBody"></tbody></table>
+        </div>
+      </div>
+
+      <div>
+        <h4 style="margin:0 0 8px;color:#e2e8f0">Marketplace Assets &amp; SAST Security Review</h4>
+        <div style="overflow-x:auto">
+          <table><thead><tr><th>Slug / Title</th><th>Developer</th><th>Type</th><th>Price</th><th>SAST</th><th>Status</th><th>Actions</th></tr></thead><tbody id="mpAssetsBody"></tbody></table>
+        </div>
+      </div>
+
+      <div>
+        <h4 style="margin:0 0 8px;color:#e2e8f0">Developer Payout Requests (&gt;= $50 USD)</h4>
+        <div style="overflow-x:auto">
+          <table><thead><tr><th>ID</th><th>Developer</th><th>Amount</th><th>Method</th><th>Destination</th><th>Status</th><th>Reference &amp; Actions</th></tr></thead><tbody id="mpPayoutsBody"></tbody></table>
+        </div>
       </div>
     </div>
 
@@ -2591,11 +2931,152 @@ document.querySelectorAll('.js-tab').forEach((btn) => {{
   btn.addEventListener('click', () => {{
     document.querySelectorAll('.js-tab').forEach((b) => b.classList.remove('active'));
     btn.classList.add('active');
-    ['tTenants', 'tCloud', 'tConfig'].forEach((id) => {{
+    ['tTenants', 'tCloud', 'tMarketplace', 'tConfig'].forEach((id) => {{
       document.getElementById(id).style.display = id === btn.dataset.tab ? 'flex' : 'none';
     }});
+    if (btn.dataset.tab === 'tMarketplace') loadMarketplaceAdmin();
   }});
 }});
+
+async function loadMarketplaceAdmin() {{
+  const stEl = document.getElementById('mpAdminStatus');
+  if (!stEl || !akey.value.trim()) return;
+  try {{
+    const r = await fetch('/api/admin/marketplace/overview', {{ headers: hdrs() }});
+    const d = await r.json();
+    if (!r.ok || !d.ok) return;
+    const k = d.kpis || {{}};
+    const fmtUsd = (c) => '$' + (Number(c || 0) / 100).toFixed(2);
+    document.getElementById('mpKAssets').textContent = String(k.assetsApproved ?? k.assetsTotal ?? 0);
+    document.getElementById('mpKDevs').textContent = String((Number(k.developersVerified || 0) + Number(k.developersCertified || 0)) || k.developersTotal || 0);
+    document.getElementById('mpKGmv').textContent = fmtUsd(k.gmvCents ?? 0);
+    document.getElementById('mpKPlat').textContent = fmtUsd(k.platformRevenueCents ?? 0);
+    document.getElementById('mpKPay').textContent = String(k.payoutsOpenCount ?? 0);
+
+    const db = document.getElementById('mpDevsBody');
+    db.replaceChildren();
+    (d.developers || []).forEach((dev) => {{
+      const tr = document.createElement('tr');
+      const td1 = document.createElement('td'); const cd = document.createElement('code'); cd.textContent = dev.handle || ''; td1.appendChild(cd);
+      const td2 = document.createElement('td');
+      const b = document.createElement('strong'); b.textContent = dev.displayName || dev.display_name || '';
+      const br = document.createElement('br');
+      const sm = document.createElement('span'); sm.style.cssText = 'color:#94a3b8;font-size:11.5px'; sm.textContent = dev.email || '';
+      td2.append(b, br, sm);
+      const td3 = document.createElement('td');
+      const sp = document.createElement('span');
+      const dst = (dev.status || 'pending').toLowerCase();
+      sp.className = (dst === 'verified' || dst === 'certified') ? 'pill-ok' : (dst === 'suspended' ? 'pill-bad' : 'pill-warn');
+      sp.textContent = dst;
+      td3.appendChild(sp);
+      const td4 = document.createElement('td'); td4.textContent = dev.badge || '';
+      const td5 = document.createElement('td'); td5.textContent = (dev.payoutMethod || dev.payout_method || '-') + ' ' + (dev.payoutDestinationMasked || dev.payout_destination_masked || '');
+      const td6 = document.createElement('td'); td6.style.cssText = 'display:flex;gap:5px;flex-wrap:wrap';
+      [['verified', 'Approve Verified', 'btn-primary'], ['certified', 'Certify Partner', 'btn-ghost'], ['suspended', 'Suspend', 'btn-danger']].forEach(([newSt, lbl, cls]) => {{
+        const btn = document.createElement('button');
+        btn.type = 'button'; btn.className = 'btn btn-sm ' + cls; btn.textContent = lbl;
+        btn.addEventListener('click', async () => {{
+          await fetch('/api/admin/marketplace/developer-status', {{
+            method: 'POST', headers: hdrs(),
+            body: JSON.stringify({{ developer_id: dev.id, status: newSt, badge: newSt === 'certified' ? 'Certified Partner' : (newSt === 'verified' ? 'Verified Developer' : '') }})
+          }});
+          stEl.textContent = 'Updated ' + dev.handle + ' -> ' + newSt;
+          await loadMarketplaceAdmin();
+        }});
+        td6.appendChild(btn);
+      }});
+      tr.append(td1, td2, td3, td4, td5, td6);
+      db.appendChild(tr);
+    }});
+
+    const ab = document.getElementById('mpAssetsBody');
+    ab.replaceChildren();
+    (d.assets || []).forEach((a) => {{
+      const tr = document.createElement('tr');
+      const td1 = document.createElement('td');
+      const cd = document.createElement('code'); cd.textContent = a.slug || '';
+      const br = document.createElement('br');
+      const tn = document.createElement('span'); tn.style.cssText = 'font-size:12px;color:#cbd5e1'; tn.textContent = a.titleEn || a.title_en || '';
+      td1.append(cd, br, tn);
+      const td2 = document.createElement('td'); td2.textContent = a.developerHandle || a.developer_handle || (a.developer && a.developer.handle) || String(a.developerId || a.developer_id || '');
+      const td3 = document.createElement('td'); td3.textContent = a.assetType || a.asset_type || '';
+      const td4 = document.createElement('td'); const pc = Number(a.priceCents ?? a.price_cents ?? 0); td4.textContent = pc > 0 ? fmtUsd(pc) : 'FREE';
+      const td5 = document.createElement('td');
+      const sc = Number(a.securityScore ?? a.security_score ?? 0);
+      const spS = document.createElement('span'); spS.className = sc >= 80 ? 'pill-ok' : (sc >= 50 ? 'pill-warn' : 'pill-bad'); spS.textContent = sc + '/100';
+      td5.appendChild(spS);
+      const td6 = document.createElement('td');
+      const rst = (a.reviewStatus || a.review_status || 'in_review').toLowerCase();
+      const spR = document.createElement('span'); spR.className = rst === 'approved' ? 'pill-ok' : (rst === 'rejected' || rst === 'suspended' ? 'pill-bad' : 'pill-warn'); spR.textContent = rst;
+      td6.appendChild(spR);
+      const td7 = document.createElement('td'); td7.style.cssText = 'display:flex;gap:5px;flex-wrap:wrap';
+      [['approve', 'Certify & Sign', 'btn-primary'], ['reject', 'Reject', 'btn-danger'], ['suspend', 'Suspend', 'btn-ghost']].forEach(([act, lbl, cls]) => {{
+        const btn = document.createElement('button');
+        btn.type = 'button'; btn.className = 'btn btn-sm ' + cls; btn.textContent = lbl;
+        btn.addEventListener('click', async () => {{
+          await fetch('/api/admin/marketplace/asset-review', {{
+            method: 'POST', headers: hdrs(),
+            body: JSON.stringify({{ asset_id: a.id, action: act, notes: 'Admin action: ' + act }})
+          }});
+          stEl.textContent = 'Asset ' + a.slug + ' -> ' + act;
+          await loadMarketplaceAdmin();
+        }});
+        td7.appendChild(btn);
+      }});
+      tr.append(td1, td2, td3, td4, td5, td6, td7);
+      ab.appendChild(tr);
+    }});
+
+    const pb = document.getElementById('mpPayoutsBody');
+    pb.replaceChildren();
+    const payouts = d.payouts || [];
+    if (!payouts.length) {{
+      const tr = document.createElement('tr'); const td = document.createElement('td');
+      td.colSpan = 7; td.style.color = '#94a3b8'; td.textContent = 'No payout requests yet.';
+      tr.appendChild(td); pb.appendChild(tr);
+    }} else {{
+      payouts.forEach((p) => {{
+        const tr = document.createElement('tr');
+        const td1 = document.createElement('td'); td1.textContent = '#' + p.id;
+        const td2 = document.createElement('td'); td2.textContent = p.developerHandle || p.developer_handle || String(p.developerId || p.developer_id || '');
+        const td3 = document.createElement('td'); td3.textContent = fmtUsd(p.amountCents ?? p.amount_cents ?? 0);
+        const td4 = document.createElement('td'); td4.textContent = p.payoutMethod || p.payout_method || '';
+        const td5 = document.createElement('td'); td5.textContent = p.payoutDestinationMasked || p.payout_destination_masked || '';
+        const td6 = document.createElement('td');
+        const pst = (p.status || 'requested').toLowerCase();
+        const spP = document.createElement('span'); spP.className = pst === 'paid' ? 'pill-ok' : (pst === 'rejected' ? 'pill-bad' : 'pill-warn'); spP.textContent = pst;
+        td6.appendChild(spP);
+        const td7 = document.createElement('td'); td7.style.cssText = 'display:flex;gap:5px;flex-wrap:wrap;align-items:center';
+        if (pst === 'requested' || pst === 'processing') {{
+          const refInp = document.createElement('input'); refInp.placeholder = 'TX-REF-...'; refInp.style.cssText = 'padding:5px 8px;font-size:11.5px;width:120px';
+          const paidBtn = document.createElement('button'); paidBtn.type = 'button'; paidBtn.className = 'btn btn-primary btn-sm'; paidBtn.textContent = 'Mark Paid';
+          paidBtn.addEventListener('click', async () => {{
+            await fetch('/api/admin/marketplace/payout-action', {{
+              method: 'POST', headers: hdrs(),
+              body: JSON.stringify({{ payout_id: p.id, action: 'paid', reference: refInp.value.trim() || ('TX-' + p.id), notes: 'Settled by admin' }})
+            }});
+            stEl.textContent = 'Payout #' + p.id + ' marked PAID';
+            await loadMarketplaceAdmin();
+          }});
+          const rejBtn = document.createElement('button'); rejBtn.type = 'button'; rejBtn.className = 'btn btn-danger btn-sm'; rejBtn.textContent = 'Reject';
+          rejBtn.addEventListener('click', async () => {{
+            await fetch('/api/admin/marketplace/payout-action', {{
+              method: 'POST', headers: hdrs(),
+              body: JSON.stringify({{ payout_id: p.id, action: 'rejected', notes: 'Rejected by admin' }})
+            }});
+            stEl.textContent = 'Payout #' + p.id + ' rejected';
+            await loadMarketplaceAdmin();
+          }});
+          td7.append(refInp, paidBtn, rejBtn);
+        }} else {{
+          td7.textContent = p.adminReference || p.admin_reference || p.adminNotes || p.admin_notes || '-';
+        }}
+        tr.append(td1, td2, td3, td4, td5, td6, td7);
+        pb.appendChild(tr);
+      }});
+    }}
+  }} catch (_e) {{}}
+}}
 
 async function loadAll() {{
   const msg = document.getElementById('adminMsg');
@@ -2693,6 +3174,7 @@ async function loadAll() {{
       lbl.appendChild(inp);
       cfgGrid.appendChild(lbl);
     }});
+    loadMarketplaceAdmin();
   }} finally {{
     loadBtn.disabled = false;
     loadBtn.textContent = T.signin;
@@ -2838,11 +3320,32 @@ class AndromedaWebHandler(BaseHTTPRequestHandler):
         with _db() as conn:
             return conn.execute("SELECT * FROM tenants WHERE access_token = ?", (tok,)).fetchone()
 
+    def _extract_creator_token(
+        self,
+        qs: dict[str, list[str]] | None = None,
+        body: dict[str, Any] | None = None,
+    ) -> str:
+        tok = (self.headers.get("X-Creator-Token") or "").strip()
+        if tok:
+            return tok
+        auth = (self.headers.get("Authorization") or "").strip()
+        if auth.lower().startswith("bearer "):
+            return auth[7:].strip()
+        if qs:
+            qtok = ((qs.get("token") or qs.get("creator_token") or [""])[0] or "").strip()
+            if qtok:
+                return qtok
+        if body:
+            btok = str(body.get("token") or body.get("creatorToken") or body.get("creator_token") or "").strip()
+            if btok:
+                return btok
+        return ""
+
     def do_OPTIONS(self) -> None:  # noqa: N802
         self.send_response(204)
         self._add_cors_if_allowed()
         self.send_header("Access-Control-Allow-Methods", "GET, POST, OPTIONS")
-        self.send_header("Access-Control-Allow-Headers", "Content-Type, X-Admin-Key")
+        self.send_header("Access-Control-Allow-Headers", "Content-Type, X-Admin-Key, Authorization, X-Creator-Token")
         self.end_headers()
 
     def do_GET(self) -> None:  # noqa: N802
@@ -2863,6 +3366,118 @@ class AndromedaWebHandler(BaseHTTPRequestHandler):
             return
         if path == "/api/marketplace":
             self._send_json(200, {"ok": True, "items": get_marketplace_items()}, allow_cors=True)
+            return
+        if path == "/.well-known/andromeda-marketplace.json":
+            wk = mp_engine.build_a2a_well_known(_public_base_url(self.headers.get("Host", "")))
+            self._send_json(200, wk, allow_cors=True)
+            return
+        if path == "/api/marketplace/catalog":
+            items = mp_engine.list_public_catalog(
+                asset_type=(qs.get("type") or qs.get("asset_type") or [""])[0],
+                category=(qs.get("category") or [""])[0],
+                pricing=(qs.get("pricing") or [""])[0],
+                q=(qs.get("q") or [""])[0],
+                dev_handle=(qs.get("developer") or qs.get("dev_handle") or qs.get("handle") or [""])[0],
+                sort=(qs.get("sort") or ["featured"])[0],
+                buyer_email=(qs.get("email") or qs.get("buyer_email") or [""])[0],
+                license_key=(qs.get("license_key") or qs.get("licenseKey") or [""])[0],
+                db_path=DB_PATH,
+            )
+            self._send_json(200, {"ok": True, "count": len(items), "items": items, "assets": items}, allow_cors=True)
+            return
+        if path.startswith("/api/marketplace/asset/"):
+            slug = urllib.parse.unquote(path[len("/api/marketplace/asset/"):]).strip("/")
+            asset = mp_engine.get_public_asset(
+                slug,
+                buyer_email=(qs.get("email") or qs.get("buyer_email") or [""])[0],
+                license_key=(qs.get("license_key") or qs.get("licenseKey") or [""])[0],
+                db_path=DB_PATH,
+            )
+            if not asset:
+                self._send_json(404, {"ok": False, "error": "Marketplace asset not found"})
+                return
+            card = mp_engine.build_a2a_agent_card(_public_base_url(self.headers.get("Host", "")), slug)
+            self._send_json(200, {"ok": True, "asset": asset, "a2aCard": card, **asset}, allow_cors=True)
+            return
+        if path == "/api/marketplace/a2a/discover":
+            filters = {
+                "asset_type": (qs.get("type") or qs.get("asset_type") or [""])[0],
+                "category": (qs.get("category") or [""])[0],
+                "pricing": (qs.get("pricing") or [""])[0],
+                "q": (qs.get("q") or [""])[0],
+                "capability": (qs.get("capability") or [""])[0],
+                "sort": (qs.get("sort") or ["featured"])[0],
+            }
+            if qs.get("max_price_cents"):
+                filters["max_price_cents"] = (qs.get("max_price_cents") or [""])[0]
+            disc = mp_engine.build_a2a_discover(_public_base_url(self.headers.get("Host", "")), filters)
+            self._send_json(200, {"ok": True, **disc}, allow_cors=True)
+            return
+        if path.startswith("/api/marketplace/a2a/agent-card/"):
+            slug = urllib.parse.unquote(path[len("/api/marketplace/a2a/agent-card/"):]).strip("/")
+            card = mp_engine.build_a2a_agent_card(_public_base_url(self.headers.get("Host", "")), slug)
+            if not card:
+                self._send_json(404, {"ok": False, "error": "Agent card not found"})
+                return
+            self._send_json(200, {"ok": True, **card}, allow_cors=True)
+            return
+        if path == "/api/marketplace/entitlements":
+            em = (qs.get("email") or qs.get("buyer_email") or [""])[0]
+            lkey = (qs.get("license_key") or qs.get("licenseKey") or [""])[0]
+            sid = (qs.get("session_id") or qs.get("sessionId") or [""])[0]
+            if sid:
+                _resolve_marketplace_stripe_session(sid)
+            ents = mp_engine.get_buyer_entitlements(buyer_email=em, license_key=lkey, session_id=sid, db_path=DB_PATH)
+            self._send_json(200, {"ok": True, "count": len(ents), "entitlements": ents}, allow_cors=True)
+            return
+        if path.startswith("/api/marketplace/download/"):
+            slug = urllib.parse.unquote(path[len("/api/marketplace/download/"):]).strip("/")
+            dl_tok = (qs.get("download_token") or qs.get("token") or [self.headers.get("X-Download-Token", "")])[0]
+            em = (qs.get("email") or qs.get("buyer_email") or [""])[0]
+            lkey = (qs.get("license_key") or qs.get("licenseKey") or [self.headers.get("X-License-Key", "")])[0]
+            res = mp_engine.get_authorized_download_bundle(
+                slug,
+                download_token=dl_tok,
+                buyer_email=em,
+                license_key=lkey,
+                db_path=DB_PATH,
+            )
+            code = int(res.get("statusCode") or (200 if res.get("ok") else 403))
+            if code == 403 and "checkoutPageUrl" not in res:
+                res["checkoutPageUrl"] = f"{_public_base_url(self.headers.get('Host', ''))}/marketplace/{urllib.parse.quote(slug)}"
+            self._send_json(code, res, allow_cors=True)
+            return
+        if path == "/api/creator/me":
+            tok = self._extract_creator_token(qs=qs)
+            dev = mp_engine.get_developer_by_token(tok, db_path=DB_PATH)
+            if not dev:
+                self._send_json(401, {"ok": False, "error": "Invalid or missing creator token"})
+                return
+            wallet = mp_engine.get_developer_wallet(dev["id"], db_path=DB_PATH)
+            self._send_json(200, {"ok": True, "developer": dev, "assets": dev.get("assets") or [], "wallet": wallet})
+            return
+        if path == "/api/creator/wallet":
+            tok = self._extract_creator_token(qs=qs)
+            dev = mp_engine.get_developer_by_token(tok, db_path=DB_PATH)
+            if not dev:
+                self._send_json(401, {"ok": False, "error": "Invalid or missing creator token"})
+                return
+            wallet = mp_engine.get_developer_wallet(dev["id"], db_path=DB_PATH)
+            self._send_json(200, {"ok": True, **wallet, "wallet": wallet})
+            return
+        if path == "/api/admin/marketplace/overview":
+            if not self._require_admin():
+                return
+            self._send_json(
+                200,
+                {
+                    "ok": True,
+                    "kpis": mp_engine.get_marketplace_admin_kpis(db_path=DB_PATH),
+                    "developers": mp_engine.admin_list_developers(db_path=DB_PATH),
+                    "assets": mp_engine.admin_list_assets(db_path=DB_PATH),
+                    "payouts": mp_engine.admin_list_payouts(db_path=DB_PATH),
+                },
+            )
             return
         if path == "/api/releases/latest":
             cfg = get_config()
@@ -3087,7 +3702,7 @@ class AndromedaWebHandler(BaseHTTPRequestHandler):
                     extra_headers={"X-Robots-Tag": "noindex, nofollow"},
                 )
                 return
-            if path.startswith(("/download", "/portal")) or path in ENTERPRISE_PAGE_SLUGS:
+            if path.startswith(("/download", "/portal", "/marketplace", "/dev/", "/creator")) or path in ENTERPRISE_PAGE_SLUGS:
                 pub_base = str((get_config().get("public_base_url") or "https://andromeda-os.com")).rstrip("/")
                 dest = f"{pub_base}{path}" + (f"?{parsed.query}" if parsed.query else "")
                 self.send_response(302)
@@ -3099,6 +3714,123 @@ class AndromedaWebHandler(BaseHTTPRequestHandler):
 
         if path == "/admin" or path.startswith("/admin/"):
             self._send_json(404, {"ok": False, "error": "Not found"})
+            return
+        if path in ("/marketplace", "/marketplace/"):
+            ver_now = get_config().get("latest_version", "2.1.4")
+            base_pub = _public_base_url(self.headers.get("Host", ""))
+            cat_items = mp_engine.list_public_catalog(sort="featured", db_path=DB_PATH)
+            hdr_html = _header(active="marketplace", lang=lang, current_path="/marketplace")
+            self._send_html(
+                200,
+                render_marketplace_store_html(
+                    nonce=nonce,
+                    lang=lang,
+                    ver=ver_now,
+                    common_css=_common_css(),
+                    header_html=hdr_html,
+                    a11y_js=_a11y_validation_js(),
+                    base_url=base_pub,
+                    catalog_items=cat_items,
+                ),
+                nonce,
+                set_lang_cookie=set_lang_cookie,
+            )
+            return
+        if path.startswith("/marketplace/"):
+            slug = urllib.parse.unquote(path[len("/marketplace/"):]).strip("/")
+            ver_now = get_config().get("latest_version", "2.1.4")
+            base_pub = _public_base_url(self.headers.get("Host", ""))
+            hdr_html = _header(active="marketplace", lang=lang, current_path=f"/marketplace/{slug}")
+            asset = mp_engine.get_public_asset(slug, db_path=DB_PATH)
+            if not asset:
+                self._send_html(
+                    404,
+                    render_marketplace_404_html(
+                        nonce=nonce, lang=lang, ver=ver_now, common_css=_common_css(),
+                        header_html=hdr_html, a11y_js=_a11y_validation_js(), base_url=base_pub, kind="asset"
+                    ),
+                    nonce,
+                    set_lang_cookie=set_lang_cookie,
+                )
+                return
+            purch_q = (qs.get("purchase") or [""])[0].strip().lower()
+            sess_q = (qs.get("session_id") or [""])[0].strip()
+            fulfilled_tok = _resolve_marketplace_stripe_session(sess_q) if (purch_q == "success" and sess_q) else ""
+            a2a_card = mp_engine.build_a2a_agent_card(base_pub, slug)
+            self._send_html(
+                200,
+                render_marketplace_asset_html(
+                    nonce=nonce,
+                    lang=lang,
+                    ver=ver_now,
+                    common_css=_common_css(),
+                    header_html=hdr_html,
+                    a11y_js=_a11y_validation_js(),
+                    base_url=base_pub,
+                    asset=asset,
+                    a2a_card=a2a_card,
+                    purchase_status=purch_q,
+                    session_id=sess_q,
+                    fulfilled_token=fulfilled_tok,
+                ),
+                nonce,
+                set_lang_cookie=set_lang_cookie,
+            )
+            return
+        if path.startswith("/dev/"):
+            handle = urllib.parse.unquote(path[len("/dev/"):]).strip("/")
+            ver_now = get_config().get("latest_version", "2.1.4")
+            base_pub = _public_base_url(self.headers.get("Host", ""))
+            hdr_html = _header(active="marketplace", lang=lang, current_path=f"/dev/{handle}")
+            dev = mp_engine.get_developer_by_handle(handle, db_path=DB_PATH)
+            if not dev or str(dev.get("status") or "").lower() == "suspended":
+                self._send_html(
+                    404,
+                    render_marketplace_404_html(
+                        nonce=nonce, lang=lang, ver=ver_now, common_css=_common_css(),
+                        header_html=hdr_html, a11y_js=_a11y_validation_js(), base_url=base_pub, kind="developer"
+                    ),
+                    nonce,
+                    set_lang_cookie=set_lang_cookie,
+                )
+                return
+            self._send_html(
+                200,
+                render_developer_profile_html(
+                    nonce=nonce,
+                    lang=lang,
+                    ver=ver_now,
+                    common_css=_common_css(),
+                    header_html=hdr_html,
+                    a11y_js=_a11y_validation_js(),
+                    base_url=base_pub,
+                    developer=dev,
+                    assets=dev.get("assets") or [],
+                ),
+                nonce,
+                set_lang_cookie=set_lang_cookie,
+            )
+            return
+        if path in ("/creator", "/creator/"):
+            ver_now = get_config().get("latest_version", "2.1.4")
+            base_pub = _public_base_url(self.headers.get("Host", ""))
+            tok_q = (qs.get("token") or [""])[0].strip()
+            hdr_html = _header(active="marketplace", lang=lang, current_path="/creator")
+            self._send_html(
+                200,
+                render_creator_portal_html(
+                    nonce=nonce,
+                    lang=lang,
+                    ver=ver_now,
+                    common_css=_common_css(),
+                    header_html=hdr_html,
+                    a11y_js=_a11y_validation_js(),
+                    base_url=base_pub,
+                    initial_token=tok_q,
+                ),
+                nonce,
+                set_lang_cookie=set_lang_cookie,
+            )
             return
         if path.startswith("/download"):
             self._send_html(200, render_download_html(nonce, lang=lang), nonce, set_lang_cookie=set_lang_cookie)
@@ -3277,6 +4009,15 @@ class AndromedaWebHandler(BaseHTTPRequestHandler):
             ev_type = str(body.get("type") or "")
             obj = (body.get("data") or {}).get("object") or {}
             if ev_type == "checkout.session.completed":
+                meta = obj.get("metadata") or {}
+                if str(meta.get("kind") or "").strip() == "marketplace_asset":
+                    mp_res = _fulfill_marketplace_order_and_emails(obj)
+                    code = int(mp_res.get("statusCode") or (200 if mp_res.get("ok") else 400))
+                    self._send_json(
+                        code,
+                        {"ok": bool(mp_res.get("ok")), "handled": ev_type, "kind": "marketplace_asset", **mp_res},
+                    )
+                    return
                 res = _provision_paid_stripe_checkout(obj)
                 provision_res = res.get("cloudProvision")
                 self._send_json(
@@ -3290,6 +4031,18 @@ class AndromedaWebHandler(BaseHTTPRequestHandler):
                         "cloud": provision_res,
                     },
                 )
+                return
+            if ev_type in ("charge.refunded", "charge.dispute.created"):
+                p_intent = str(obj.get("payment_intent") or "").strip()
+                meta = obj.get("metadata") or {}
+                s_id = str(meta.get("stripe_session_id") or obj.get("checkout_session") or "").strip()
+                ref_res = mp_engine.record_marketplace_refund(
+                    stripe_payment_intent=p_intent or None,
+                    stripe_session_id=s_id or None,
+                    reason="disputed" if "dispute" in ev_type else "refunded",
+                    db_path=DB_PATH,
+                )
+                self._send_json(200, {"ok": True, "handled": ev_type, "refund": ref_res})
                 return
             if ev_type in ("invoice.payment_failed", "customer.subscription.deleted"):
                 sub_id = str(obj.get("subscription") or obj.get("id") or "")
@@ -3584,6 +4337,232 @@ class AndromedaWebHandler(BaseHTTPRequestHandler):
             self._send_json(200, {"ok": em_res.get("ok", False), "emailDelivery": em_res})
             return
 
+        if path == "/api/marketplace/checkout":
+            slug = str(body.get("slug") or body.get("assetSlug") or "").strip().lower()
+            buyer_email = str(body.get("buyer_email") or body.get("buyerEmail") or body.get("email") or "").strip().lower()
+            buyer_name = str(body.get("buyer_name") or body.get("buyerName") or body.get("name") or "ANDROMEDA Buyer").strip()
+            buyer_lic = str(body.get("buyer_license_key") or body.get("buyerLicenseKey") or body.get("license_key") or body.get("licenseKey") or "").strip()
+            if not slug or not _SIMPLE_EMAIL_RE.match(buyer_email):
+                self._send_json(400, {"ok": False, "error": "Valid slug and buyer_email are required."})
+                return
+            asset = mp_engine.get_public_asset(slug, db_path=DB_PATH)
+            if not asset or int(asset.get("priceCents") or 0) <= 0:
+                self._send_json(400, {"ok": False, "error": "Asset not found, not approved, or is free (no checkout required)."})
+                return
+            co_res = _create_marketplace_stripe_checkout(asset, buyer_name, buyer_email, buyer_lic, self.headers.get("Host", ""))
+            self._send_json(int(co_res.get("statusCode") or (200 if co_res.get("ok") else 400)), co_res, allow_cors=True)
+            return
+
+        if path == "/api/marketplace/reviews":
+            slug = str(body.get("slug") or "").strip().lower()
+            buyer_email = str(body.get("buyer_email") or body.get("buyerEmail") or body.get("email") or "").strip().lower()
+            reviewer_name = str(body.get("reviewer_name") or body.get("reviewerName") or body.get("name") or "").strip()
+            try:
+                rating = int(body.get("rating") or 0)
+            except Exception:
+                rating = 0
+            comment = str(body.get("comment") or "").strip()
+            res = mp_engine.add_asset_review(slug, buyer_email, reviewer_name, rating, comment, db_path=DB_PATH)
+            self._send_json(int(res.get("statusCode") or (200 if res.get("ok") else 400)), res, allow_cors=True)
+            return
+
+        if path == "/api/creator/register":
+            res = mp_engine.register_developer(
+                handle=str(body.get("handle") or ""),
+                email=str(body.get("email") or ""),
+                display_name=str(body.get("display_name") or body.get("displayName") or body.get("name") or ""),
+                bio=str(body.get("bio") or ""),
+                website=str(body.get("website") or ""),
+                github_url=str(body.get("github_url") or body.get("githubUrl") or ""),
+                country=str(body.get("country") or ""),
+                tax_name=str(body.get("tax_name") or body.get("taxName") or ""),
+                payout_method=str(body.get("payout_method") or body.get("payoutMethod") or "paypal"),
+                payout_destination=str(body.get("payout_destination") or body.get("payoutDestination") or body.get("destination") or ""),
+                db_path=DB_PATH,
+            )
+            if res.get("ok") and res.get("creatorToken"):
+                dev = res.get("developer") or {}
+                em = str(dev.get("email") or body.get("email") or "").strip()
+                if "@" in em:
+                    cfg_now = get_config()
+                    base_pub = _public_base_url(self.headers.get("Host", ""))
+                    c_url = f"{base_pub}/creator?token={urllib.parse.quote(str(res['creatorToken']))}"
+                    _send_marketplace_email(
+                        cfg=cfg_now,
+                        to_email=em,
+                        subject="Welcome to ANDROMEDA OS Certified Developer Program (70/30)",
+                        headline="Your Developer Application is Received",
+                        body_html=(
+                            f"<p>Hi <strong>{html_lib.escape(str(dev.get('displayName') or dev.get('handle') or 'Developer'))}</strong>, "
+                            f"your profile <code>/dev/{html_lib.escape(str(dev.get('handle') or ''))}</code> is currently in <strong>Pending Review</strong>.</p>"
+                            f"<p>Access your Creator Portal anytime: <a href='{html_lib.escape(c_url)}' style='color:#34d399;'>Open Creator Portal &rarr;</a></p>"
+                        ),
+                        text_body=f"Welcome to ANDROMEDA Certified Developers!\nCreator Portal: {c_url}\n",
+                        ref_tag=str(dev.get("handle") or ""),
+                        plan_tag="MP_CREATOR",
+                    )
+            self._send_json(int(res.get("statusCode") or (200 if res.get("ok") else 400)), res)
+            return
+
+        if path == "/api/creator/magic-link":
+            em = str(body.get("email") or "").strip().lower()
+            if not _SIMPLE_EMAIL_RE.match(em):
+                self._send_json(400, {"ok": False, "error": "Enter a valid email address."})
+                return
+            ip = self._client_ip()
+            now_ts = time.time()
+            with _PORTAL_REQ_LOCK:
+                recent = [ts for ts in _PORTAL_LINK_REQS.get(f"cr:{ip}", []) if now_ts - ts < _RATE_WINDOW_SEC]
+                if len(recent) >= _RATE_MAX_ATTEMPTS:
+                    _PORTAL_LINK_REQS[f"cr:{ip}"] = recent
+                    self._send_json(429, {"ok": False, "error": "Too many requests. Please wait 15 minutes and try again."})
+                    return
+                recent.append(now_ts)
+                _PORTAL_LINK_REQS[f"cr:{ip}"] = recent
+            tok_res = mp_engine.issue_creator_token(em, db_path=DB_PATH)
+            if tok_res.get("found") and tok_res.get("creatorToken"):
+                dev = tok_res.get("developer") or {}
+                cfg_now = get_config()
+                base_pub = _public_base_url(self.headers.get("Host", ""))
+                c_url = f"{base_pub}/creator?token={urllib.parse.quote(str(tok_res['creatorToken']))}"
+                _send_marketplace_email(
+                    cfg=cfg_now,
+                    to_email=em,
+                    subject="Your ANDROMEDA OS Creator Portal Magic Sign-In Link",
+                    headline="Sign In to Your Creator Portal",
+                    body_html=(
+                        f"<p>Hi <strong>{html_lib.escape(str(dev.get('displayName') or 'Developer'))}</strong>, use your personal link below to open your 70/30 Creator Portal:</p>"
+                        f"<p><a href='{html_lib.escape(c_url)}' style='display:inline-block;background:#34d399;color:#031016;font-weight:700;padding:11px 20px;border-radius:10px;text-decoration:none;'>Open Creator Portal &rarr;</a></p>"
+                    ),
+                    text_body=f"Sign in to ANDROMEDA Creator Portal: {c_url}\n",
+                    ref_tag=str(dev.get("handle") or ""),
+                    plan_tag="MP_MAGIC",
+                )
+            self._send_json(200, {"ok": True, "message": "If a developer account matches that email, we have sent your personal Creator Portal link."})
+            return
+
+        if path == "/api/creator/payout-settings":
+            tok = self._extract_creator_token(body=body)
+            dev = mp_engine.get_developer_by_token(tok, db_path=DB_PATH)
+            if not dev:
+                self._send_json(401, {"ok": False, "error": "Invalid or missing creator token"})
+                return
+            res = mp_engine.update_developer_payout(
+                dev_id=dev["id"],
+                payout_method=str(body.get("payout_method") or body.get("payoutMethod") or ""),
+                destination=str(body.get("destination") or body.get("payout_destination") or body.get("payoutDestination") or ""),
+                tax_name=body.get("tax_name") if "tax_name" in body else body.get("taxName"),
+                country=body.get("country"),
+                bio=body.get("bio"),
+                website=body.get("website"),
+                github_url=body.get("github_url") if "github_url" in body else body.get("githubUrl"),
+                db_path=DB_PATH,
+            )
+            self._send_json(int(res.get("statusCode") or (200 if res.get("ok") else 400)), res)
+            return
+
+        if path == "/api/creator/assets":
+            tok = self._extract_creator_token(body=body)
+            dev = mp_engine.get_developer_by_token(tok, db_path=DB_PATH)
+            if not dev:
+                self._send_json(401, {"ok": False, "error": "Invalid or missing creator token"})
+                return
+            if str(dev.get("status") or "").lower() not in ("verified", "certified"):
+                self._send_json(
+                    403,
+                    {
+                        "ok": False,
+                        "error": "Developer account must be verified or certified before submitting assets.",
+                        "developerStatus": dev.get("status"),
+                    },
+                )
+                return
+            res = mp_engine.submit_developer_asset(dev["id"], body, db_path=DB_PATH)
+            self._send_json(int(res.get("statusCode") or (200 if res.get("ok") else 400)), res)
+            return
+
+        if path == "/api/creator/payouts/request":
+            tok = self._extract_creator_token(body=body)
+            dev = mp_engine.get_developer_by_token(tok, db_path=DB_PATH)
+            if not dev:
+                self._send_json(401, {"ok": False, "error": "Invalid or missing creator token"})
+                return
+            raw_cents = body.get("amount_cents") if "amount_cents" in body else body.get("amountCents")
+            if raw_cents is None and ("amount_usd" in body or "amountUsd" in body):
+                try:
+                    raw_cents = round(float(body.get("amount_usd") or body.get("amountUsd") or 0) * 100)
+                except Exception:
+                    raw_cents = 0
+            try:
+                amount_cents = int(raw_cents or 0)
+            except Exception:
+                amount_cents = 0
+            method = str(body.get("payout_method") or body.get("payoutMethod") or dev.get("payoutMethod") or "").strip().lower()
+            dest = str(body.get("destination") or body.get("payout_destination") or body.get("payoutDestination") or "").strip()
+            res = mp_engine.request_developer_payout(dev["id"], amount_cents, method, destination=dest, db_path=DB_PATH)
+            self._send_json(int(res.get("statusCode") or (200 if res.get("ok") else 400)), res)
+            return
+
+        if path == "/api/admin/marketplace/developer-status":
+            if not self._require_admin():
+                return
+            target = body.get("developer_id") or body.get("developerId") or body.get("id") or body.get("handle") or ""
+            status = str(body.get("status") or "").strip().lower()
+            badge = str(body.get("badge") or "").strip()
+            res = mp_engine.admin_set_developer_status(target, status, badge=badge, db_path=DB_PATH)
+            self._send_json(int(res.get("statusCode") or (200 if res.get("ok") else 400)), res)
+            return
+
+        if path == "/api/admin/marketplace/asset-review":
+            if not self._require_admin():
+                return
+            target = body.get("asset_id") or body.get("assetId") or body.get("id") or body.get("slug") or ""
+            action = str(body.get("action") or "").strip().lower()
+            notes = str(body.get("notes") or body.get("review_notes") or body.get("reviewNotes") or "").strip()
+            featured = body.get("featured") if "featured" in body else None
+            badge = body.get("badge") if "badge" in body else None
+            res = mp_engine.admin_review_asset(target, action, notes=notes, featured=featured, badge=badge, db_path=DB_PATH)
+            self._send_json(int(res.get("statusCode") or (200 if res.get("ok") else 400)), res)
+            return
+
+        if path == "/api/admin/marketplace/payout-action":
+            if not self._require_admin():
+                return
+            try:
+                payout_id = int(body.get("payout_id") or body.get("payoutId") or body.get("id") or 0)
+            except Exception:
+                payout_id = 0
+            action = str(body.get("action") or "").strip().lower()
+            ref = str(body.get("reference") or body.get("admin_reference") or body.get("adminReference") or "").strip()
+            notes = str(body.get("notes") or body.get("admin_notes") or body.get("adminNotes") or "").strip()
+            res = mp_engine.admin_process_payout(payout_id, action, reference=ref, notes=notes, db_path=DB_PATH)
+            if res.get("ok") and action == "paid":
+                dev_email = str(res.get("developerEmail") or "").strip()
+                dev_name = str(res.get("developerName") or "Creator").strip()
+                payout = res.get("payout") or {}
+                if "@" in dev_email:
+                    amt_usd = int(payout.get("amountCents") or 0) / 100.0
+                    p_meth = str(payout.get("payoutMethod") or "")
+                    p_dest = str(payout.get("payoutDestinationMasked") or "")
+                    p_ref = str(payout.get("adminReference") or ref)
+                    res["emailDelivery"] = _send_marketplace_email(
+                        cfg=get_config(),
+                        to_email=dev_email,
+                        subject=f"Payout Sent (${amt_usd:.2f} USD) — ANDROMEDA Creator Wallet",
+                        headline="Your Marketplace Payout Has Been Sent",
+                        body_html=(
+                            f"<p>Hi <strong>{html_lib.escape(dev_name)}</strong>, your creator payout of <strong style='color:#34d399;'>${amt_usd:.2f} USD</strong> has been processed.</p>"
+                            f"<ul><li>Method: <strong>{html_lib.escape(p_meth)}</strong></li>"
+                            f"<li>Destination: <code>{html_lib.escape(p_dest)}</code></li>"
+                            f"<li>Transfer Reference: <code>{html_lib.escape(p_ref)}</code></li></ul>"
+                        ),
+                        text_body=f"Payout sent: ${amt_usd:.2f} USD via {p_meth} ({p_dest}). Reference: {p_ref}\n",
+                        ref_tag=p_ref,
+                        plan_tag="MP_PAYOUT",
+                    )
+            self._send_json(int(res.get("statusCode") or (200 if res.get("ok") else 400)), res)
+            return
+
         self._send_json(404, {"ok": False, "error": "Not found"})
 
     def log_message(self, _fmt: str, *_args: Any) -> None:
@@ -3592,6 +4571,8 @@ class AndromedaWebHandler(BaseHTTPRequestHandler):
 
 def main() -> None:
     _db().close()
+    mp_engine.init_marketplace_db(DB_PATH)
+    seed_official_marketplace(DB_PATH)
     host = os.environ.get("ANDROMEDA_WEB_HOST", "0.0.0.0")
     port = int(os.environ.get("ANDROMEDA_WEB_PORT", "4880"))
     server = ThreadingHTTPServer((host, port), AndromedaWebHandler)

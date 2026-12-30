@@ -33,6 +33,7 @@ import {
   ShieldCheck,
   Sparkles,
   Square,
+  Store,
   Trash2,
   Video,
   X,
@@ -47,6 +48,7 @@ import { AndromedaBloodBrowserTab } from '@/components/brand/AndromedaBloodBrows
 import { AndromedaResearchInvestigationTab } from '@/components/brand/AndromedaResearchInvestigationTab'
 import { AndromedaCybersecurityTab } from '@/components/brand/AndromedaCybersecurityTab'
 import { AndromedaPracticalGuideTab } from '@/components/brand/AndromedaPracticalGuideTab'
+import { AndromedaMarketplaceTab } from '@/components/brand/AndromedaMarketplaceTab'
 import { useAndromedaI18n } from '@/i18n/andromeda-i18n'
 import { Button } from '@/components/ui/button'
 import { createBot, useBots } from '@/lib/bot-catalog'
@@ -66,6 +68,7 @@ const BRIDGE_URL = 'http://127.0.0.1:4849'
 type TabId =
   | 'guide'
   | 'practical-guide'
+  | 'marketplace'
   | 'freefall'
   | 'council'
   | 'org'
@@ -971,6 +974,7 @@ export function FreefallWindowsButton({
                 {[
                   { id: 'guide' as const, label: 'Guía Maestro', icon: Compass },
                   { id: 'practical-guide' as const, label: tA('nav.practicalGuide'), icon: BookOpen },
+                  { id: 'marketplace' as const, label: tA('nav.marketplace'), icon: Store },
                   { id: 'openmodel-ollama' as const, label: 'OpenModel & Ollama', icon: Cpu },
                   { id: 'mcp-connectors' as const, label: 'MCP & APIs', icon: Plug },
                   { id: 'blood-browser' as const, label: 'Blood Browser', icon: Zap },
@@ -3880,6 +3884,9 @@ export function FreefallWindowsButton({
                 ) : null}
                 {tab === 'practical-guide' ? (
                   <AndromedaPracticalGuideTab onOpenTab={(t) => void onTabSelect(t as TabId)} />
+                ) : null}
+                {tab === 'marketplace' ? (
+                  <AndromedaMarketplaceTab onOpenTab={(t) => void onTabSelect(t as TabId)} />
                 ) : null}
               </div>
             </div>

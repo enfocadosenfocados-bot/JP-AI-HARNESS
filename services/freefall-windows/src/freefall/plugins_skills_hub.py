@@ -25,6 +25,7 @@ SERVICE_ROOT = Path(__file__).resolve().parents[2]
 REPO_ROOT = SERVICE_ROOT.parent.parent
 PLUGINS_DIR = REPO_ROOT / "downloads" / "andromeda_plugins"
 REGISTRY_PATH = ANDROMEDA_DIR / "hub_registry.json"
+MARKETPLACE_INSTALLED_PATH = ANDROMEDA_DIR / "marketplace_installed.json"
 SKILLS_MEMORY_FILE = SERVICE_ROOT / "skills_memory.json"
 
 CATEGORIES: list[dict[str, str]] = [
@@ -171,7 +172,7 @@ triggers: ["/growth-100k-users", "/growth", "@growth"]
 2. **Product-Led Growth (PLG)**:
    - Onboarding en menos de 60 segundos con resultado tangible ("Aha! Moment") usando versión Community gratuita.
 3. **Loops Virales & Marketplace**:
-   - Cada Skill o Plugin publicado genera un enlace compartible con atribución del creador (modelo 80/20 rev-share).
+   - Cada Skill o Plugin publicado genera un enlace compartible con atribución del creador (modelo 70/30 rev-share).
 4. **Métricas Semanales**:
    - CAC, Activación Día 1, Retención Día 7, Conversión Free→Pro y K-factor viral.
 """,
@@ -813,19 +814,79 @@ def get_hub_download_payload(slug: str) -> tuple[str, bytes, str] | None:
 
 
 def resolve_prompt_skills_and_plugins(text: str) -> dict[str, Any]:
-    """Detect `/slug`, `@slug`, or explicit skill/plugin names in user text and build injected context."""
+    """Detect `/slug`, `@slug`, installed Marketplace triggers, or explicit skill/plugin names in user text."""
     raw_text = (text or "").strip()
     if not raw_text:
         return {"ok": True, "matched": [], "skillContext": "", "enrichedPrompt": raw_text}
-
-    catalog = list_hub_items(installed="true")
-    installed_items = catalog.get("items", [])
 
     tokens = set(m.group(1).lower() for m in re.finditer(r"(?:^|\s)[/@]([a-zA-Z0-9_-]{2,64})", raw_text))
     lower_text = raw_text.lower()
 
     matched: list[dict[str, Any]] = []
     seen: set[str] = set()
+
+    # 1. Check Certified Marketplace installed assets (~/.andromeda/marketplace_installed.json)
+    mp_reg = _load_json(MARKETPLACE_INSTALLED_PATH, {})
+    mp_items = mp_reg.get("items") if isinstance(mp_reg, dict) else {}
+    if isinstance(mp_items, dict):
+        for slug, rec in mp_items.items():
+            if not isinstance(rec, dict) or not slug or slug in seen:
+                continue
+            sc = str(rec.get("slashCommand") or f"/{slug}").strip()
+            at = str(rec.get("atTrigger") or f"@{slug}").strip()
+            cand_keys: set[str] = {slug.lower()}
+            if sc:
+                cand_keys.add(sc.lstrip("/@").lower())
+            if at:
+                cand_keys.add(at.lstrip("/@").lower())
+            for tr in rec.get("triggers") or []:
+                ts = str(tr or "").strip().lstrip("/@").lower()
+                if ts:
+                    cand_keys.add(ts)
+
+            hit_via = ""
+            for tok in tokens:
+                if tok in cand_keys:
+                    hit_via = f"marketplace:{tok}"
+                    break
+            if not hit_via:
+                title_candidates = [
+                    str(rec.get("title") or "").strip().lower(),
+                    str(rec.get("titleEn") or "").strip().lower(),
+                    str(rec.get("titleEs") or "").strip().lower(),
+                ]
+                if slug.lower() in lower_text or any(tc and len(tc) >= 4 and tc in lower_text for tc in title_candidates):
+                    hit_via = "marketplace:natural-language"
+
+            if hit_via:
+                seen.add(slug)
+                instructions = ""
+                for candidate_p in [AGENTS_SKILLS_DIR / slug / "SKILL.md", Path(str(rec.get("primaryPath") or ""))]:
+                    try:
+                        if candidate_p and candidate_p.is_file():
+                            instructions = candidate_p.read_text(encoding="utf-8", errors="ignore")[:3500]
+                            if instructions.strip():
+                                break
+                    except Exception:
+                        pass
+                if not instructions.strip():
+                    instructions = str(rec.get("instructionsPreview") or rec.get("description") or "")[:3500]
+                matched.append({
+                    "slug": slug,
+                    "kind": str(rec.get("assetType") or "skill"),
+                    "name": str(rec.get("title") or slug),
+                    "category": str(rec.get("category") or "Marketplace"),
+                    "matchedVia": hit_via,
+                    "slashCommand": sc if sc.startswith("/") else f"/{sc}",
+                    "mentionTag": at if at.startswith("@") else f"@{at}",
+                    "source": "marketplace",
+                    "verified": bool(rec.get("verified", True)),
+                    "instructions": instructions,
+                })
+
+    # 2. Check Local Hub installed Skills & Plugins
+    catalog = list_hub_items(installed="true")
+    installed_items = catalog.get("items", [])
 
     for item in installed_items:
         slug = item["slug"]

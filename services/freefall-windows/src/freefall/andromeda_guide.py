@@ -1,4 +1,4 @@
-"""ANDROMEDA OS — Guía Maestro Autónomo v2.1.4 (Omni-Connected to ALL 51 Harness Tools).
+"""ANDROMEDA OS — Guía Maestro Autónomo v2.1.5 (Omni-Connected to ALL 52 Harness Tools).
 
 Serves both the full-screen Guía Maestro tab AND the bottom-right Floating Andromeda Mascot.
 Supports multi-language responses (es, en, pt, fr, de, zh, ja), real SSE streaming,
@@ -87,6 +87,7 @@ GUIDE_TOOLS_CATALOG: list[dict[str, str]] = [
     {"tool": "bot_deploy", "category": "Empresas & Bots", "desc": "Escribe y despliega bots directamente en el workspace local."},
     {"tool": "learn_skills", "category": "Empresas & Bots", "desc": "Convierte texto o URLs en una SKILL.md reutilizable."},
     {"tool": "hub_plugins_skills", "category": "Empresas & Bots", "desc": "Lista, instala, publica o resuelve comandos / y @ del Hub de Plugins & Skills."},
+    {"tool": "marketplace_store", "category": "Empresas & Bots", "desc": "Descubre, inspecciona, instala en 1 clic, desinstala o genera checkout del Marketplace Certificado Human + A2A (Skills, Plugins, Super Empresas, Bots, Ciberseguridad, Research Labs, Playbooks)."},
     # Models, MCP & Routing
     {"tool": "openmodel_manage", "category": "Modelos & MCP", "desc": "Estado, selección, prewarm, test o pull de modelos Ollama y FreeLLMAPI Auto-Free (0 MB)."},
     {"tool": "mcp_connectors", "category": "Modelos & MCP", "desc": "Lista, registra, prueba, invoca conectores MCP/REST API o crea API Keys."},
@@ -138,39 +139,39 @@ _WELCOME_COPY: dict[str, dict[str, Any]] = {
     "es": {
         "text": (
             "¡Hola! Soy **Andromeda**, tu **Asistente Virtual y Guía Maestro**.\n\n"
-            "Estoy conectado a **TODAS las funciones de ANDROMEDA OS (51 herramientas en 28 módulos)**: "
-            "Super Empresas, Research Científico Multi-País, Ciberseguridad + GitHub/Ollama Uncensored, "
+            "Estoy conectado a **TODAS las funciones de ANDROMEDA OS (52 herramientas en 29 módulos)**: "
+            "Super Empresas, Marketplace Certificado Human + A2A, Research Científico Multi-País, Ciberseguridad + GitHub/Ollama Uncensored, "
             "Blood Browser, OpenModel & Ollama, MCP & APIs, Automatizaciones (Cron, Setup HITL, Macros, Swarm, Karpathy), "
             "Vault, Finanzas, Video Studio y cambio de idioma.\n\n"
             "**¿Qué quieres construir o automatizar hoy?**"
         ),
         "replies": [
             "Crear una Super Empresa autónoma",
+            "Explorar Marketplace Certificado (Skills, Bots, Packs)",
             "Iniciar investigación científica multi-país",
-            "Crear equipo de ciberseguridad con GitHub",
             "Configurar automatizaciones y cron 24/7",
         ],
     },
     "en": {
         "text": (
             "Hi! I am **Andromeda**, your **Virtual Assistant and Master Guide**.\n\n"
-            "I am connected to **ALL ANDROMEDA OS features (51 tools across 28 modules)**: "
-            "Super Companies, Multi-Country Scientific Research, Cybersecurity + GitHub/Ollama Uncensored, "
+            "I am connected to **ALL ANDROMEDA OS features (52 tools across 29 modules)**: "
+            "Super Companies, Certified Human + A2A Marketplace, Multi-Country Scientific Research, Cybersecurity + GitHub/Ollama Uncensored, "
             "Blood Browser, OpenModel & Ollama, MCP & APIs, Automations (Cron, Setup HITL, Macros, Swarm, Karpathy), "
             "Vault, Finance, Video Studio, and instant language switching.\n\n"
             "**What would you like to build or automate today?**"
         ),
         "replies": [
             "Create an autonomous Super Company",
+            "Explore Certified Marketplace (Skills, Bots, Packs)",
             "Start multi-country scientific research",
-            "Build a cybersecurity team from GitHub",
             "Set up 24/7 cron & HITL automations",
         ],
     },
     "pt": {
         "text": (
             "Olá! Sou **Andromeda**, sua **Assistente Virtual e Guia Mestre**.\n\n"
-            "Estou conectada a **TODAS as funções do ANDROMEDA OS (51 ferramentas em 28 módulos)**. "
+            "Estou conectada a **TODAS as funções do ANDROMEDA OS (52 ferramentas em 29 módulos)**. "
             "Diga o que deseja criar, pesquisar ou automatizar e eu monto e executo o plano para você."
         ),
         "replies": [
@@ -183,7 +184,7 @@ _WELCOME_COPY: dict[str, dict[str, Any]] = {
     "fr": {
         "text": (
             "Bonjour ! Je suis **Andromeda**, votre **Assistant Virtuel et Guide Maître**.\n\n"
-            "Je suis connecté à **TOUTES les fonctions d'ANDROMEDA OS (51 outils sur 28 modules)**. "
+            "Je suis connecté à **TOUTES les fonctions d'ANDROMEDA OS (52 outils sur 29 modules)**. "
             "Dites-moi ce que vous souhaitez construire, rechercher ou automatiser."
         ),
         "replies": [
@@ -196,7 +197,7 @@ _WELCOME_COPY: dict[str, dict[str, Any]] = {
     "de": {
         "text": (
             "Hallo! Ich bin **Andromeda**, dein **Virtueller Assistent und Master Guide**.\n\n"
-            "Ich bin mit **ALLEN Funktionen von ANDROMEDA OS (51 Tools in 28 Modulen)** verbunden. "
+            "Ich bin mit **ALLEN Funktionen von ANDROMEDA OS (52 Tools in 29 Modulen)** verbunden. "
             "Sag mir einfach, was wir heute bauen oder automatisieren sollen."
         ),
         "replies": [
@@ -209,7 +210,7 @@ _WELCOME_COPY: dict[str, dict[str, Any]] = {
     "zh": {
         "text": (
             "你好！我是 **Andromeda**，你的**虚拟助手与总向导**。\n\n"
-            "我已连接 **ANDROMEDA OS 的全部功能（28 个模块、51 个可执行工具）**。"
+            "我已连接 **ANDROMEDA OS 的全部功能（29 个模块、52 个可执行工具）**。"
             "告诉我你想构建、研究或自动化的任务，我将为你规划并直接执行。"
         ),
         "replies": [
@@ -222,7 +223,7 @@ _WELCOME_COPY: dict[str, dict[str, Any]] = {
     "ja": {
         "text": (
             "こんにちは！**Andromeda**（バーチャルアシスタント＆マスターガイド）です。\n\n"
-            "**ANDROMEDA OS の全機能（28 モジュール・51 ツール）**に接続されています。"
+            "**ANDROMEDA OS の全機能（29 モジュール・52 ツール）**に接続されています。"
             "構築・研究・自動化したい内容を教えてください。"
         ),
         "replies": [
@@ -335,7 +336,7 @@ def reset_guide_state(lang: str | None = None) -> dict[str, Any]:
 
 
 def execute_tool_by_name(tool: str, params: dict[str, Any] | None = None) -> dict[str, Any]:
-    """Dispatch real execution to ANY of the 51 ANDROMEDA OS harness tools."""
+    """Dispatch real execution to ANY of the 52 ANDROMEDA OS harness tools."""
     _aliases = {
         "system_diagnostics": "openmodel_manage",
         "rag_query": "rag_memory",
@@ -344,6 +345,9 @@ def execute_tool_by_name(tool: str, params: dict[str, Any] | None = None) -> dic
         "council_run": "council_debate",
         "skills_learn": "learn_skills",
         "cron_create": "cron_schedule",
+        "marketplace": "marketplace_store",
+        "marketplace_discover": "marketplace_store",
+        "marketplace_install": "marketplace_store",
     }
     raw_t = (tool or "").strip().lower()
     t = _aliases.get(raw_t, raw_t)
@@ -517,10 +521,32 @@ def execute_tool_by_name(tool: str, params: dict[str, Any] | None = None) -> dic
                 summary = f"Hub publish: ok={res.get('ok')}."
             elif act == "resolve":
                 res = resolve_prompt_skills_and_plugins(str(p.get("text") or ""))
-                summary = f"Comandos resueltos: {len(res.get('resolved') or [])}."
+                summary = f"Comandos resueltos: {len(res.get('matched') or [])}."
             else:
                 res = list_hub_items()
                 summary = f"Hub Plugins & Skills: {len(res.get('items') or [])} ítems disponibles."
+        elif t == "marketplace_store":
+            from freefall.marketplace_client import a2a_marketplace_action
+
+            act = str(p.get("action") or ("detail" if p.get("slug") and not p.get("action") else "discover")).lower()
+            res = a2a_marketplace_action(act, p)
+            if act in ("discover", "list", "search", "catalog"):
+                summary = f"Marketplace Certificado: {res.get('count', len(res.get('items') or []))} activos ({res.get('installedCount', 0)} instalados)."
+            elif act == "installed":
+                summary = f"Marketplace instalados localmente: {res.get('count', 0)} activos."
+            elif act == "install":
+                if res.get("ok"):
+                    summary = f"Activo certificado `{res.get('slug')}` ({res.get('assetType')}) instalado. Triggers: {', '.join(res.get('triggers') or [])}."
+                elif res.get("paymentRequired"):
+                    summary = f"Activo de pago `{res.get('slug')}` requiere compra/licencia (HTTP 403). Checkout: {res.get('checkoutUrl')}."
+                else:
+                    summary = f"Error instalando `{p.get('slug', '')}`: {res.get('error', 'error')}."
+            elif act in ("uninstall", "remove"):
+                summary = f"Activo `{res.get('slug')}` desinstalado ({len(res.get('removedPaths') or [])} rutas eliminadas)."
+            elif act in ("checkout", "buy", "purchase"):
+                summary = f"Checkout Stripe seguro generado para `{res.get('slug')}`: {res.get('checkoutUrl') or res.get('error')}."
+            else:
+                summary = f"Detalle del activo Marketplace `{res.get('slug') or p.get('slug', '')}`: ok={res.get('ok')}."
         # --- Models, MCP & Routing ---
         elif t == "openmodel_manage":
             from freefall.openmodel_manager import get_openmodels_status, select_default_model, test_openmodel

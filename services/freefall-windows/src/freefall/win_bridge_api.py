@@ -172,6 +172,14 @@ from freefall.plugins_skills_hub import (
     resolve_prompt_skills_and_plugins,
     uninstall_hub_item,
 )
+from freefall.marketplace_client import (
+    create_marketplace_checkout,
+    fetch_catalog as marketplace_fetch_catalog,
+    get_asset_detail as marketplace_get_asset_detail,
+    install_marketplace_asset,
+    list_installed_assets as marketplace_list_installed,
+    uninstall_marketplace_asset,
+)
 from freefall.andromeda_openclaw_dsh import (
     creator_mode_build_plugin,
     gateway_ingest,
@@ -1263,6 +1271,33 @@ class FreefallWinHandler(BaseHTTPRequestHandler):
         if self.path == "/blood-browser/proxy":
             self._send_json(200, get_blood_proxy_config())
             return
+        if self.path == "/marketplace/catalog" or self.path.startswith("/marketplace/catalog?"):
+            qs_mp = parse_qs(urlparse(self.path).query)
+            mp_res = marketplace_fetch_catalog(
+                asset_type=(qs_mp.get("asset_type") or qs_mp.get("type") or [""])[0],
+                category=(qs_mp.get("category") or [""])[0],
+                pricing=(qs_mp.get("pricing") or [""])[0],
+                q=(qs_mp.get("q") or [""])[0],
+                sort=(qs_mp.get("sort") or ["featured"])[0],
+                buyer_email=(qs_mp.get("buyer_email") or qs_mp.get("email") or [""])[0],
+                license_key=(qs_mp.get("license_key") or [""])[0],
+            )
+            self._send_json(200 if mp_res.get("ok") else int(mp_res.get("statusCode") or 503), mp_res)
+            return
+        if self.path.startswith("/marketplace/asset/"):
+            parsed_mpa = urlparse(self.path)
+            qs_mpa = parse_qs(parsed_mpa.query)
+            mp_slug = urllib.parse.unquote(parsed_mpa.path.split("/marketplace/asset/", 1)[1].strip("/"))
+            mp_det = marketplace_get_asset_detail(
+                slug=mp_slug,
+                buyer_email=(qs_mpa.get("buyer_email") or qs_mpa.get("email") or [""])[0],
+                license_key=(qs_mpa.get("license_key") or [""])[0],
+            )
+            self._send_json(200 if mp_det.get("ok") else int(mp_det.get("statusCode") or 404), mp_det)
+            return
+        if self.path == "/marketplace/installed" or self.path.startswith("/marketplace/installed?"):
+            self._send_json(200, marketplace_list_installed())
+            return
         self._send_json(404, {"ok": False, "error": "Not found"})
 
     def do_POST(self):  # noqa: N802
@@ -2337,6 +2372,31 @@ class FreefallWinHandler(BaseHTTPRequestHandler):
             from freefall.openmodel_manager import disconnect_vllm_server
 
             self._send_json(200, disconnect_vllm_server())
+            return
+        if self.path == "/marketplace/install":
+            mi_res = install_marketplace_asset(
+                slug=str(body.get("slug") or ""),
+                download_token=str(body.get("downloadToken") or body.get("download_token") or body.get("token") or ""),
+                buyer_email=str(body.get("buyerEmail") or body.get("buyer_email") or body.get("email") or ""),
+                license_key=str(body.get("licenseKey") or body.get("license_key") or ""),
+            )
+            mi_code = int(mi_res.get("statusCode") or (200 if mi_res.get("ok") else 400))
+            self._send_json(mi_code, mi_res)
+            return
+        if self.path == "/marketplace/uninstall":
+            mu_res = uninstall_marketplace_asset(str(body.get("slug") or ""))
+            mu_code = int(mu_res.get("statusCode") or (200 if mu_res.get("ok") else 400))
+            self._send_json(mu_code, mu_res)
+            return
+        if self.path == "/marketplace/checkout":
+            mc_res = create_marketplace_checkout(
+                slug=str(body.get("slug") or ""),
+                buyer_email=str(body.get("buyerEmail") or body.get("buyer_email") or body.get("email") or ""),
+                buyer_name=str(body.get("buyerName") or body.get("buyer_name") or body.get("name") or ""),
+                license_key=str(body.get("licenseKey") or body.get("license_key") or ""),
+            )
+            mc_code = int(mc_res.get("statusCode") or (200 if mc_res.get("ok") else 400))
+            self._send_json(mc_code, mc_res)
             return
         self._send_json(404, {"ok": False, "error": "Not found"})
 

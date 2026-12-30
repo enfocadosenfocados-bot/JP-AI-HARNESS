@@ -881,6 +881,38 @@ ANDROMEDA_MCP_TOOLS: list[dict[str, Any]] = [
         "description": "Consulta el estado de la cola paralela persistente multi-agente (SQLite WAL).",
         "inputSchema": {"type": "object", "properties": {}},
     },
+    {
+        "name": "andromeda_marketplace_discover",
+        "description": "Descubre e inspecciona activos certificados del Marketplace Human + A2A de ANDROMEDA OS (skill, plugin, super_company, bot, cybersecurity, research_lab, playbook) con score SAST, guía paso a paso y triggers / y @.",
+        "inputSchema": {
+            "type": "object",
+            "properties": {
+                "slug": {"type": "string", "description": "Opcional: slug exacto para obtener detalle completo, guía paso a paso y A2A Agent Card"},
+                "asset_type": {"type": "string", "enum": ["", "skill", "plugin", "super_company", "bot", "cybersecurity", "research_lab", "playbook"]},
+                "category": {"type": "string"},
+                "pricing": {"type": "string", "enum": ["", "free", "paid", "installed"]},
+                "q": {"type": "string", "description": "Búsqueda por texto"},
+                "sort": {"type": "string", "enum": ["featured", "installs", "rating", "newest"]},
+                "buyer_email": {"type": "string"},
+            },
+        },
+    },
+    {
+        "name": "andromeda_marketplace_install",
+        "description": "Instala (o desinstala / solicita checkout HITL) un activo certificado del Marketplace de ANDROMEDA OS verificando SHA-256 y firma digital; nunca evade pagos (devuelve 403 + checkoutUrl si es de pago sin licencia).",
+        "inputSchema": {
+            "type": "object",
+            "properties": {
+                "slug": {"type": "string", "description": "Slug del activo certificado a instalar"},
+                "action": {"type": "string", "enum": ["install", "installed", "uninstall", "checkout"], "default": "install"},
+                "download_token": {"type": "string", "description": "Token de descarga de compra verificada (opcional)"},
+                "buyer_email": {"type": "string", "description": "Email del comprador para validar entitlement o generar checkout"},
+                "buyer_name": {"type": "string"},
+                "license_key": {"type": "string", "description": "Licencia ANDR-... opcional"},
+            },
+            "required": ["slug"],
+        },
+    },
 ]
 
 
@@ -931,6 +963,16 @@ def _execute_andromeda_mcp_tool(name: str, args: dict[str, Any]) -> Any:
         from freefall.persistent_swarm_queue import get_swarm_queue_status
 
         return get_swarm_queue_status()
+    if name == "andromeda_marketplace_discover":
+        from freefall.marketplace_client import a2a_marketplace_action
+
+        act = "detail" if str(args.get("slug") or "").strip() else "discover"
+        return a2a_marketplace_action(act, args)
+    if name == "andromeda_marketplace_install":
+        from freefall.marketplace_client import a2a_marketplace_action
+
+        act = str(args.get("action") or "install").strip().lower()
+        return a2a_marketplace_action(act, args)
     raise ValueError(f"Tool MCP desconocida: {name}")
 
 
@@ -1097,6 +1139,12 @@ def get_openapi_spec(base_url: str = "http://127.0.0.1:4849") -> dict[str, Any]:
             "/api-keys": {"get": {"summary": "List external API keys"}},
             "/api-keys/create": {"post": {"summary": "Create ANDR-API-... key"}},
             "/api-keys/revoke": {"post": {"summary": "Revoke an API key"}},
+            "/marketplace/catalog": {"get": {"summary": "List certified Human + A2A Marketplace assets"}},
+            "/marketplace/asset/{slug}": {"get": {"summary": "Get certified asset details, step-by-step guide, and A2A card"}},
+            "/marketplace/installed": {"get": {"summary": "List locally installed certified Marketplace assets"}},
+            "/marketplace/install": {"post": {"summary": "Verify and install a certified Marketplace asset"}},
+            "/marketplace/uninstall": {"post": {"summary": "Uninstall a Marketplace asset cleanly"}},
+            "/marketplace/checkout": {"post": {"summary": "Create a Stripe Checkout session for a paid Marketplace asset"}},
         },
     }
 
