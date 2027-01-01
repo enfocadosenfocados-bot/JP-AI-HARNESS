@@ -20,11 +20,11 @@ SUPPORTED_LANGS = ("es", "en", "pt", "fr", "de", "zh", "ja")
 UI_STRINGS: dict[str, dict[str, str]] = {
     "es": {
         "title": "Guía Práctica de ANDROMEDA OS",
-        "subtitle": "Manual paso a paso con ejemplos reales para las 51 herramientas, 9 comandos slash y todos los módulos",
+        "subtitle": "Manual paso a paso con ejemplos reales para las 55 herramientas, 9 comandos slash y todos los módulos",
         "searchPlaceholder": "Buscar módulo, comando /slash, herramienta o pregunta FAQ...",
         "allSections": "Todas las secciones",
         "faqTab": "FAQ (10)",
-        "toolsTab": "51 Herramientas",
+        "toolsTab": "55 Herramientas",
         "stepsLabel": "Cómo usarlo paso a paso",
         "examplesLabel": "Ejemplos reales (copiar y pegar)",
         "expectedLabel": "Resultado esperado",
@@ -38,15 +38,15 @@ UI_STRINGS: dict[str, dict[str, str]] = {
         "noResults": "No se encontraron coincidencias para tu búsqueda.",
         "slashBadge": "9 Comandos Power Slash",
         "faqTitle": "Preguntas Frecuentes y Solución de Problemas (FAQ)",
-        "toolsTitle": "Índice de las 51 Herramientas del Guía Maestro Omni",
+        "toolsTitle": "Índice de las 55 Herramientas del Guía Maestro Omni",
     },
     "en": {
         "title": "ANDROMEDA OS Practical Guide",
-        "subtitle": "Step-by-step handbook with real-world examples for all 51 tools, 9 slash commands, and every module",
+        "subtitle": "Step-by-step handbook with real-world examples for all 55 tools, 9 slash commands, and every module",
         "searchPlaceholder": "Search module, /slash command, tool, or FAQ...",
         "allSections": "All sections",
         "faqTab": "FAQ (10)",
-        "toolsTab": "51 Tools",
+        "toolsTab": "55 Tools",
         "stepsLabel": "Step-by-step workflow",
         "examplesLabel": "Real examples (copy & paste)",
         "expectedLabel": "Expected output",
@@ -60,15 +60,15 @@ UI_STRINGS: dict[str, dict[str, str]] = {
         "noResults": "No matching sections or FAQs found.",
         "slashBadge": "9 Power Slash Commands",
         "faqTitle": "Frequently Asked Questions & Troubleshooting (FAQ)",
-        "toolsTitle": "Master Guide Omni — 51 Connected Tools Index",
+        "toolsTitle": "Master Guide Omni — 55 Connected Tools Index",
     },
     "pt": {
         "title": "Guia Prático do ANDROMEDA OS",
-        "subtitle": "Manual passo a passo com exemplos reais para as 51 ferramentas, 9 comandos slash e todos os módulos",
+        "subtitle": "Manual passo a passo com exemplos reais para as 55 ferramentas, 9 comandos slash e todos os módulos",
         "searchPlaceholder": "Pesquisar módulo, comando /slash, ferramenta ou FAQ...",
         "allSections": "Todas as seções",
         "faqTab": "FAQ (10)",
-        "toolsTab": "51 Ferramentas",
+        "toolsTab": "55 Ferramentas",
         "stepsLabel": "Como usar passo a passo",
         "examplesLabel": "Exemplos reais (copiar e colar)",
         "expectedLabel": "Resultado esperado",
@@ -82,15 +82,15 @@ UI_STRINGS: dict[str, dict[str, str]] = {
         "noResults": "Nenhum resultado encontrado para sua busca.",
         "slashBadge": "9 Comandos Power Slash",
         "faqTitle": "Perguntas Frequentes e Solução de Problemas (FAQ)",
-        "toolsTitle": "Índice das 51 Ferramentas do Guia Mestre Omni",
+        "toolsTitle": "Índice das 55 Ferramentas do Guia Mestre Omni",
     },
     "fr": {
         "title": "Guide Pratique ANDROMEDA OS",
-        "subtitle": "Manuel étape par étape avec exemples concrets pour les 51 outils, 9 commandes slash et tous les modules",
+        "subtitle": "Manuel étape par étape avec exemples concrets pour les 55 outils, 9 commandes slash et tous les modules",
         "searchPlaceholder": "Rechercher un module, une commande /slash, un outil ou la FAQ...",
         "allSections": "Toutes les sections",
         "faqTab": "FAQ (10)",
-        "toolsTab": "51 Outils",
+        "toolsTab": "55 Outils",
         "stepsLabel": "Mode d'emploi étape par étape",
         "examplesLabel": "Exemples réels (copier-coller)",
         "expectedLabel": "Résultat attendu",
@@ -104,15 +104,15 @@ UI_STRINGS: dict[str, dict[str, str]] = {
         "noResults": "Aucun résultat trouvé pour votre recherche.",
         "slashBadge": "9 Commandes Power Slash",
         "faqTitle": "Foire aux Questions et Dépannage (FAQ)",
-        "toolsTitle": "Index des 51 Outils du Guide Maître Omni",
+        "toolsTitle": "Index des 55 Outils du Guide Maître Omni",
     },
     "de": {
         "title": "ANDROMEDA OS Praxisleitfaden",
-        "subtitle": "Schritt-für-Schritt-Handbuch mit Praxisbeispielen für alle 51 Werkzeuge, 9 Slash-Befehle und Module",
+        "subtitle": "Schritt-für-Schritt-Handbuch mit Praxisbeispielen für alle 55 Werkzeuge, 9 Slash-Befehle und Module",
         "searchPlaceholder": "Modul, /slash-Befehl, Werkzeug oder FAQ suchen...",
         "allSections": "Alle Abschnitte",
         "faqTab": "FAQ (10)",
-        "toolsTab": "51 Werkzeuge",
+        "toolsTab": "55 Werkzeuge",
         "stepsLabel": "Schritt-für-Schritt-Anleitung",
         "examplesLabel": "Praxisbeispiele (Kopieren & Einfügen)",
         "expectedLabel": "Erwartetes Ergebnis",
@@ -126,15 +126,15 @@ UI_STRINGS: dict[str, dict[str, str]] = {
         "noResults": "Keine Treffer für Ihre Suche gefunden.",
         "slashBadge": "9 Power-Slash-Befehle",
         "faqTitle": "Häufig gestellte Fragen & Fehlerbehebung (FAQ)",
-        "toolsTitle": "Übersicht der 51 Master-Guide-Werkzeuge",
+        "toolsTitle": "Übersicht der 55 Master-Guide-Werkzeuge",
     },
     "zh": {
         "title": "ANDROMEDA OS 实用指南",
-        "subtitle": "包含 51 个工具、9 个斜杠命令及全部模块的逐步实战手册与真实示例",
+        "subtitle": "包含 55 个工具、9 个斜杠命令及全部模块的逐步实战手册与真实示例",
         "searchPlaceholder": "搜索模块、/slash 命令、工具或常见问题...",
         "allSections": "全部章节",
         "faqTab": "常见问题 (10)",
-        "toolsTab": "51 个工具",
+        "toolsTab": "55 个工具",
         "stepsLabel": "操作步骤",
         "examplesLabel": "实战示例（一键复制）",
         "expectedLabel": "预期结果",
@@ -148,15 +148,15 @@ UI_STRINGS: dict[str, dict[str, str]] = {
         "noResults": "未找到匹配的内容。",
         "slashBadge": "9 个强力斜杠命令",
         "faqTitle": "常见问题与故障排除 (FAQ)",
-        "toolsTitle": "大师指南 Omni 全部 51 个工具索引",
+        "toolsTitle": "大师指南 Omni 全部 55 个工具索引",
     },
     "ja": {
         "title": "ANDROMEDA OS 実践ガイド",
-        "subtitle": "51個のツール、9個のスラッシュコマンド、全モジュールの手順と実践例を網羅した公式ハンドブック",
+        "subtitle": "55個のツール、9個のスラッシュコマンド、全モジュールの手順と実践例を網羅した公式ハンドブック",
         "searchPlaceholder": "モジュール、/slashコマンド、ツール、FAQを検索...",
         "allSections": "すべての章",
         "faqTab": "FAQ (10)",
-        "toolsTab": "51ツール",
+        "toolsTab": "55ツール",
         "stepsLabel": "ステップバイステップ手順",
         "examplesLabel": "実践例（コピー＆ペースト）",
         "expectedLabel": "期待される結果",
@@ -170,7 +170,7 @@ UI_STRINGS: dict[str, dict[str, str]] = {
         "noResults": "一致する項目が見つかりませんでした。",
         "slashBadge": "9個のパワースラッシュコマンド",
         "faqTitle": "よくある質問とトラブルシューティング (FAQ)",
-        "toolsTitle": "マスターガイド Omni 全51ツール一覧",
+        "toolsTitle": "マスターガイド Omni 全55ツール一覧",
     },
 }
 
@@ -188,7 +188,7 @@ FAQS_I18N: dict[str, list[dict[str, str]]] = {
         },
         {
             "q": "3. En Linux el .AppImage no abre al hacer doble clic.",
-            "a": "Ejecuta chmod +x ANDROMEDA-OS-2.1.5.AppImage && ./ANDROMEDA-OS-2.1.5.AppImage. Si falta FUSE, instala libfuse2t64 (Ubuntu 24.04) o ejecuta con --appimage-extract-and-run.",
+            "a": "Ejecuta chmod +x ANDROMEDA-OS-2.1.6.AppImage && ./ANDROMEDA-OS-2.1.6.AppImage. Si falta FUSE, instala libfuse2t64 (Ubuntu 24.04) o ejecuta con --appimage-extract-and-run.",
         },
         {
             "q": "4. No me llegó el correo con mi licencia ANDR-... o el Magic Link.",
@@ -230,7 +230,7 @@ FAQS_I18N: dict[str, list[dict[str, str]]] = {
         },
         {
             "q": "3. On Linux, the .AppImage does not launch on double-click.",
-            "a": "Run chmod +x ANDROMEDA-OS-2.1.5.AppImage && ./ANDROMEDA-OS-2.1.5.AppImage. If FUSE is missing, install libfuse2t64 (Ubuntu 24.04) or launch with --appimage-extract-and-run.",
+            "a": "Run chmod +x ANDROMEDA-OS-2.1.6.AppImage && ./ANDROMEDA-OS-2.1.6.AppImage. If FUSE is missing, install libfuse2t64 (Ubuntu 24.04) or launch with --appimage-extract-and-run.",
         },
         {
             "q": "4. I did not receive the email with my ANDR-... license or Magic Link.",
@@ -272,7 +272,7 @@ FAQS_I18N: dict[str, list[dict[str, str]]] = {
         },
         {
             "q": "3. No Linux o .AppImage não abre com clique duplo.",
-            "a": "Execute chmod +x ANDROMEDA-OS-2.1.5.AppImage && ./ANDROMEDA-OS-2.1.5.AppImage. Se faltar FUSE, instale libfuse2t64 (Ubuntu 24.04) ou use --appimage-extract-and-run.",
+            "a": "Execute chmod +x ANDROMEDA-OS-2.1.6.AppImage && ./ANDROMEDA-OS-2.1.6.AppImage. Se faltar FUSE, instale libfuse2t64 (Ubuntu 24.04) ou use --appimage-extract-and-run.",
         },
         {
             "q": "4. Não recebi o e-mail com minha licença ANDR-... ou o Magic Link.",
@@ -314,7 +314,7 @@ FAQS_I18N: dict[str, list[dict[str, str]]] = {
         },
         {
             "q": "3. Sous Linux, le .AppImage ne s'ouvre pas au double-clic.",
-            "a": "Exécutez chmod +x ANDROMEDA-OS-2.1.5.AppImage && ./ANDROMEDA-OS-2.1.5.AppImage. Si FUSE manque, installez libfuse2t64 ou ajoutez --appimage-extract-and-run.",
+            "a": "Exécutez chmod +x ANDROMEDA-OS-2.1.6.AppImage && ./ANDROMEDA-OS-2.1.6.AppImage. Si FUSE manque, installez libfuse2t64 ou ajoutez --appimage-extract-and-run.",
         },
         {
             "q": "4. Je n'ai pas reçu l'e-mail avec ma licence ANDR-... ou le Magic Link.",
@@ -356,7 +356,7 @@ FAQS_I18N: dict[str, list[dict[str, str]]] = {
         },
         {
             "q": "3. Unter Linux startet das .AppImage nicht per Doppelklick.",
-            "a": "Führen Sie chmod +x ANDROMEDA-OS-2.1.5.AppImage && ./ANDROMEDA-OS-2.1.5.AppImage aus. Falls FUSE fehlt, installieren Sie libfuse2t64 oder nutzen Sie --appimage-extract-and-run.",
+            "a": "Führen Sie chmod +x ANDROMEDA-OS-2.1.6.AppImage && ./ANDROMEDA-OS-2.1.6.AppImage aus. Falls FUSE fehlt, installieren Sie libfuse2t64 oder nutzen Sie --appimage-extract-and-run.",
         },
         {
             "q": "4. Ich habe keine E-Mail mit meiner ANDR-...-Lizenz oder dem Magic Link erhalten.",
@@ -398,7 +398,7 @@ FAQS_I18N: dict[str, list[dict[str, str]]] = {
         },
         {
             "q": "3. Linux 上双击 .AppImage 无法启动。",
-            "a": "运行 chmod +x ANDROMEDA-OS-2.1.5.AppImage && ./ANDROMEDA-OS-2.1.5.AppImage。若缺少 FUSE，请安装 libfuse2t64 或附加 --appimage-extract-and-run。",
+            "a": "运行 chmod +x ANDROMEDA-OS-2.1.6.AppImage && ./ANDROMEDA-OS-2.1.6.AppImage。若缺少 FUSE，请安装 libfuse2t64 或附加 --appimage-extract-and-run。",
         },
         {
             "q": "4. 没有收到包含 ANDR-... 许可证或 Magic Link 的邮件。",
@@ -440,7 +440,7 @@ FAQS_I18N: dict[str, list[dict[str, str]]] = {
         },
         {
             "q": "3. Linux で .AppImage をダブルクリックしても起動しません。",
-            "a": "chmod +x ANDROMEDA-OS-2.1.5.AppImage && ./ANDROMEDA-OS-2.1.5.AppImage を実行してください。FUSE がない場合は libfuse2t64 を導入するか --appimage-extract-and-run を付けて起動します。",
+            "a": "chmod +x ANDROMEDA-OS-2.1.6.AppImage && ./ANDROMEDA-OS-2.1.6.AppImage を実行してください。FUSE がない場合は libfuse2t64 を導入するか --appimage-extract-and-run を付けて起動します。",
         },
         {
             "q": "4. ANDR-... ライセンスや Magic Link のメールが届きません。",
@@ -506,8 +506,8 @@ def _build_sections_es() -> list[dict[str, Any]]:
             "id": "master-guide",
             "badge": "02",
             "tabId": "guide",
-            "title": "Guía Maestro Omni (51 Herramientas), Mascota Flotante e Idiomas",
-            "summary": "Un solo chat (y la mascota flotante en la esquina inferior) conectado a las 51 herramientas del harness con streaming SSE y cambio de idioma en 1 clic.",
+            "title": "Guía Maestro Omni (55 Herramientas), Mascota Flotante e Idiomas",
+            "summary": "Un solo chat (y la mascota flotante en la esquina inferior) conectado a las 55 herramientas del harness con streaming SSE y cambio de idioma en 1 clic.",
             "steps": [
                 "Haz clic en Guía Maestro en la barra superior o abre la mascota flotante Andromeda.",
                 "Cambia el idioma en la esquina superior derecha (ES / EN / PT / FR / DE / ZH / JA): toda la interfaz, el Guía Maestro y esta Guía Práctica cambian automáticamente.",
@@ -779,6 +779,70 @@ def _build_sections_es() -> list[dict[str, Any]]:
             ],
             "proTip": "Consulta la pestaña FAQ (10) de esta misma guía ante cualquier duda sobre SmartScreen, macOS, Linux, licencias o Cloud Auto-Sleep.",
         },
+        {
+            "id": "marketplace-certified",
+            "badge": "13",
+            "tabId": "marketplace",
+            "title": "Marketplace Certificado (Humanos + Agent-to-Agent · 70/30)",
+            "summary": "Adquiere, instala en 1 clic e invoca con / y @ los 14 activos oficiales (6 gratis, 8 de pago único), o publica tus propios desarrollos y cobra el 70% en tu Wallet.",
+            "steps": [
+                "Abre la pestaña Marketplace en la barra superior o visita https://andromeda-os.com/marketplace.",
+                "Filtra por tipo (Skills, Plugins, Super Empresas, Bots, Ciberseguridad, Research Labs, Playbooks) y por Gratis o Pago Único.",
+                "Pulsa Instalar en 1 clic en activos gratuitos o comprados: el harness verifica SHA-256 + firma digital HMAC-SHA256 antes de escribir archivos.",
+                "Invoca cualquier activo instalado en Guía Maestro, Popup Flotante o Móvil PWA usando su /comando o @trigger.",
+                "Si eres Developer: regístrate en https://andromeda-os.com/creator, supera la revisión manual y escáner SAST, y cobra el 70% (comisión Stripe incluida en el 70%) con retiros ≥ $50 por PayPal, Transferencia Bancaria, USDC o USDT.",
+            ],
+            "examples": [
+                {
+                    "title": "Instalar y usar un activo gratuito (Sales Closer Skill)",
+                    "command": "Marketplace → b2b-sales-closer → Instalar en 1 clic → Guía Maestro: /b2b-closer redacta secuencia cold email B2B",
+                    "expected": "Skill verificada e instalada en segundos; se resuelve automáticamente con /b2b-closer o @b2b-closer.",
+                },
+                {
+                    "title": "Adquirir una Super Empresa completa (Pago Único)",
+                    "command": "https://andromeda-os.com/marketplace/super-clinica-whatsapp → Comprar ($99 Pago Único) → Instalar en Harness",
+                    "expected": "Entrega inmediata del token de descarga firmado; instala organigrama, bots y guías de uso en 1 clic.",
+                },
+                {
+                    "title": "Descubrimiento Agent-to-Agent (A2A) y MCP",
+                    "command": "GET https://andromeda-os.com/.well-known/andromeda-marketplace.json  ·  MCP: andromeda_marketplace_discover",
+                    "expected": "Catálogo estructurado legible por agentes IA para descubrir e instalar herramientas certificadas sin evadir pagos.",
+                },
+            ],
+            "proTip": "Todos los ingresos del Marketplace tienen hold anti-contracargo de 14 días (pending → available). El mínimo de retiro es $50 USD.",
+        },
+        {
+            "id": "app-factory-suite",
+            "badge": "14",
+            "tabId": "app-factory",
+            "title": "Creación de Apps (App Factory), Agentes Móviles, Motion Studio y Outcome Engine",
+            "summary": "Detecta apps rentables en EE. UU./Europa/Asia/LATAM, mina dolores en foros, calcula Unit Economics por meta $/mes, genera apps reales, pruébalas en celular y escala con Super Empresas.",
+            "steps": [
+                "Abre Creación de Apps en la barra superior (o pide al Guía Maestro / Popup Flotante ejecutar app_factory).",
+                "En Radar Global & Arbitraje, elige regiones (US, EU, ASIA, CN, JP, LATAM), activa Filter mega-publishers y pulsa Escanear Apps Ganadoras (o importa CSV/JSON de 22 fuentes).",
+                "Usa Dolores en Foros (Hacker News, GitHub, Reddit) o Meta de Ganancias ($/mes y $/año) para validar la oportunidad antes de programar.",
+                "En Fábrica & Apps Listas, elige stack (Expo React Native, Andromeda iOS Native Builder Swift/SwiftUI, Flutter o PWA), genera el proyecto real e inyecta APIs desde Andromeda Open APIs Directory.",
+                "Genera el plan QA en Andromeda Mobile Agents, el anuncio vertical en Andromeda Motion Studio (MP4 real), y pulsa Lanzar Super Empresa + Outcome Engine para optimizar semana a semana.",
+            ],
+            "examples": [
+                {
+                    "title": "Arbitraje legal Asia/EE. UU. → LATAM",
+                    "command": "Creación de Apps → Radar Global (CN, JP, US) → Escanear → Adapt → LATAM",
+                    "expected": "Blueprint 100% original (nueva marca, 5 brechas 1★ a superar, monetización y localización) listo para pasar al builder.",
+                },
+                {
+                    "title": "Calcular qué app crear para $5,000/mes",
+                    "command": "Meta de Ganancias → Monthly goal: 5000 · Budget: 500 · Market: US & LATAM → Calcular Plan Financiero",
+                    "expected": "Unit Economics exactos (173 usuarios a $29/mes, LTV $527.27, CAC máx $175.76) + 3 apps recomendadas + roadmap 90 días.",
+                },
+                {
+                    "title": "Explorar los 3 ejemplos ya construidos y Outcome Engine",
+                    "command": "Fábrica & Apps Listas → finflow-latam (Swift/iOS + MP4 real) · dentalsync-pocket (Expo) · pulsehabits-web (PWA)",
+                    "expected": "Archivos reales en disco, planes QA 6/6, metas MRR activas y botón Plan Next Sprint usando Memoria Episódica.",
+                },
+            ],
+            "proTip": "Andromeda API Synthesizer oculta automáticamente cookies, tokens, Authorization y contraseñas ([REDACTED_BY_ANDROMEDA]) al convertir sitios en clientes TS/Python o tools MCP.",
+        },
     ]
 
 
@@ -814,8 +878,8 @@ def _build_sections_en() -> list[dict[str, Any]]:
             "id": "master-guide",
             "badge": "02",
             "tabId": "guide",
-            "title": "Master Guide Omni (51 Tools), Floating Mascot & Languages",
-            "summary": "One natural-language chat (plus the floating Andromeda assistant) wired to all 51 tools with SSE streaming and 1-click language switching.",
+            "title": "Master Guide Omni (55 Tools), Floating Mascot & Languages",
+            "summary": "One natural-language chat (plus the floating Andromeda assistant) wired to all 55 tools with SSE streaming and 1-click language switching.",
             "steps": [
                 "Click Master Guide in the top bar or open the floating Andromeda mascot in the bottom-right corner.",
                 "Switch languages anytime in the top-right selector (ES / EN / PT / FR / DE / ZH / JA): UI, Master Guide, and this Practical Guide update immediately.",
@@ -1087,6 +1151,70 @@ def _build_sections_en() -> list[dict[str, Any]]:
             ],
             "proTip": "Check the FAQ (10) tab right here anytime you need quick help with SmartScreen, macOS, Linux, seats, or Cloud Auto-Sleep.",
         },
+        {
+            "id": "marketplace-certified",
+            "badge": "13",
+            "tabId": "marketplace",
+            "title": "Certified Marketplace (Human + Agent-to-Agent · 70/30)",
+            "summary": "Discover, install in 1 click, and invoke via / and @ all 14 official assets (6 free, 8 one-time paid), or publish your own and earn 70% in your Wallet.",
+            "steps": [
+                "Open the Marketplace tab in the top bar or visit https://andromeda-os.com/marketplace.",
+                "Filter by category (Skills, Plugins, Super Companies, Bots, Cybersecurity, Research Labs, Playbooks) and Free vs One-Time Paid.",
+                "Click 1-Click Install: the harness verifies canonical SHA-256 + HMAC-SHA256 certification signature before writing any file.",
+                "Invoke installed assets inside Master Guide, Floating Mascot, or Mobile PWA using /command or @trigger.",
+                "Creators: register at https://andromeda-os.com/creator, pass manual certification + SAST scan, and withdraw 70% share (Stripe fee deducted from 70%) via PayPal, Bank Transfer, USDC, or USDT ($50 minimum).",
+            ],
+            "examples": [
+                {
+                    "title": "Install & invoke a free certified Skill",
+                    "command": "Marketplace → b2b-sales-closer → 1-Click Install → Master Guide: /b2b-closer draft a B2B cold email sequence",
+                    "expected": "Verified skill installed in seconds; automatically resolved by /b2b-closer and @b2b-closer.",
+                },
+                {
+                    "title": "Purchase a turnkey Super Company (One-Time)",
+                    "command": "https://andromeda-os.com/marketplace/super-clinica-whatsapp → Buy ($99 One-Time) → Install in Harness",
+                    "expected": "Instant signed download token delivering full bot org chart, skills, and step-by-step guide.",
+                },
+                {
+                    "title": "Agent-to-Agent (A2A) Discovery & MCP",
+                    "command": "GET https://andromeda-os.com/.well-known/andromeda-marketplace.json  ·  MCP: andromeda_marketplace_discover",
+                    "expected": "Machine-readable catalog for AI agents to discover and install certified assets safely.",
+                },
+            ],
+            "proTip": "All Marketplace sales carry a 14-day anti-chargeback hold (pending → available). Minimum payout is $50 USD.",
+        },
+        {
+            "id": "app-factory-suite",
+            "badge": "14",
+            "tabId": "app-factory",
+            "title": "App Factory, Mobile Agents, Motion Studio & Outcome Engine",
+            "summary": "Scan winning apps across US/EU/Asia/LATAM, mine forum pain points, model Unit Economics from your $/month goal, scaffold real projects, QA on mobile, and scale with Super Companies.",
+            "steps": [
+                "Open App Factory in the top bar (or ask Master Guide / Floating Mascot to invoke app_factory).",
+                "In Global Radar & Arbitrage pick regions (US, EU, ASIA, CN, JP, LATAM), keep mega-publisher filter on, and scan live charts (or import CSV/JSON from 22 intelligence sources).",
+                "Validate demand using Forum Pain Points (Hacker News, GitHub, Reddit) or Revenue Goal Architect ($/month & $/year).",
+                "In Builder & Ready Apps pick a stack (Expo React Native, Andromeda iOS Native Builder Swift/SwiftUI, Flutter, or PWA) and attach APIs from Andromeda Open APIs Directory.",
+                "Create a QA plan with Andromeda Mobile Agents, build a vertical ad scene in Andromeda Motion Studio (real MP4), and launch Super Company + Outcome Engine.",
+            ],
+            "examples": [
+                {
+                    "title": "Cross-market differentiation (Asia/US → LATAM)",
+                    "command": "App Factory → Global Radar (CN, JP, US) → Scan → Adapt → LATAM",
+                    "expected": "Original differentiation blueprint (new brand, 5 one-star gaps to beat, pricing & localization).",
+                },
+                {
+                    "title": "Reverse-engineer a $5,000/mo app plan",
+                    "command": "Revenue Goal → Monthly goal: 5000 · Budget: 500 · Market: US & LATAM → Calculate Revenue Plan",
+                    "expected": "Exact Unit Economics (173 users at $29/mo, $527.27 LTV, $175.76 max CAC) + 3 app concepts + 90-day roadmap.",
+                },
+                {
+                    "title": "Inspect 3 ready showcase apps & Outcome Engine",
+                    "command": "Builder & Ready Apps → finflow-latam (Swift/iOS + real MP4) · dentalsync-pocket (Expo) · pulsehabits-web (PWA)",
+                    "expected": "Real scaffolded codebases, 6/6 QA plans, active MRR outcomes, and Next Sprint planner synced with Episodic Memory.",
+                },
+            ],
+            "proTip": "Andromeda API Synthesizer automatically redacts cookies, tokens, Authorization headers, and passwords ([REDACTED_BY_ANDROMEDA]) when generating TS/Python clients or MCP tools.",
+        },
     ]
 
 
@@ -1101,7 +1229,7 @@ def _build_sections_localized(lang: str) -> list[dict[str, Any]]:
     translations: dict[str, dict[str, tuple[str, str]]] = {
         "pt": {
             "onboarding": ("Início Rápido, Planos, Cloud 24/7 e App Móvel PWA", "Ative sua licença ANDR-..., instale no Windows/macOS/Linux, lance o Cloud 24/7 em 1 clique e conecte o App Móvel com voz."),
-            "master-guide": ("Guia Mestre Omni (51 Ferramentas), Mascote e Idiomas", "Um único chat (e a mascote flutuante) conectado às 51 ferramentas com streaming SSE e troca de idioma em 1 clique."),
+            "master-guide": ("Guia Mestre Omni (55 Ferramentas), Mascote e Idiomas", "Um único chat (e a mascote flutuante) conectado às 55 ferramentas com streaming SSE e troca de idioma em 1 clique."),
             "slash-commands": ("Os 9 Comandos Power Slash (/grill-me … /swarm-scale)", "Atalhos de engenharia e negócios disponíveis no Guia Mestre e na barra móvel PWA."),
             "multi-agent": ("Enxame 6 Etapas, Org & Swarm, Git Worktrees e Karpathy Loop", "Coordene equipes paralelas sem retrabalho, isole cada agente em sua branch Git e otimize com Keep/Rollback."),
             "companies-hub": ("Super Empresas, Bots, Pesquisa Multilíngue e Skills Hub", "Crie empresas autônomas pesquisando em 7 idiomas e invoque skills com / e @."),
@@ -1115,7 +1243,7 @@ def _build_sections_localized(lang: str) -> list[dict[str, Any]]:
         },
         "fr": {
             "onboarding": ("Démarrage Rapide, Offres, Cloud 24/7 et PWA Mobile Vocale", "Activez votre licence ANDR-..., installez sur Windows/macOS/Linux, lancez Cloud 24/7 en 1 clic et associez la PWA Mobile."),
-            "master-guide": ("Guide Maître Omni (51 Outils), Mascotte Flottante et Langues", "Un chat unique (et la mascotte flottante) connecté aux 51 outils avec streaming SSE et changement de langue en 1 clic."),
+            "master-guide": ("Guide Maître Omni (55 Outils), Mascotte Flottante et Langues", "Un chat unique (et la mascotte flottante) connecté aux 55 outils avec streaming SSE et changement de langue en 1 clic."),
             "slash-commands": ("Les 9 Commandes Power Slash (/grill-me … /swarm-scale)", "Workflows avancés disponibles dans le Guide Maître et la barre mobile PWA."),
             "multi-agent": ("Essaim 6 Étapes, Org & Swarm, Git Worktrees et Karpathy Loop", "Coordonnez des équipes parallèles sans doublons, isolez chaque agent sur sa branche Git et optimisez en Keep/Rollback."),
             "companies-hub": ("Super Entreprises, Bots, Recherche Multilingue et Skills Hub", "Créez des entreprises autonomes en explorant 7 langues et appelez vos skills avec / et @."),
@@ -1129,7 +1257,7 @@ def _build_sections_localized(lang: str) -> list[dict[str, Any]]:
         },
         "de": {
             "onboarding": ("Schnellstart, Tarife, 24/7 Cloud & Mobile Voice PWA", "Lizenz ANDR-... aktivieren, auf Windows/macOS/Linux installieren, 24/7 Cloud mit 1 Klick starten und Mobile PWA koppeln."),
-            "master-guide": ("Master Guide Omni (51 Werkzeuge), Maskottchen & Sprachen", "Ein Chat (plus schwebendes Maskottchen) für alle 51 Werkzeuge mit SSE-Streaming und 1-Klick-Sprachwechsel."),
+            "master-guide": ("Master Guide Omni (55 Werkzeuge), Maskottchen & Sprachen", "Ein Chat (plus schwebendes Maskottchen) für alle 55 Werkzeuge mit SSE-Streaming und 1-Klick-Sprachwechsel."),
             "slash-commands": ("Alle 9 Power-Slash-Befehle (/grill-me … /swarm-scale)", "Leistungsstarke Workflows im Master Guide und in der mobilen PWA-Leiste."),
             "multi-agent": ("6-Stufen-Swarm, Org & Swarm, Git Worktrees & Karpathy Loop", "Parallele Teams ohne Doppelarbeit, isolierte Git-Branches pro Agent und Keep/Rollback-Optimierung."),
             "companies-hub": ("Super-Unternehmen, Bots, Mehrsprachige Web-Recherche & Skills Hub", "Autonome Unternehmen mit 7-Sprachen-Recherche aufbauen und Skills per / oder @ aufrufen."),
@@ -1143,7 +1271,7 @@ def _build_sections_localized(lang: str) -> list[dict[str, Any]]:
         },
         "zh": {
             "onboarding": ("快速入门、套餐、24/7 云端与移动语音 PWA", "激活 ANDR-... 许可证、安装 Windows/macOS/Linux 客户端、一键启动隔离的 24/7 Cloud 实例并配对移动语音 PWA。"),
-            "master-guide": ("大师指南 Omni（51 个工具）、悬浮助手与多语言切换", "一个自然语言对话（及右下角悬浮助手）直连全部 51 个工具，支持 SSE 流式输出和一键切换 7 种语言。"),
+            "master-guide": ("大师指南 Omni（55 个工具）、悬浮助手与多语言切换", "一个自然语言对话（及右下角悬浮助手）直连全部 55 个工具，支持 SSE 流式输出和一键切换 7 种语言。"),
             "slash-commands": ("9 个强力斜杠命令（/grill-me … /swarm-scale）", "在大师指南与移动端 PWA 快捷栏中随时调用的高阶工作流命令。"),
             "multi-agent": ("6 阶段大规模蜂群、Org & Swarm、Git Worktrees 与 Karpathy 循环", "零重复劳动的多智能体并行协作、每个智能体独立 Git 分支以及 Keep/Rollback 迭代优化。"),
             "companies-hub": ("超级企业、机器人创建器、多语种联网研究与 Skills Hub", "跨 7 种语言（含中文/百度、英文、法文等）自动调研并构建自治企业，通过 / 和 @ 调用技能。"),
@@ -1157,7 +1285,7 @@ def _build_sections_localized(lang: str) -> list[dict[str, Any]]:
         },
         "ja": {
             "onboarding": ("クイックスタート、プラン、24/7 クラウド＆モバイル音声 PWA", "ANDR-... ライセンス認証、Windows/macOS/Linux 導入、1クリック 24/7 Cloud 起動、モバイル音声 PWA 連携手順。"),
-            "master-guide": ("マスターガイド Omni（51ツール）、フローティング助手＆多言語切替", "SSE ストリーミングと1クリック7言語切替を備えた統合チャット＆フローティングアシスタント。"),
+            "master-guide": ("マスターガイド Omni（55ツール）、フローティング助手＆多言語切替", "SSE ストリーミングと1クリック7言語切替を備えた統合チャット＆フローティングアシスタント。"),
             "slash-commands": ("9個のパワースラッシュコマンド（/grill-me … /swarm-scale）", "マスターガイドとモバイル PWA バーから即座に呼び出せる高効率ワークフロー。"),
             "multi-agent": ("6段階スウォーム、Org & Swarm、Git Worktrees＆Karpathy ループ", "重複ゼロの並列協調、エージェント別 Git ブランチ隔離、Keep/Rollback 自動最適化。"),
             "companies-hub": ("スーパー企業、Bot 作成、多言語 Web 調査＆Skills Hub", "7言語横断リサーチで自律企業を構築し、/ と @ でスキルを即時呼び出し。"),
@@ -1235,7 +1363,7 @@ def get_practical_guide(lang: str | None = None, include_markdown: bool = True) 
     sections = _build_sections_localized(effective_lang)
     faqs = FAQS_I18N.get(effective_lang, FAQS_I18N["en"])
 
-    # Pull live 51 tools & 9 slash commands so counts never drift
+    # Pull live 55 tools & 9 slash commands so counts never drift
     tools: list[dict[str, Any]] = []
     slashes: list[dict[str, Any]] = []
     try:

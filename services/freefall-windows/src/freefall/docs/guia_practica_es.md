@@ -1641,4 +1641,54 @@ Todo está publicado en **https://andromeda-os.com**: `/changelog`, `/contact`, 
 
 ---
 
-*ANDROMEDA OS v2.1.4 · Guía Práctica para Clientes · Actualizaciones verificadas en https://andromeda-os.com/download.*
+## 13. Marketplace Certificado (Humanos + Agent-to-Agent · 70/30)
+
+El **ANDROMEDA OS Certified Marketplace** te permite adquirir e instalar en **1 clic** activos revisados y firmados digitalmente, o publicar tus propios desarrollos para cobrar el **70 %** de cada venta (la comisión de Stripe se descuenta del 70 % del developer; ANDROMEDA OS conserva el 30 % íntegro).
+
+- **Tienda pública**: https://andromeda-os.com/marketplace
+- **Portal de Developers & Wallet 70/30**: https://andromeda-os.com/creator
+- **Perfil oficial certificado**: https://andromeda-os.com/dev/andromeda-labs
+- **Discovery A2A (para Agentes IA)**: https://andromeda-os.com/.well-known/andromeda-marketplace.json
+
+### 13.1 Cómo instalar y usar activos desde el harness
+1. Abre la pestaña **`Marketplace`** en la barra superior de ANDROMEDA OS.
+2. Filtra por categoría (**Skills, Plugins, Super Empresas, Bots, Ciberseguridad, Research Labs, Playbooks**) y por **Gratis** o **Pago Único**.
+3. Pulsa **Instalar en 1 clic**: el harness verifica el hash `SHA-256` canónico y la firma digital `HMAC-SHA256` (`andrcert_v1_...`) antes de escribir archivos.
+4. Invócalo de inmediato en el **Guía Maestro**, el **Popup Flotante** o la **App Móvil PWA** con su `/comando` o `@trigger`.
+
+### 13.2 Ejemplos reales (copiar y pegar)
+- **Skill gratuita (`b2b-sales-closer`)**: `Marketplace → b2b-sales-closer → Instalar en 1 clic → /b2b-closer redacta secuencia de 4 emails en frío para SaaS B2B`
+- **Super Empresa llave en mano (`super-clinica-whatsapp`, \$99 pago único)**: compra en web o desde el harness, sincroniza tu email/token e instala organigrama + bots + guías en 1 clic.
+- **Publicar y retirar ganancias**: en `/creator` solicita verificación, sube tu activo (escáner SAST + anti-prompt-injection + revisión manual) y retira desde **\$50 USD** (tras 14 días de reserva anti-contracargo) vía **PayPal**, **Transferencia Bancaria**, **`USDC`** o **`USDT`**.
+
+---
+
+## 14. Creación de Apps (`ANDROMEDA App Factory`), Agentes Móviles, Motion Studio y Outcome Engine
+
+El módulo **`Creación de Apps`** cierra el ciclo completo de negocio móvil con **tecnología 100 % nativa de ANDROMEDA OS**:
+
+### 14.1 Los 5 pilares integrados
+1. **Radar Global & Arbitraje Legal**: escanea Apple App Store Charts en **EE. UU., Europa, Asia (China/Japón/Corea) y LATAM**, filtra mega-publishers, lista **22 fuentes de inteligencia** (incluyendo TrustMRR, AppMagic, AppTweak, Appfigures, GetAppNiche, Bloxks, Appark, Diandian, Qimai, Chandashi, game-i, Sensor Tower, Apptopia y Similarweb), acepta **importación CSV/JSON** y genera un Blueprint de diferenciación 100 % original (5 brechas 1★ a superar + localización).
+2. **Minería de Dolores en Foros**: busca en vivo en **Hacker News**, **GitHub Issues** y **Reddit** (degradación limpia ante límites), puntúa cada dolor por rentabilidad y lo convierte en app con **1 clic**.
+3. **Arquitecto Financiero por Meta (`\$/mes` y `\$/año`)**: calcula Unit Economics exactos (precio sugerido, usuarios pagos, churn, trials, LTV, CAC máximo y mes de equilibrio) + 3 conceptos y roadmap de 90 días.
+4. **Fábrica Multi-Plataforma + `Andromeda Open APIs Directory` (`34` APIs) + `Andromeda API Synthesizer`**: genera proyectos reales en **`Andromeda iOS Native Builder`** (Swift/SwiftUI), **Expo React Native**, **Flutter** y **PWA Web**; además el sintetizador API oculta automáticamente cookies/tokens/passwords (`[REDACTED_BY_ANDROMEDA]`) y produce clientes tipados TS/Python o tools MCP.
+5. **`Andromeda Mobile Agents`, `Andromeda Motion Studio` y `Andromeda Outcome Engine`**: planes QA determinísticos para Android/iOS (`steps.json`), escenas de anuncio 9:16 + render MP4 real con FFmpeg/voz neural, y metas medibles MRR conectadas a **Super Empresas** y **Memoria Episódica FTS5**.
+
+### 14.2 Ejemplos listos para probar desde Guía Maestro o Popup Flotante
+- `Escanea las apps ganadoras de EE. UU., China y Japón y adáptame una para LATAM`
+- `Busca dolores rentables en foros para clínicas dentales`
+- `Quiero ganar 5000 USD al mes con una app móvil, hazme el plan financiero`
+- `Genera un anuncio en Andromeda Motion Studio para finflow-latam`
+- `Revisa mis metas MRR en Outcome Engine y planifica el siguiente sprint`
+
+### 14.3 Herramientas #52–#55 añadidas al Guía Maestro Omni (`55` herramientas totales)
+| # | Herramienta | Categoría | Qué ejecuta |
+|---:|---|---|---|
+| 52 | `marketplace_store` | Empresas & Bots | Descubre, inspecciona, instala/desinstala activos certificados (Humanos + A2A) |
+| 53 | `app_factory` | Empresas & Bots | Radar global, arbitraje, foros, plan financiero, Open APIs, API Synthesizer y scaffold |
+| 54 | `mobile_device_agent` | Automatización | Andromeda Mobile Agents (QA móvil) y Andromeda Motion Studio (anuncios MP4) |
+| 55 | `outcome_engine` | Enterprise & Memoria | Metas MRR, registro de experimentos `worked`/`failed` y planificación de sprint |
+
+---
+
+*ANDROMEDA OS v2.1.6 · Guía Práctica para Clientes · Actualizaciones verificadas en https://andromeda-os.com/download.*

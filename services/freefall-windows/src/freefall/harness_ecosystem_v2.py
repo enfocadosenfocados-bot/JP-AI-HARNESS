@@ -481,7 +481,7 @@ def get_mobile_manifest_json() -> dict[str, Any]:
     return {
         "name": "ANDROMEDA OS — Mobile Command",
         "short_name": "ANDROMEDA",
-        "description": "Controla tu Guía Maestro (51 herramientas), Super Empresas, Research Multi-País, Cyber Lab y Bots 24/7 desde tu celular.",
+        "description": "Controla tu Guía Maestro (55 herramientas), Super Empresas, Research Multi-País, Cyber Lab y Bots 24/7 desde tu celular.",
         "start_url": "/mobile",
         "scope": "/mobile",
         "display": "standalone",
@@ -664,9 +664,9 @@ def render_mobile_dashboard_html() -> str:
     <!-- TAB 1: GUIA MAESTRO + VOZ + 51 TOOLS -->
     <div id="tab-guide" class="tab active">
       <div class="card">
-        <h2>Guía Maestro + Voz (51 Herramientas)</h2>
+        <h2>Guía Maestro + Voz (55 Herramientas)</h2>
         <button id="micBtn" type="button" class="voice">Hablar con Andromeda (Voz)</button>
-        <div id="voiceStatus" class="muted" style="margin-bottom:8px;">Streaming SSE en vivo + 51 herramientas + 9 comandos slash</div>
+        <div id="voiceStatus" class="muted" style="margin-bottom:8px;">Streaming SSE en vivo + 55 herramientas + 9 comandos slash</div>
         <audio id="voiceAudio" controls style="width:100%;display:none;margin-bottom:8px;"></audio>
         <div id="guideChat" class="chatbox"></div>
         <div id="guideChips" class="chips"></div>

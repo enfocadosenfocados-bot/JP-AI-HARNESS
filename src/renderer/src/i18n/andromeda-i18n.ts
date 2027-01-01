@@ -57,7 +57,11 @@ const DICT: Record<AndromedaLang, Dict> = {
     'mascot.q3': 'Equipo ciberseguridad GitHub',
     'mascot.q4': 'Extraer web con Blood Browser',
     'mascot.q5': 'Automatizar con Cron 24/7',
-    'mascot.q6': 'Estado modelos Ollama / Free'
+    'mascot.q6': 'Estado modelos Ollama / Free',
+    'mascot.q7': 'Crear App rentable (Radar / Foros / Meta $)',
+    'mascot.q8': 'Explorar Marketplace Certificado (70/30)',
+    'mascot.q9': 'Agentes Móviles & Anuncio de Video',
+    'mascot.q10': 'Metas MRR en Outcome Engine'
   },
   en: {
     'nav.guide': 'Master Guide',
@@ -88,7 +92,11 @@ const DICT: Record<AndromedaLang, Dict> = {
     'mascot.q3': 'Build GitHub cybersecurity team',
     'mascot.q4': 'Browse with Blood Browser',
     'mascot.q5': 'Set up 24/7 Cron automation',
-    'mascot.q6': 'Check Ollama / Free models'
+    'mascot.q6': 'Check Ollama / Free models',
+    'mascot.q7': 'Build profitable App (Radar / Forums / $ Goal)',
+    'mascot.q8': 'Explore Certified Marketplace (70/30)',
+    'mascot.q9': 'Mobile Agents & Motion Studio Ad',
+    'mascot.q10': 'MRR Goals in Outcome Engine'
   },
   pt: {
     'nav.guide': 'Guia Mestre',
@@ -119,7 +127,11 @@ const DICT: Record<AndromedaLang, Dict> = {
     'mascot.q3': 'Equipe cibersegurança GitHub',
     'mascot.q4': 'Extrair web com Blood Browser',
     'mascot.q5': 'Automatizar com Cron 24/7',
-    'mascot.q6': 'Status modelos Ollama / Free'
+    'mascot.q6': 'Status modelos Ollama / Free',
+    'mascot.q7': 'Criar App lucrativo (Radar / Fóruns / Meta $)',
+    'mascot.q8': 'Explorar Marketplace Certificado (70/30)',
+    'mascot.q9': 'Agentes Móveis & Anúncio em Vídeo',
+    'mascot.q10': 'Metas MRR no Outcome Engine'
   },
   fr: {
     'nav.guide': 'Guide Maître',
@@ -150,7 +162,11 @@ const DICT: Record<AndromedaLang, Dict> = {
     'mascot.q3': 'Équipe cybersécurité GitHub',
     'mascot.q4': 'Naviguer avec Blood Browser',
     'mascot.q5': 'Automatiser avec Cron 24/7',
-    'mascot.q6': 'Statut modèles Ollama / Free'
+    'mascot.q6': 'Statut modèles Ollama / Free',
+    'mascot.q7': 'Créer une App rentable (Radar / Forums / Objectif $)',
+    'mascot.q8': 'Explorer le Marketplace Certifié (70/30)',
+    'mascot.q9': 'Agents Mobiles & Pub Vidéo',
+    'mascot.q10': 'Objectifs MRR (Outcome Engine)'
   },
   de: {
     'nav.guide': 'Master Guide',
@@ -181,7 +197,11 @@ const DICT: Record<AndromedaLang, Dict> = {
     'mascot.q3': 'GitHub Cybersecurity-Team',
     'mascot.q4': 'Mit Blood Browser browsen',
     'mascot.q5': '24/7 Cron-Automatisierung',
-    'mascot.q6': 'Ollama / Free Modelle prüfen'
+    'mascot.q6': 'Ollama / Free Modelle prüfen',
+    'mascot.q7': 'Profitable App bauen (Radar / Foren / $-Ziel)',
+    'mascot.q8': 'Zertifizierten Marketplace öffnen (70/30)',
+    'mascot.q9': 'Mobile Agents & Video-Anzeige',
+    'mascot.q10': 'MRR-Ziele im Outcome Engine'
   },
   zh: {
     'nav.guide': '总向导',
@@ -212,7 +232,11 @@ const DICT: Record<AndromedaLang, Dict> = {
     'mascot.q3': '构建 GitHub 安全团队',
     'mascot.q4': '使用 Blood Browser 抓取',
     'mascot.q5': '配置 24/7 定时任务',
-    'mascot.q6': '检查 Ollama / 免费模型'
+    'mascot.q6': '检查 Ollama / 免费模型',
+    'mascot.q7': '创建盈利应用（雷达 / 论坛 / 营收目标）',
+    'mascot.q8': '浏览认证应用市场 (70/30)',
+    'mascot.q9': '移动代理与视频广告',
+    'mascot.q10': 'Outcome Engine MRR 目标'
   },
   ja: {
     'nav.guide': 'マスターガイド',
@@ -243,7 +267,11 @@ const DICT: Record<AndromedaLang, Dict> = {
     'mascot.q3': 'GitHub セキュリティチーム',
     'mascot.q4': 'Blood Browser で取得',
     'mascot.q5': '24/7 Cron 自動化設定',
-    'mascot.q6': 'Ollama / 無料モデル確認'
+    'mascot.q6': 'Ollama / 無料モデル確認',
+    'mascot.q7': '収益アプリ作成（レーダー / フォーラム / 目標）',
+    'mascot.q8': '認定マーケットプレイスを開く (70/30)',
+    'mascot.q9': 'モバイルエージェント＆動画広告',
+    'mascot.q10': 'Outcome Engine MRR 目標'
   }
 }
 

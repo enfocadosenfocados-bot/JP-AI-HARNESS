@@ -14,6 +14,27 @@ import {
 import { useAndromedaI18n } from '@/i18n/andromeda-i18n'
 import { bridgeFetch } from '@/lib/andromeda-bridge'
 import { AndromedaSlashBar } from '@/components/brand/AndromedaSlashBar'
+const TOOL_PRESETS: Record<string, string> = {
+  app_factory: '{"action":"radar","regions":["US","CN","JP"],"limit":6}',
+  marketplace_store: '{"action":"discover"}',
+  mobile_device_agent: '{"action":"status"}',
+  outcome_engine: '{"action":"list"}',
+  super_company: '{"goal":"Agencia B2B de automatización WhatsApp para clínicas"}',
+  research_lab_start: '{"topic":"solid-state sodium-ion batteries"}',
+  cyber_search_repos: '{"query":"OWASP"}',
+  security_audit: '{"target":"."}',
+  openmodel_manage: '{"action":"status"}',
+  token_saver_status: '{}',
+  mcp_connectors: '{"action":"list"}',
+  cron_schedule: '{"action":"list"}',
+  council_debate: '{"preset":"monetizacion","question":"Mejor pricing para SaaS B2B"}',
+  vault_secrets: '{"action":"list"}',
+  finance_summary: '{}',
+  massive_swarm_scale: '{"goal":"Diseñar API billing SaaS","crews":2,"helpers":2}',
+  episodic_memory_export: '{"action":"list"}',
+  git_worktrees_create: '{"action":"list"}'
+}
+
 const SIDE_STORAGE_KEY = 'andromeda.mascot.side'
 
 type GuideMessage = {
@@ -167,6 +188,7 @@ export function AndromedaFloatingMascot(): React.JSX.Element | null {
   const [tools, setTools] = useState<ToolMeta[]>([])
   const [selectedTool, setSelectedTool] = useState('blood_browser')
   const [toolParamJson, setToolParamJson] = useState('{"action":"status"}')
+  const [toolSearch, setToolSearch] = useState('')
   const [input, setInput] = useState('')
   const [busy, setBusy] = useState(false)
   const [showToolBar, setShowToolBar] = useState(false)
@@ -372,7 +394,11 @@ export function AndromedaFloatingMascot(): React.JSX.Element | null {
     tA('mascot.q3'),
     tA('mascot.q4'),
     tA('mascot.q5'),
-    tA('mascot.q6')
+    tA('mascot.q6'),
+    tA('mascot.q7'),
+    tA('mascot.q8'),
+    tA('mascot.q9'),
+    tA('mascot.q10')
   ]
 
   if (typeof document === 'undefined') {
@@ -457,10 +483,16 @@ export function AndromedaFloatingMascot(): React.JSX.Element | null {
               <div className="mb-1 flex gap-1">
                 <select
                   value={selectedTool}
-                  onChange={(e) => setSelectedTool(e.target.value)}
+                  onChange={(e) => {
+                    const next = e.target.value
+                    setSelectedTool(next)
+                    if (TOOL_PRESETS[next]) setToolParamJson(TOOL_PRESETS[next])
+                  }}
                   className="min-w-0 flex-1 rounded border border-white/15 bg-[#0f172a] px-2 py-1 text-[11px] text-white"
                 >
-                  {(tools.length ? tools : [{ tool: 'blood_browser', category: 'Core', desc: '' }]).map((t) => (
+                  {(tools.length ? tools : [{ tool: 'blood_browser', category: 'Core', desc: '' }])
+                    .filter((t) => !toolSearch.trim() || `${t.tool} ${t.category} ${t.desc}`.toLowerCase().includes(toolSearch.toLowerCase()))
+                    .map((t) => (
                     <option key={t.tool} value={t.tool}>
                       {t.tool} · {t.category}
                     </option>
@@ -474,6 +506,17 @@ export function AndromedaFloatingMascot(): React.JSX.Element | null {
                 >
                   {tA('mascot.runTool')}
                 </button>
+              </div>
+              <input
+                value={toolSearch}
+                onChange={(e) => setToolSearch(e.target.value)}
+                placeholder="Filter 55 tools..."
+                className="w-full rounded border border-white/10 bg-[#0b1222] px-2 py-1 text-[10px] text-cyan-100"
+              />
+              <div className="flex flex-wrap gap-1">
+                {([["app-factory", "App Factory"], ["marketplace", "Marketplace"], ["practical-guide", "Practical Guide"]] as const).map(([tid, lbl]) => (
+                  <button key={tid} type="button" onClick={() => { setOpen(false); window.dispatchEvent(new CustomEvent("andromeda:open-tab", { detail: tid })) }} className="rounded border border-cyan-500/30 bg-cyan-500/10 px-1.5 py-0.5 text-[9.5px] font-semibold text-cyan-200 hover:bg-cyan-500/20">{lbl}</button>
+                ))}
               </div>
               <input
                 value={toolParamJson}

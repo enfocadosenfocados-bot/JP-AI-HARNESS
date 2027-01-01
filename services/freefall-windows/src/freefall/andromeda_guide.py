@@ -142,7 +142,7 @@ _WELCOME_COPY: dict[str, dict[str, Any]] = {
     "es": {
         "text": (
             "¡Hola! Soy **Andromeda**, tu **Asistente Virtual y Guía Maestro**.\n\n"
-            "Estoy conectado a **TODAS las funciones de ANDROMEDA OS (55 herramientas en 29 módulos)**: "
+            "Estoy conectado a **TODAS las funciones de ANDROMEDA OS (55 herramientas en 31 módulos)**: "
             "Super Empresas, Marketplace Certificado Human + A2A, Research Científico Multi-País, Ciberseguridad + GitHub/Ollama Uncensored, "
             "Blood Browser, OpenModel & Ollama, MCP & APIs, Automatizaciones (Cron, Setup HITL, Macros, Swarm, Karpathy), "
             "Vault, Finanzas, Video Studio y cambio de idioma.\n\n"
@@ -158,7 +158,7 @@ _WELCOME_COPY: dict[str, dict[str, Any]] = {
     "en": {
         "text": (
             "Hi! I am **Andromeda**, your **Virtual Assistant and Master Guide**.\n\n"
-            "I am connected to **ALL ANDROMEDA OS features (55 tools across 29 modules)**: "
+            "I am connected to **ALL ANDROMEDA OS features (55 tools across 31 modules)**: "
             "Super Companies, Certified Human + A2A Marketplace, Multi-Country Scientific Research, Cybersecurity + GitHub/Ollama Uncensored, "
             "Blood Browser, OpenModel & Ollama, MCP & APIs, Automations (Cron, Setup HITL, Macros, Swarm, Karpathy), "
             "Vault, Finance, Video Studio, and instant language switching.\n\n"
@@ -174,7 +174,7 @@ _WELCOME_COPY: dict[str, dict[str, Any]] = {
     "pt": {
         "text": (
             "Olá! Sou **Andromeda**, sua **Assistente Virtual e Guia Mestre**.\n\n"
-            "Estou conectada a **TODAS as funções do ANDROMEDA OS (55 ferramentas em 29 módulos)**. "
+            "Estou conectada a **TODAS as funções do ANDROMEDA OS (55 ferramentas em 31 módulos)**. "
             "Diga o que deseja criar, pesquisar ou automatizar e eu monto e executo o plano para você."
         ),
         "replies": [
@@ -187,7 +187,7 @@ _WELCOME_COPY: dict[str, dict[str, Any]] = {
     "fr": {
         "text": (
             "Bonjour ! Je suis **Andromeda**, votre **Assistant Virtuel et Guide Maître**.\n\n"
-            "Je suis connecté à **TOUTES les fonctions d'ANDROMEDA OS (55 outils sur 29 modules)**. "
+            "Je suis connecté à **TOUTES les fonctions d'ANDROMEDA OS (55 outils sur 31 modules)**. "
             "Dites-moi ce que vous souhaitez construire, rechercher ou automatiser."
         ),
         "replies": [
@@ -213,7 +213,7 @@ _WELCOME_COPY: dict[str, dict[str, Any]] = {
     "zh": {
         "text": (
             "你好！我是 **Andromeda**，你的**虚拟助手与总向导**。\n\n"
-            "我已连接 **ANDROMEDA OS 的全部功能（29 个模块、55 个可执行工具）**。"
+            "我已连接 **ANDROMEDA OS 的全部功能（31 个模块、55 个可执行工具）**。"
             "告诉我你想构建、研究或自动化的任务，我将为你规划并直接执行。"
         ),
         "replies": [
@@ -226,7 +226,7 @@ _WELCOME_COPY: dict[str, dict[str, Any]] = {
     "ja": {
         "text": (
             "こんにちは！**Andromeda**（バーチャルアシスタント＆マスターガイド）です。\n\n"
-            "**ANDROMEDA OS の全機能（29 モジュール・55 ツール）**に接続されています。"
+            "**ANDROMEDA OS の全機能（31 モジュール・55 ツール）**に接続されています。"
             "構築・研究・自動化したい内容を教えてください。"
         ),
         "replies": [
@@ -582,6 +582,11 @@ def execute_tool_by_name(tool: str, params: dict[str, Any] | None = None) -> dic
             if act == "projects":
                 res = list_scaffolded_apps()
                 return {"ok": True, "tool": t, "summary": f"App Factory: {res.get('total', 0)} proyectos listos.", "data": res}
+            if act == "api_synth":
+                from freefall.reverse_api_and_clipy import synthesize_typed_client
+                eps = p.get("endpoints") if isinstance(p.get("endpoints"), list) else [{"name": "getRates", "method": "GET", "url": "https://api.frankfurter.app/latest"}]
+                res = synthesize_typed_client(endpoints=eps, language=str(p.get("language") or "typescript"), server_name=str(p.get("serverName") or "andromeda_api"))
+                return {"ok": bool(res.get("ok")), "tool": t, "summary": f"Andromeda API Synthesizer: {res.get('endpointsCount', 0)} endpoints sintetizados (secretos redactados).", "data": res}
             if act == "launch_super_company":
                 res = launch_app_super_company(slug=str(p.get("slug") or ""))
                 return {"ok": bool(res.get("ok")), "tool": t, "summary": str(res.get("message") or res.get("error")), "data": res}
@@ -1023,6 +1028,88 @@ def _build_guide_system_prompt(lang: str) -> str:
     )
 
 
+
+def _infer_action_plan_from_message(clean: str, lang: str = "es") -> list[dict[str, Any]]:
+    """Deterministic fallback intent router mapping natural-language requests to exact 55-tool steps."""
+    low = (clean or "").lower()
+    steps: list[dict[str, Any]] = []
+
+    def add(tool: str, title: str, reason: str, params: dict[str, Any] | None = None) -> None:
+        if any(s["tool"] == tool and s.get("params") == (params or {}) for s in steps):
+            return
+        steps.append({
+            "id": f"step-{len(steps) + 1}",
+            "title": title,
+            "tool": tool,
+            "reason": reason,
+            "params": params or {},
+            "status": "pending",
+            "resultSummary": "",
+        })
+
+    if any(k in low for k in ("app ", "apps", "app factory", "creación de apps", "crear app", "crear una app", "radar", "arbitraje", "arbitrage", "foros", "forum", "dolores", "pain point", "unit economics", "ganar al mes", "meta de ganancias")):
+        if any(k in low for k in ("radar", "ganador", "winner", "china", "asia", "ee. uu.", "eeuu", "europa", "ranking", "trustmrr", "appmagic", "apptweak")):
+            add("app_factory", "Escanear Radar Global de Apps", "Detecta apps indie crecientes filtrando gigantes.", {"action": "radar", "regions": ["US", "CN", "JP"], "limit": 6})
+        if any(k in low for k in ("arbitraje", "arbitrage", "adaptar", "adáptame", "diferencia")):
+            add("app_factory", "Blueprint de Arbitraje Original", "Propone marca propia, mejoras 1★ y localización.", {"action": "arbitrage", "sourceRegion": "CN", "targetRegion": "LATAM", "appName": clean[:40]})
+        if any(k in low for k in ("foro", "forum", "reddit", "dolor", "pain", "problema")):
+            add("app_factory", "Minar Dolores Rentables en Foros", "Extrae problemas reales con puntaje de rentabilidad.", {"action": "forums", "niche": clean[:50]})
+        if any(k in low for k in ("meta", "gananc", "revenue", "mrr", "usd", "$", "mes", "año", "financ")):
+            m = re.search(r"(\d[\d,\.]*)", clean.replace(",", ""))
+            goal_val = float(m.group(1)) if m and float(m.group(1)) >= 100 else 5000.0
+            add("app_factory", "Calcular Plan Financiero (Unit Economics)", "Calcula precio óptimo, usuarios pagos y CAC máximo.", {"action": "revenue_plan", "monthlyGoalUsd": goal_val})
+        if any(k in low for k in ("scaffold", "genera la app", "generar app", "programa", "construye", "expo", "swift", "flutter", "pwa")):
+            add("app_factory", "Listar Proyectos de App Factory", "Verifica proyectos existentes antes de generar.", {"action": "projects"})
+        if any(k in low for k in ("api synth", "sintetiz", "reverse api", "cliente tipado")):
+            add("app_factory", "Andromeda API Synthesizer", "Sintetiza cliente tipado ocultando cookies/tokens.", {"action": "api_synth"})
+        if not steps:
+            add("app_factory", "Consultar Fuentes de App Factory", "Muestra las 22 fuentes de inteligencia de mercado.", {"action": "sources"})
+
+    if any(k in low for k in ("marketplace", "tienda", "70/30", "comprar", "certificado", "certified", "instalar skill", "catalogo", "catálogo")):
+        add("marketplace_store", "Explorar Marketplace Certificado", "Lista los 14 activos certificados (Free y Pago Único).", {"action": "discover"})
+
+    if any(k in low for k in ("celular", "movil", "móvil", "android", "iphone", "ios", "qa ", "video promo", "anuncio", "motion studio", "dispositivo")):
+        if any(k in low for k in ("anuncio", "video", "promo", "motion")):
+            add("mobile_device_agent", "Generar Anuncio en Andromeda Motion Studio", "Crea escena programática 9:16 lista para render MP4.", {"action": "motion_ad", "appSlug": "finflow-latam"})
+        else:
+            add("mobile_device_agent", "Estado de Andromeda Mobile Agents", "Detecta ADB, emuladores, FFmpeg y conector MCP móvil.", {"action": "status"})
+
+    if any(k in low for k in ("outcome", "sprint", "experimento", "mrr", "meta de negocio", "qué funcionó", "worked")):
+        add("outcome_engine", "Revisar Metas en Outcome Engine", "Consulta metas MRR, progreso y experimentos.", {"action": "list"})
+
+    if any(k in low for k in ("super empresa", "super company")):
+        add("super_company", "Crear Super Empresa Autónoma", "Organigrama + investigación multilingüe + auto-refresco.", {"goal": clean[:180]})
+
+    if any(k in low for k in ("investig", "research", "pubmed", "arxiv", "ciencia", "paper", "oncolog", "bater", "exoplan")):
+        add("research_lab_start", "Iniciar Laboratorio Científico Global", "Consulta PubMed, arXiv, OpenAlex y Europe PMC.", {"topic": clean[:120]})
+
+    if any(k in low for k in ("ciber", "cyber", "owasp", "sast", "vulnerab", "auditoría de seguridad", "security audit")):
+        add("cyber_search_repos", "Buscar Repos Defensivos de Ciberseguridad", "Explora repos públicos auditables.", {"query": "OWASP"})
+
+    if any(k in low for k in ("ollama", "modelo", "openmodel", "freellm", "ling-3.3", "vllm")):
+        add("openmodel_manage", "Estado de OpenModel & Ollama", "Verifica modelos locales, hardware y FreeLLMAPI.", {"action": "status"})
+
+    if any(k in low for k in ("token", "lean-ctx", "ahorro")):
+        add("token_saver_status", "Ahorro de tokens lean-ctx", "Muestra compresión real de contexto en Rust.", {})
+
+    if any(k in low for k in ("cron", "schedule", "automatiza", "cada hora", "diario", "24/7")):
+        add("cron_schedule", "Listar Tareas Cron 24/7", "Revisa automatizaciones activas del scheduler.", {"action": "list"})
+
+    if any(k in low for k in ("consejo", "council", "debate", "monetiz")):
+        add("council_debate", "Debate en Consejo Multi-LLM", "3 expertos analizan pros, contras y plan de acción.", {"preset": "monetizacion", "question": clean[:200]})
+
+    if any(k in low for k in ("vault", "secreto", "aes-256", "api key")):
+        add("vault_secrets", "Listar Secretos Vault AES-256", "Verifica nombres de secretos guardados sin exponer valores.", {"action": "list"})
+
+    if any(k in low for k in ("finanz", "roi", "p&l", "ingres", "costo")):
+        add("finance_summary", "Resumen Financiero ROI", "Calcula balance, ingresos y costos acumulados.", {})
+
+    if any(k in low for k in ("mcp", "conector", "connector", "openai gateway")):
+        add("mcp_connectors", "Estado de Conectores MCP & APIs", "Lista conectores activos y herramientas expuestas.", {"action": "list"})
+
+    return steps[:6]
+
+
 def guide_chat(user_message: str, model_id: str = "auto", language: str = "", auto_execute: bool = False) -> dict[str, Any]:
     """Process one turn with the omni-connected Andromeda Master Guide."""
     clean = (user_message or "").strip()
@@ -1109,6 +1196,8 @@ def guide_chat(user_message: str, model_id: str = "auto", language: str = "", au
             pass
         reply = (reply[: m.start()] + reply[m.end() :]).strip()
 
+    if not plan_items:
+        plan_items = _infer_action_plan_from_message(clean, lang)
     if not reply:
         copy = _WELCOME_COPY.get(lang, _WELCOME_COPY["es"])
         reply = copy["text"]
@@ -1170,7 +1259,8 @@ def guide_execute_step(step_id: str = "", tool: str = "", params: dict[str, Any]
         "timestamp": _now_iso(),
     })
     save_guide_state(state)
-    return {"ok": bool(exec_res.get("ok", False)), "execution": exec_res, "state": state}
+    top_summary = str(exec_res.get("summary") or exec_res.get("error") or "")
+    return {"ok": bool(exec_res.get("ok", False)), "summary": top_summary, "execution": exec_res, "state": state}
 
 
 def guide_execute_all_pending() -> dict[str, Any]:
