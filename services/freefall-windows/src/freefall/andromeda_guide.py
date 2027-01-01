@@ -1,4 +1,4 @@
-"""ANDROMEDA OS — Guía Maestro Autónomo v2.1.5 (Omni-Connected to ALL 52 Harness Tools).
+"""ANDROMEDA OS — Guía Maestro Autónomo v2.1.5 (Omni-Connected to ALL 55 Harness Tools).
 
 Serves both the full-screen Guía Maestro tab AND the bottom-right Floating Andromeda Mascot.
 Supports multi-language responses (es, en, pt, fr, de, zh, ja), real SSE streaming,
@@ -88,6 +88,9 @@ GUIDE_TOOLS_CATALOG: list[dict[str, str]] = [
     {"tool": "learn_skills", "category": "Empresas & Bots", "desc": "Convierte texto o URLs en una SKILL.md reutilizable."},
     {"tool": "hub_plugins_skills", "category": "Empresas & Bots", "desc": "Lista, instala, publica o resuelve comandos / y @ del Hub de Plugins & Skills."},
     {"tool": "marketplace_store", "category": "Empresas & Bots", "desc": "Descubre, inspecciona, instala en 1 clic, desinstala o genera checkout del Marketplace Certificado Human + A2A (Skills, Plugins, Super Empresas, Bots, Ciberseguridad, Research Labs, Playbooks)."},
+    {"tool": "app_factory", "category": "Empresas & Bots", "desc": "Radar global de apps ganadoras (US/EU/Asia/LATAM), arbitraje legal, minería de foros, plan financiero $/mes, Andromeda Open APIs y scaffolding multi-plataforma."},
+    {"tool": "mobile_device_agent", "category": "Automatización", "desc": "Andromeda Mobile Agents (planes/QA Android & iOS con grabación) y Andromeda Motion Studio (anuncios de video programáticos + MP4)."},
+    {"tool": "outcome_engine", "category": "Enterprise & Memoria", "desc": "Andromeda Outcome Engine: metas medibles ($/mes MRR), registro de experimentos (worked/failed) en Memoria Episódica y planificación del siguiente sprint."},
     # Models, MCP & Routing
     {"tool": "openmodel_manage", "category": "Modelos & MCP", "desc": "Estado, selección, prewarm, test o pull de modelos Ollama y FreeLLMAPI Auto-Free (0 MB)."},
     {"tool": "mcp_connectors", "category": "Modelos & MCP", "desc": "Lista, registra, prueba, invoca conectores MCP/REST API o crea API Keys."},
@@ -139,7 +142,7 @@ _WELCOME_COPY: dict[str, dict[str, Any]] = {
     "es": {
         "text": (
             "¡Hola! Soy **Andromeda**, tu **Asistente Virtual y Guía Maestro**.\n\n"
-            "Estoy conectado a **TODAS las funciones de ANDROMEDA OS (52 herramientas en 29 módulos)**: "
+            "Estoy conectado a **TODAS las funciones de ANDROMEDA OS (55 herramientas en 29 módulos)**: "
             "Super Empresas, Marketplace Certificado Human + A2A, Research Científico Multi-País, Ciberseguridad + GitHub/Ollama Uncensored, "
             "Blood Browser, OpenModel & Ollama, MCP & APIs, Automatizaciones (Cron, Setup HITL, Macros, Swarm, Karpathy), "
             "Vault, Finanzas, Video Studio y cambio de idioma.\n\n"
@@ -155,7 +158,7 @@ _WELCOME_COPY: dict[str, dict[str, Any]] = {
     "en": {
         "text": (
             "Hi! I am **Andromeda**, your **Virtual Assistant and Master Guide**.\n\n"
-            "I am connected to **ALL ANDROMEDA OS features (52 tools across 29 modules)**: "
+            "I am connected to **ALL ANDROMEDA OS features (55 tools across 29 modules)**: "
             "Super Companies, Certified Human + A2A Marketplace, Multi-Country Scientific Research, Cybersecurity + GitHub/Ollama Uncensored, "
             "Blood Browser, OpenModel & Ollama, MCP & APIs, Automations (Cron, Setup HITL, Macros, Swarm, Karpathy), "
             "Vault, Finance, Video Studio, and instant language switching.\n\n"
@@ -171,7 +174,7 @@ _WELCOME_COPY: dict[str, dict[str, Any]] = {
     "pt": {
         "text": (
             "Olá! Sou **Andromeda**, sua **Assistente Virtual e Guia Mestre**.\n\n"
-            "Estou conectada a **TODAS as funções do ANDROMEDA OS (52 ferramentas em 29 módulos)**. "
+            "Estou conectada a **TODAS as funções do ANDROMEDA OS (55 ferramentas em 29 módulos)**. "
             "Diga o que deseja criar, pesquisar ou automatizar e eu monto e executo o plano para você."
         ),
         "replies": [
@@ -184,7 +187,7 @@ _WELCOME_COPY: dict[str, dict[str, Any]] = {
     "fr": {
         "text": (
             "Bonjour ! Je suis **Andromeda**, votre **Assistant Virtuel et Guide Maître**.\n\n"
-            "Je suis connecté à **TOUTES les fonctions d'ANDROMEDA OS (52 outils sur 29 modules)**. "
+            "Je suis connecté à **TOUTES les fonctions d'ANDROMEDA OS (55 outils sur 29 modules)**. "
             "Dites-moi ce que vous souhaitez construire, rechercher ou automatiser."
         ),
         "replies": [
@@ -197,7 +200,7 @@ _WELCOME_COPY: dict[str, dict[str, Any]] = {
     "de": {
         "text": (
             "Hallo! Ich bin **Andromeda**, dein **Virtueller Assistent und Master Guide**.\n\n"
-            "Ich bin mit **ALLEN Funktionen von ANDROMEDA OS (52 Tools in 29 Modulen)** verbunden. "
+            "Ich bin mit **ALLEN Funktionen von ANDROMEDA OS (55 Tools in 29 Modulen)** verbunden. "
             "Sag mir einfach, was wir heute bauen oder automatisieren sollen."
         ),
         "replies": [
@@ -210,7 +213,7 @@ _WELCOME_COPY: dict[str, dict[str, Any]] = {
     "zh": {
         "text": (
             "你好！我是 **Andromeda**，你的**虚拟助手与总向导**。\n\n"
-            "我已连接 **ANDROMEDA OS 的全部功能（29 个模块、52 个可执行工具）**。"
+            "我已连接 **ANDROMEDA OS 的全部功能（29 个模块、55 个可执行工具）**。"
             "告诉我你想构建、研究或自动化的任务，我将为你规划并直接执行。"
         ),
         "replies": [
@@ -223,7 +226,7 @@ _WELCOME_COPY: dict[str, dict[str, Any]] = {
     "ja": {
         "text": (
             "こんにちは！**Andromeda**（バーチャルアシスタント＆マスターガイド）です。\n\n"
-            "**ANDROMEDA OS の全機能（29 モジュール・52 ツール）**に接続されています。"
+            "**ANDROMEDA OS の全機能（29 モジュール・55 ツール）**に接続されています。"
             "構築・研究・自動化したい内容を教えてください。"
         ),
         "replies": [
@@ -336,7 +339,7 @@ def reset_guide_state(lang: str | None = None) -> dict[str, Any]:
 
 
 def execute_tool_by_name(tool: str, params: dict[str, Any] | None = None) -> dict[str, Any]:
-    """Dispatch real execution to ANY of the 52 ANDROMEDA OS harness tools."""
+    """Dispatch real execution to ANY of the 55 ANDROMEDA OS harness tools."""
     _aliases = {
         "system_diagnostics": "openmodel_manage",
         "rag_query": "rag_memory",
@@ -348,6 +351,11 @@ def execute_tool_by_name(tool: str, params: dict[str, Any] | None = None) -> dic
         "marketplace": "marketplace_store",
         "marketplace_discover": "marketplace_store",
         "marketplace_install": "marketplace_store",
+        "app_builder": "app_factory",
+        "apps": "app_factory",
+        "mobile_agents": "mobile_device_agent",
+        "motion_studio": "mobile_device_agent",
+        "outcomes": "outcome_engine",
     }
     raw_t = (tool or "").strip().lower()
     t = _aliases.get(raw_t, raw_t)
@@ -525,6 +533,104 @@ def execute_tool_by_name(tool: str, params: dict[str, Any] | None = None) -> dic
             else:
                 res = list_hub_items()
                 summary = f"Hub Plugins & Skills: {len(res.get('items') or [])} ítems disponibles."
+        elif t == "app_factory":
+            from freefall.app_factory_engine import (
+                build_cross_market_arbitrage,
+                design_app_from_revenue_goal,
+                launch_app_super_company,
+                list_market_intel_sources,
+                list_scaffolded_apps,
+                mine_forum_pain_points,
+                scaffold_app_project,
+                scan_global_app_winners,
+                search_open_apis_directory,
+            )
+            act = str(p.get("action") or "sources").strip().lower()
+            if act == "radar":
+                res = scan_global_app_winners(
+                    regions=p.get("regions") if isinstance(p.get("regions"), list) else None,
+                    chart_type=str(p.get("chartType") or "top-free"),
+                    exclude_giants=bool(p.get("excludeGiants", True)),
+                    limit_per_country=int(p.get("limit") or 6),
+                )
+                return {"ok": bool(res.get("ok")), "tool": t, "summary": f"Radar global: {res.get('totalWinners', 0)} apps indie detectadas.", "data": res}
+            if act == "arbitrage":
+                res = build_cross_market_arbitrage(
+                    app_name=str(p.get("appName") or p.get("name") or "Smart Focus Timer"),
+                    source_region=str(p.get("sourceRegion") or "CN"),
+                    target_region=str(p.get("targetRegion") or "LATAM"),
+                    category=str(p.get("category") or "Productivity"),
+                )
+                return {"ok": bool(res.get("ok")), "tool": t, "summary": f"Blueprint arbitraje ({res.get('sourceRegion')}→{res.get('targetRegion')}): {res.get('suggestedOriginalBrand')}.", "data": res}
+            if act == "forums":
+                res = mine_forum_pain_points(niche=str(p.get("niche") or "freelancer invoicing"), limit=int(p.get("limit") or 6))
+                return {"ok": bool(res.get("ok")), "tool": t, "summary": f"Foros: {res.get('totalPainPoints', 0)} dolores rentables encontrados.", "data": res}
+            if act == "revenue_plan":
+                res = design_app_from_revenue_goal(monthly_goal_usd=float(p.get("monthlyGoalUsd") or 5000))
+                ue = res.get("unitEconomics") or {}
+                return {"ok": bool(res.get("ok")), "tool": t, "summary": f"Plan ${ue.get('monthlyGoalUsd', 0):,.0f}/mes: {ue.get('requiredPayingUsers', 0)} usuarios a ${ue.get('suggestedMonthlyPriceUsd', 0)}/mes.", "data": res}
+            if act == "open_apis":
+                res = search_open_apis_directory(query=str(p.get("query") or ""), category=str(p.get("category") or ""))
+                return {"ok": True, "tool": t, "summary": f"Open APIs Directory: {res.get('total', 0)} APIs verificadas.", "data": res}
+            if act == "scaffold":
+                res = scaffold_app_project(
+                    name=str(p.get("name") or "AndromedaSampleApp"),
+                    stack=str(p.get("stack") or "expo_rn"),
+                    description=str(p.get("description") or ""),
+                )
+                return {"ok": bool(res.get("ok")), "tool": t, "summary": f"Proyecto '{(res.get('app') or {}).get('slug')}' generado ({res.get('filesWritten', 0)} archivos).", "data": res}
+            if act == "projects":
+                res = list_scaffolded_apps()
+                return {"ok": True, "tool": t, "summary": f"App Factory: {res.get('total', 0)} proyectos listos.", "data": res}
+            if act == "launch_super_company":
+                res = launch_app_super_company(slug=str(p.get("slug") or ""))
+                return {"ok": bool(res.get("ok")), "tool": t, "summary": str(res.get("message") or res.get("error")), "data": res}
+            res = list_market_intel_sources()
+            return {"ok": True, "tool": t, "summary": f"App Factory lista: {res.get('total', 0)} fuentes de inteligencia de mercado.", "data": res}
+        elif t == "mobile_device_agent":
+            from freefall.mobile_device_agents import (
+                create_mobile_qa_plan,
+                generate_motion_ad_package,
+                get_mobile_agents_status,
+                run_mobile_qa_plan,
+            )
+            act = str(p.get("action") or "status").strip().lower()
+            if act == "plan":
+                res = create_mobile_qa_plan(str(p.get("appSlug") or "demo-app"), platform=str(p.get("platform") or "android"), goal=str(p.get("goal") or ""))
+                return {"ok": bool(res.get("ok")), "tool": t, "summary": f"Plan QA móvil creado ({len((res.get('plan') or {}).get('steps', []))} pasos).", "data": res}
+            if act == "run":
+                res = run_mobile_qa_plan(str(p.get("appSlug") or "demo-app"))
+                return {"ok": bool(res.get("ok")), "tool": t, "summary": f"QA móvil: {res.get('passedSteps', 0)}/{res.get('totalSteps', 0)} pasos OK ({res.get('executionMode')}).", "data": res}
+            if act == "motion_ad":
+                res = generate_motion_ad_package(str(p.get("appSlug") or "demo-app"), hook=str(p.get("hook") or ""), render_mp4=bool(p.get("renderMp4", False)))
+                return {"ok": bool(res.get("ok")), "tool": t, "summary": "Andromeda Motion Studio: paquete de anuncio generado.", "data": res}
+            res = get_mobile_agents_status()
+            return {"ok": True, "tool": t, "summary": f"Andromeda Mobile Agents activo (ADB={res['capabilities']['adb']}, FFmpeg={res['capabilities']['ffmpeg']}).", "data": res}
+        elif t == "outcome_engine":
+            from freefall.outcome_engine import create_outcome, list_outcomes, plan_next_sprint, record_experiment
+            act = str(p.get("action") or "list").strip().lower()
+            if act == "create":
+                res = create_outcome(
+                    title=str(p.get("title") or "App MRR Goal"),
+                    target_value=float(p.get("targetValue") or 5000),
+                    app_slug=str(p.get("appSlug") or ""),
+                )
+                return {"ok": bool(res.get("ok")), "tool": t, "summary": f"Outcome creado: {(res.get('outcome') or {}).get('title')}.", "data": res}
+            if act == "experiment":
+                res = record_experiment(
+                    outcome_id=str(p.get("outcomeId") or ""),
+                    channel=str(p.get("channel") or "ASO"),
+                    hypothesis=str(p.get("hypothesis") or "Test keywords"),
+                    action_taken=str(p.get("actionTaken") or "Updated title"),
+                    metric_delta=float(p.get("metricDelta") or 0),
+                    verdict=str(p.get("verdict") or "inconclusive"),
+                )
+                return {"ok": bool(res.get("ok")), "tool": t, "summary": f"Experimento registrado (memorySynced={res.get('memorySynced')}).", "data": res}
+            if act == "next_sprint":
+                res = plan_next_sprint(str(p.get("outcomeId") or ""))
+                return {"ok": bool(res.get("ok")), "tool": t, "summary": f"Sprint semana {res.get('nextWeek')} planificado ({res.get('progressPct')}% de meta).", "data": res}
+            res = list_outcomes(app_slug=str(p.get("appSlug") or ""))
+            return {"ok": True, "tool": t, "summary": f"Andromeda Outcome Engine: {res.get('total', 0)} metas activas.", "data": res}
         elif t == "marketplace_store":
             from freefall.marketplace_client import a2a_marketplace_action
 

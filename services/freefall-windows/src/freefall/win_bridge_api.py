@@ -172,6 +172,39 @@ from freefall.plugins_skills_hub import (
     resolve_prompt_skills_and_plugins,
     uninstall_hub_item,
 )
+from freefall.app_factory_engine import (
+    build_cross_market_arbitrage,
+    delete_scaffolded_app,
+    design_app_from_revenue_goal,
+    get_scaffolded_app,
+    import_external_intel,
+    launch_app_super_company,
+    list_market_intel_sources,
+    list_scaffolded_apps,
+    mine_forum_pain_points,
+    scaffold_app_project,
+    scan_global_app_winners,
+    search_open_apis_directory,
+)
+from freefall.mobile_device_agents import (
+    create_mobile_qa_plan,
+    generate_motion_ad_package,
+    get_mobile_agents_status,
+    register_mobile_agent_mcp,
+    run_mobile_qa_plan,
+)
+from freefall.outcome_engine import (
+    create_outcome,
+    delete_outcome,
+    get_outcome,
+    list_outcomes,
+    plan_next_sprint,
+    record_experiment,
+)
+from freefall.reverse_api_and_clipy import (
+    reverse_api_batch_capture,
+    synthesize_typed_client,
+)
 from freefall.marketplace_client import (
     create_marketplace_checkout,
     fetch_catalog as marketplace_fetch_catalog,
@@ -1271,6 +1304,23 @@ class FreefallWinHandler(BaseHTTPRequestHandler):
         if self.path == "/blood-browser/proxy":
             self._send_json(200, get_blood_proxy_config())
             return
+        if self.path == "/app-factory/sources" or self.path.startswith("/app-factory/sources?"):
+            qs = urllib.parse.parse_qs(urllib.parse.urlsplit(self.path).query)
+            return self._send_json(200, list_market_intel_sources(tier=(qs.get("tier") or [""])[0]))
+        if self.path == "/app-factory/public-apis" or self.path.startswith("/app-factory/public-apis?"):
+            qs = urllib.parse.parse_qs(urllib.parse.urlsplit(self.path).query)
+            return self._send_json(200, search_open_apis_directory(query=(qs.get("q") or [""])[0], category=(qs.get("category") or [""])[0]))
+        if self.path == "/app-factory/projects":
+            return self._send_json(200, list_scaffolded_apps())
+        if self.path.startswith("/app-factory/projects/"):
+            af_slug = urllib.parse.unquote(urllib.parse.urlsplit(self.path).path.split("/app-factory/projects/", 1)[1].strip("/"))
+            res = get_scaffolded_app(af_slug)
+            return self._send_json(200 if res.get("ok") else int(res.get("statusCode") or 404), res)
+        if self.path == "/mobile-agents/status":
+            return self._send_json(200, get_mobile_agents_status())
+        if self.path == "/outcome-engine/outcomes" or self.path.startswith("/outcome-engine/outcomes?"):
+            qs = urllib.parse.parse_qs(urllib.parse.urlsplit(self.path).query)
+            return self._send_json(200, list_outcomes(app_slug=(qs.get("appSlug") or [""])[0]))
         if self.path == "/marketplace/catalog" or self.path.startswith("/marketplace/catalog?"):
             qs_mp = parse_qs(urlparse(self.path).query)
             mp_res = marketplace_fetch_catalog(
@@ -2373,6 +2423,149 @@ class FreefallWinHandler(BaseHTTPRequestHandler):
 
             self._send_json(200, disconnect_vllm_server())
             return
+        if self.path == "/app-factory/radar":
+            res = scan_global_app_winners(
+                regions=body.get("regions") if isinstance(body.get("regions"), list) else None,
+                chart_type=str(body.get("chartType") or "top-free"),
+                exclude_giants=bool(body.get("excludeGiants", True)),
+                limit_per_country=int(body.get("limitPerCountry") or body.get("limit") or 10),
+                category_filter=str(body.get("category") or ""),
+                target_language=body.get("language") or None,
+                translate_non_latin=bool(body.get("translate", True)),
+                include_trustmrr=bool(body.get("includeTrustMrr", True)),
+            )
+            return self._send_json(200 if res.get("ok") else 400, res)
+        if self.path == "/app-factory/arbitrage":
+            res = build_cross_market_arbitrage(
+                app_name=str(body.get("appName") or body.get("name") or ""),
+                source_region=str(body.get("sourceRegion") or "CN"),
+                target_region=str(body.get("targetRegion") or "LATAM"),
+                category=str(body.get("category") or "Productivity"),
+                source_notes=str(body.get("notes") or ""),
+                target_language=body.get("language") or None,
+            )
+            return self._send_json(200 if res.get("ok") else 400, res)
+        if self.path == "/app-factory/import-intel":
+            res = import_external_intel(
+                source_name=str(body.get("sourceName") or "Custom Import"),
+                raw_text=str(body.get("rawText") or ""),
+                fmt=str(body.get("format") or "auto"),
+            )
+            return self._send_json(200 if res.get("ok") else 400, res)
+        if self.path == "/app-factory/forum-pain-points":
+            res = mine_forum_pain_points(
+                niche=str(body.get("niche") or ""),
+                platforms=body.get("platforms") if isinstance(body.get("platforms"), list) else None,
+                limit=int(body.get("limit") or 12),
+                target_language=body.get("language") or None,
+            )
+            return self._send_json(200 if res.get("ok") else 400, res)
+        if self.path == "/app-factory/revenue-plan":
+            res = design_app_from_revenue_goal(
+                monthly_goal_usd=float(body.get("monthlyGoalUsd") or 0),
+                annual_goal_usd=float(body["annualGoalUsd"]) if body.get("annualGoalUsd") else None,
+                budget_usd=float(body.get("budgetUsd") or 500),
+                hours_per_week=float(body.get("hoursPerWeek") or 10),
+                target_market=str(body.get("targetMarket") or "US & LATAM"),
+                platform=str(body.get("stack") or body.get("platform") or "expo_rn"),
+                preferred_niche=str(body.get("niche") or ""),
+                target_language=body.get("language") or None,
+            )
+            return self._send_json(200 if res.get("ok") else 400, res)
+        if self.path == "/app-factory/scaffold":
+            res = scaffold_app_project(
+                name=str(body.get("name") or ""),
+                stack=str(body.get("stack") or "expo_rn"),
+                description=str(body.get("description") or ""),
+                target_market=str(body.get("targetMarket") or "US & LATAM"),
+                monetization=str(body.get("monetization") or "Freemium + 7-day trial ($9.99/mo)"),
+                open_apis=body.get("openApis") if isinstance(body.get("openApis"), list) else None,
+                features=body.get("features") if isinstance(body.get("features"), list) else None,
+                arbitrage_source=str(body.get("arbitrageSource") or ""),
+                monthly_goal_usd=float(body.get("monthlyGoalUsd") or 5000),
+            )
+            return self._send_json(200 if res.get("ok") else 400, res)
+        if self.path == "/app-factory/projects/delete":
+            res = delete_scaffolded_app(str(body.get("slug") or ""))
+            return self._send_json(200 if res.get("ok") else int(res.get("statusCode") or 404), res)
+        if self.path == "/app-factory/launch-super-company":
+            res = launch_app_super_company(
+                slug=str(body.get("slug") or ""),
+                auto_refresh_hours=int(body.get("refreshHours") or 168),
+                bot_count=int(body.get("botCount") or 6),
+                target_language=body.get("language") or None,
+            )
+            return self._send_json(200 if res.get("ok") else int(res.get("statusCode") or 400), res)
+        if self.path == "/mobile-agents/register-mcp":
+            res = register_mobile_agent_mcp(str(body.get("endpointUrl") or ""), str(body.get("apiKey") or ""))
+            return self._send_json(200 if res.get("ok") else int(res.get("statusCode") or 400), res)
+        if self.path == "/mobile-agents/plan":
+            res = create_mobile_qa_plan(
+                app_slug=str(body.get("appSlug") or body.get("slug") or ""),
+                platform=str(body.get("platform") or "android"),
+                goal=str(body.get("goal") or ""),
+                record_video=bool(body.get("recordVideo", True)),
+            )
+            return self._send_json(200 if res.get("ok") else int(res.get("statusCode") or 400), res)
+        if self.path == "/mobile-agents/run":
+            res = run_mobile_qa_plan(
+                app_slug=str(body.get("appSlug") or body.get("slug") or ""),
+                mode=str(body.get("mode") or "auto"),
+            )
+            return self._send_json(200 if res.get("ok") else 400, res)
+        if self.path == "/mobile-agents/motion-ad":
+            res = generate_motion_ad_package(
+                app_slug=str(body.get("appSlug") or body.get("slug") or ""),
+                hook=str(body.get("hook") or ""),
+                language=body.get("language") or None,
+                render_mp4=bool(body.get("renderMp4", False)),
+            )
+            return self._send_json(200 if res.get("ok") else 400, res)
+        if self.path == "/outcome-engine/outcomes":
+            res = create_outcome(
+                title=str(body.get("title") or ""),
+                metric_name=str(body.get("metricName") or "MRR (USD)"),
+                target_value=float(body.get("targetValue") or 0),
+                current_value=float(body.get("currentValue") or 0),
+                unit=str(body.get("unit") or "USD"),
+                app_slug=str(body.get("appSlug") or ""),
+                company_slug=str(body.get("companySlug") or ""),
+                horizon_days=int(body.get("horizonDays") or 90),
+            )
+            return self._send_json(200 if res.get("ok") else int(res.get("statusCode") or 400), res)
+        if self.path == "/outcome-engine/experiment":
+            res = record_experiment(
+                outcome_id=str(body.get("outcomeId") or ""),
+                channel=str(body.get("channel") or ""),
+                hypothesis=str(body.get("hypothesis") or ""),
+                action_taken=str(body.get("actionTaken") or ""),
+                metric_delta=float(body.get("metricDelta") or 0),
+                verdict=str(body.get("verdict") or "inconclusive"),
+                lesson=str(body.get("lesson") or ""),
+                week_num=int(body.get("weekNum") or 1),
+            )
+            return self._send_json(200 if res.get("ok") else int(res.get("statusCode") or 400), res)
+        if self.path == "/outcome-engine/next-sprint":
+            res = plan_next_sprint(str(body.get("outcomeId") or ""))
+            return self._send_json(200 if res.get("ok") else int(res.get("statusCode") or 404), res)
+        if self.path == "/outcome-engine/delete":
+            res = delete_outcome(str(body.get("outcomeId") or ""))
+            return self._send_json(200 if res.get("ok") else int(res.get("statusCode") or 404), res)
+        if self.path == "/reverse-api/batch":
+            res = reverse_api_batch_capture(
+                urls=body.get("urls") if isinstance(body.get("urls"), list) else [],
+                max_budget=int(body.get("maxBudget") or 5),
+                goal=str(body.get("goal") or "Extract safe JSON endpoints for app integration"),
+                redact_secrets=bool(body.get("redactSecrets", True)),
+            )
+            return self._send_json(200 if res.get("ok") else int(res.get("statusCode") or 400), res)
+        if self.path == "/reverse-api/synthesize":
+            res = synthesize_typed_client(
+                endpoints=body.get("endpoints") if isinstance(body.get("endpoints"), list) else [],
+                language=str(body.get("language") or "typescript"),
+                server_name=str(body.get("serverName") or "andromeda_api"),
+            )
+            return self._send_json(200 if res.get("ok") else int(res.get("statusCode") or 400), res)
         if self.path == "/marketplace/install":
             mi_res = install_marketplace_asset(
                 slug=str(body.get("slug") or ""),

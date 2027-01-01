@@ -55,6 +55,15 @@ export function AndromedaTopBar(): React.JSX.Element {
         </button>
         <button
           type="button"
+          onClick={() => openTab('app-factory')}
+          className="inline-flex items-center gap-1 rounded-md border border-violet-400/35 bg-violet-500/10 px-2 py-1 text-[11px] font-semibold text-violet-200 transition hover:bg-violet-500/20"
+          title={tA('nav.appFactory')}
+        >
+          <Smartphone className="size-3.5 text-violet-300" />
+          <span>{tA('nav.appFactory')}</span>
+        </button>
+        <button
+          type="button"
           onClick={() => openTab('openmodel-ollama')}
           className="flex items-center gap-1 rounded-md border border-teal-400/45 bg-teal-500/15 px-2 py-1 text-[11px] font-bold text-teal-200 transition hover:bg-teal-500/25"
           title={tA('nav.openmodel')}

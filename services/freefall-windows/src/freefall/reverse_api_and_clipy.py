@@ -1,4 +1,4 @@
-"""JP AI HARNESS — Reverse API Engineer + Clipy Timestamp Video Q&A.
+"""ANDROMEDA OS — Andromeda API Synthesizer + Video Timestamp Q&A.
 
 Inspired by:
 1. kalil0321/reverse-api-engineer (7.6k stars): Intercepts live XHR/fetch/JSON backend
@@ -146,7 +146,7 @@ def reverse_api_capture(
                 "messages": [
                     {
                         "role": "system",
-                        "content": "Eres Reverse API Engineer. Generas clientes API Python limpios, tipados y ejecutables sin dependencias innecesarias.",
+                        "content": "Eres Andromeda API Synthesizer. Generas clientes API Python limpios, tipados y ejecutables sin dependencias innecesarias.",
                     },
                     {"role": "user", "content": prompt},
                 ],
@@ -341,4 +341,170 @@ def get_clipy_and_reverse_api_status() -> dict[str, Any]:
         "clipyVersion": clipy_ver,
         "reverseApiClientsDir": str(REVERSE_API_DIR),
         "playwrightReady": True,
+    }
+
+
+# === Andromeda API Synthesizer v2 (Secret Redaction + Batch Budget + Typed Client/MCP) ===
+
+_SENSITIVE_KEY_RE = re.compile(
+    r"(cookie|set-cookie|authorization|x-api-key|api[_-]?key|access[_-]?token|refresh[_-]?token|token|password|passwd|secret|sessionid|jwt|bearer)",
+    re.IGNORECASE,
+)
+
+
+def _is_safe_synth_url(url: str) -> tuple[bool, str]:
+    import ipaddress
+
+    try:
+        parsed = urllib.parse.urlsplit((url or "").strip())
+        if parsed.scheme not in ("http", "https") or not parsed.hostname:
+            return False, "URL must start with http:// or https://"
+        host = parsed.hostname.lower()
+        if host in ("169.254.169.254", "metadata.google.internal", "localhost", "127.0.0.1", "0.0.0.0"):
+            return False, f"Blocked host (SSRF protection): {host}"
+        try:
+            ip = ipaddress.ip_address(host)
+            if ip.is_private or ip.is_loopback or ip.is_link_local or ip.is_multicast:
+                return False, f"Blocked private/link-local IP (SSRF protection): {host}"
+        except ValueError:
+            pass
+        return True, ""
+    except Exception as exc:
+        return False, str(exc)
+
+
+def redact_sensitive_payload(obj: Any) -> Any:
+    """Recursively mask cookies, tokens, auth headers, and passwords before LLM exposure."""
+    if isinstance(obj, dict):
+        out: dict[str, Any] = {}
+        for k, v in obj.items():
+            ks = str(k)
+            if _SENSITIVE_KEY_RE.search(ks):
+                out[ks] = "[REDACTED_BY_ANDROMEDA]"
+            else:
+                out[ks] = redact_sensitive_payload(v)
+        return out
+    if isinstance(obj, list):
+        return [redact_sensitive_payload(x) for x in obj]
+    if isinstance(obj, str):
+        s = re.sub(r"(?i)(Bearer\s+)[A-Za-z0-9\-._~+/=]{8,}", r"\1[REDACTED_BY_ANDROMEDA]", obj)
+        s = re.sub(r"(?i)(sk_live_|rk_live_|ghp_|whsec_)[A-Za-z0-9_]{6,}", "[REDACTED_BY_ANDROMEDA]", s)
+        s = re.sub(r"(?i)((?:cookie|token|password|secret|api_key)\s*[=:]\s*)[^;\s&]{4,}", r"\1[REDACTED_BY_ANDROMEDA]", s)
+        return s
+    return obj
+
+
+def reverse_api_batch_capture(
+    urls: list[str],
+    max_budget: int = 5,
+    goal: str = "Extract safe JSON endpoints for app integration",
+    redact_secrets: bool = True,
+) -> dict[str, Any]:
+    """Andromeda API Synthesizer batch mode with per-run URL budget & default secret redaction."""
+    if not isinstance(urls, list) or not urls:
+        return {"ok": False, "statusCode": 400, "error": "urls must be a non-empty list."}
+    budget = max(1, min(10, int(max_budget or 5)))
+    results: list[dict[str, Any]] = []
+    blocked = 0
+    processed = 0
+
+    for raw_u in urls[:budget]:
+        u = str(raw_u or "").strip()
+        ok_url, reason = _is_safe_synth_url(u)
+        if not ok_url:
+            blocked += 1
+            results.append({"url": u, "ok": False, "blocked": True, "error": reason})
+            continue
+        cap = reverse_api_capture(u, goal=goal, wait_seconds=2)
+        if redact_secrets:
+            cap = redact_sensitive_payload(cap)
+        results.append({"url": u, "ok": bool(cap.get("ok")), "redacted": bool(redact_secrets), "result": cap})
+        processed += 1
+
+    return {
+        "ok": True,
+        "engine": "Andromeda API Synthesizer",
+        "budgetLimit": budget,
+        "requestedUrls": len(urls),
+        "processedCount": processed,
+        "blockedCount": blocked,
+        "skippedOverBudget": max(0, len(urls) - budget),
+        "secretsRedactedByDefault": bool(redact_secrets),
+        "results": results,
+    }
+
+
+def synthesize_typed_client(
+    endpoints: list[dict[str, Any]],
+    language: str = "typescript",
+    server_name: str = "andromeda_api",
+) -> dict[str, Any]:
+    """Turn captured endpoints (with secrets redacted) into a typed TS/Python client + MCP schema."""
+    if not isinstance(endpoints, list) or not endpoints:
+        return {"ok": False, "statusCode": 400, "error": "endpoints must be a non-empty list."}
+    safe_eps = redact_sensitive_payload(endpoints)
+    lang = (language or "typescript").strip().lower()
+    clean_name = re.sub(r"[^a-zA-Z0-9_]", "_", (server_name or "andromeda_api").strip()).strip("_") or "andromeda_api"
+
+    mcp_tools = []
+    lines: list[str] = []
+
+    if lang in ("py", "python"):
+        lines = [
+            f'"""Auto-generated typed client by Andromeda API Synthesizer ({clean_name})."""',
+            "from __future__ import annotations",
+            "from typing import Any",
+            "import json, urllib.request",
+            "",
+            f"class {clean_name.title().replace('_', '')}Client:",
+            "    def __init__(self, base_url: str = '') -> None:",
+            "        self.base_url = base_url.rstrip('/')",
+            "",
+        ]
+        for idx, ep in enumerate(safe_eps, 1):
+            method = str(ep.get("method") or "GET").upper()
+            url = str(ep.get("url") or "/")
+            fn = re.sub(r"[^a-z0-9_]", "_", str(ep.get("name") or f"endpoint_{idx}").lower()).strip("_") or f"endpoint_{idx}"
+            lines.append(f"    def {fn}(self) -> dict[str, Any]:")
+            lines.append(f"        req = urllib.request.Request('{url}', method='{method}')")
+            lines.append("        with urllib.request.urlopen(req, timeout=15) as r:")
+            lines.append("            return json.loads(r.read().decode('utf-8'))")
+            lines.append("")
+            mcp_tools.append({
+                "name": f"{clean_name}_{fn}",
+                "description": f"{method} {url} (synthesized by Andromeda API Synthesizer)",
+                "inputSchema": {"type": "object", "properties": {}},
+            })
+    else:
+        lang = "typescript"
+        lines = [
+            f"// Auto-generated typed client by Andromeda API Synthesizer ({clean_name})",
+            f"export const {clean_name}Client = {{",
+        ]
+        for idx, ep in enumerate(safe_eps, 1):
+            method = str(ep.get("method") or "GET").upper()
+            url = str(ep.get("url") or "/")
+            fn = re.sub(r"[^a-zA-Z0-9_]", "_", str(ep.get("name") or f"endpoint_{idx}")).strip("_") or f"endpoint_{idx}"
+            lines.append(f"  async {fn}(): Promise<unknown> {{")
+            lines.append(f"    const res = await fetch('{url}', {{ method: '{method}' }});")
+            lines.append("    if (!res.ok) throw new Error(`HTTP ${res.status}`);")
+            lines.append("    return res.json();")
+            lines.append("  },")
+            mcp_tools.append({
+                "name": f"{clean_name}_{fn}",
+                "description": f"{method} {url} (synthesized by Andromeda API Synthesizer)",
+                "inputSchema": {"type": "object", "properties": {}},
+            })
+        lines.append("};")
+
+    return {
+        "ok": True,
+        "engine": "Andromeda API Synthesizer",
+        "language": lang,
+        "serverName": clean_name,
+        "endpointsCount": len(safe_eps),
+        "secretsRedacted": True,
+        "clientCode": "\n".join(lines),
+        "mcpTools": mcp_tools,
+        "redactedEndpoints": safe_eps,
     }

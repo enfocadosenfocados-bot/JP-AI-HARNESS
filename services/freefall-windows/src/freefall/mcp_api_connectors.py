@@ -913,6 +913,33 @@ ANDROMEDA_MCP_TOOLS: list[dict[str, Any]] = [
             "required": ["slug"],
         },
     },
+    {
+        "name": "andromeda_app_factory",
+        "description": "Radar global de apps, arbitraje cross-market, minería de foros, plan financiero $/mes, Andromeda Open APIs y scaffold multi-plataforma.",
+        "inputSchema": {
+            "type": "object",
+            "properties": {
+                "action": {"type": "string", "enum": ["sources", "radar", "arbitrage", "forums", "revenue_plan", "open_apis", "projects", "scaffold"]},
+                "niche": {"type": "string"},
+                "monthlyGoalUsd": {"type": "number"},
+                "name": {"type": "string"},
+                "stack": {"type": "string", "enum": ["expo_rn", "andromeda_ios_native", "flutter", "pwa_web"]},
+            },
+        },
+    },
+    {
+        "name": "andromeda_outcome_engine",
+        "description": "Andromeda Outcome Engine: gestiona metas de negocio ($/mes MRR), registra experimentos y planifica el próximo sprint.",
+        "inputSchema": {
+            "type": "object",
+            "properties": {
+                "action": {"type": "string", "enum": ["list", "create", "experiment", "next_sprint"]},
+                "outcomeId": {"type": "string"},
+                "title": {"type": "string"},
+                "targetValue": {"type": "number"},
+            },
+        },
+    },
 ]
 
 
@@ -973,6 +1000,12 @@ def _execute_andromeda_mcp_tool(name: str, args: dict[str, Any]) -> Any:
 
         act = str(args.get("action") or "install").strip().lower()
         return a2a_marketplace_action(act, args)
+    if name == "andromeda_app_factory":
+        from freefall.andromeda_guide import execute_tool_by_name
+        return execute_tool_by_name("app_factory", args)
+    if name == "andromeda_outcome_engine":
+        from freefall.andromeda_guide import execute_tool_by_name
+        return execute_tool_by_name("outcome_engine", args)
     raise ValueError(f"Tool MCP desconocida: {name}")
 
 
