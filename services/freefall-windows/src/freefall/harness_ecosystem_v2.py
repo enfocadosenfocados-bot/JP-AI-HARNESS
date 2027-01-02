@@ -661,13 +661,59 @@ def render_mobile_dashboard_html() -> str:
   </div>
 
   <div class="wrap">
-    <!-- TAB 1: GUIA MAESTRO + VOZ + 51 TOOLS -->
+    <!-- TAB 1: GUIA MAESTRO + VOZ + 55 TOOLS -->
     <div id="tab-guide" class="tab active">
       <div class="card">
         <h2>Guía Maestro + Voz (55 Herramientas)</h2>
         <button id="micBtn" type="button" class="voice">Hablar con Andromeda (Voz)</button>
         <div id="voiceStatus" class="muted" style="margin-bottom:8px;">Streaming SSE en vivo + 55 herramientas + 9 comandos slash</div>
         <audio id="voiceAudio" controls style="width:100%;display:none;margin-bottom:8px;"></audio>
+        <div id="teachWrap" style="margin-bottom:10px;padding:10px;border-radius:12px;border:1px solid #f43f5e55;background:linear-gradient(135deg,#1f0d16,#0c1222);">
+          <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:6px;">
+            <strong style="font-size:12.5px;color:#fda4af;">Grabar y Enseñar Tarea (1 clic)</strong>
+            <span id="teachBadge" style="font-size:10px;padding:2px 8px;border-radius:999px;background:#334155;color:#cbd5e1;font-weight:700;">LISTO</span>
+          </div>
+          <div class="row" style="margin-bottom:6px;">
+            <input id="teachName" placeholder="Nombre (ej. Monitor Precios)" style="margin-bottom:0;font-size:12.5px;padding:7px 9px;" />
+            <input id="teachUrl" placeholder="https://... (opcional)" style="margin-bottom:0;font-size:12.5px;padding:7px 9px;" />
+          </div>
+          <div class="row">
+            <button id="btnTeachStart" type="button" style="background:linear-gradient(90deg,#f43f5e,#fb7185);color:#fff;font-size:12px;padding:8px;">● Grabar Tarea</button>
+            <button id="btnTeachToggle" type="button" class="sec" style="margin-top:0;font-size:12px;padding:8px;">Ver Tareas 24/7</button>
+          </div>
+          <div id="teachStudio" style="display:none;margin-top:8px;border-top:1px solid #334155;padding-top:8px;">
+            <div id="teachRecBox" style="display:none;">
+              <div id="teachTimer" style="font-size:11px;color:#fda4af;font-weight:700;margin-bottom:6px;">REC ● 00:00 · 0 pasos</div>
+              <div class="row" style="margin-bottom:6px;">
+                <select id="teachStepAct" style="margin-bottom:0;font-size:12px;padding:6px 8px;">
+                  <option value="navigate">URL / Navegar</option>
+                  <option value="extract">Extraer Dato</option>
+                  <option value="assert">Verificar (Assert)</option>
+                  <option value="click">Click Visual</option>
+                  <option value="type">Escribir Texto</option>
+                  <option value="hitl_pause">Pausa HITL 2FA</option>
+                </select>
+                <input id="teachStepTarget" placeholder="URL / selector / clave" style="margin-bottom:0;font-size:12px;padding:6px 8px;" />
+              </div>
+              <div class="row" style="margin-bottom:6px;">
+                <input id="teachStepVal" placeholder="valor / json:ruta / esperado" style="margin-bottom:0;font-size:12px;padding:6px 8px;" />
+                <button id="btnTeachAddStep" type="button" class="sec" style="margin-top:0;font-size:11.5px;padding:7px;">+ Añadir Paso</button>
+              </div>
+              <div class="row" style="margin-bottom:6px;">
+                <select id="teachInterval" style="margin-bottom:0;font-size:12px;padding:6px 8px;">
+                  <option value="6">Cada 6h (24/7)</option>
+                  <option value="24" selected>Cada 24h (24/7)</option>
+                  <option value="168">Cada 7 días</option>
+                  <option value="0">Solo manual</option>
+                </select>
+                <button id="btnTeachStop" type="button" style="font-size:11.5px;padding:7px;">Guardar 24/7 + SKILL.md</button>
+              </div>
+              <div id="teachStepList" style="display:flex;flex-direction:column;gap:4px;margin-top:4px;"></div>
+            </div>
+            <div id="teachStatus" class="muted" style="margin:6px 0;"></div>
+            <div id="teachTasksList" style="display:flex;flex-direction:column;gap:6px;"></div>
+          </div>
+        </div>
         <div id="guideChat" class="chatbox"></div>
         <div id="guideChips" class="chips"></div>
         <div id="slashBar" class="chips" role="toolbar" aria-label="Power Slash Commands" style="margin-top:4px;overflow-x:auto;flex-wrap:nowrap;"></div>
@@ -1286,7 +1332,164 @@ document.getElementById('btnGoToken')?.addEventListener('click', () => openTab('
     bar.appendChild(btn);
   }}
 }})();
+let teachTick = null;
+let teachStartedAt = 0;
+
+function formatElapsed(sec) {{
+  const m = String(Math.floor(sec / 60)).padStart(2, '0');
+  const s = String(sec % 60).padStart(2, '0');
+  return m + ':' + s;
+}}
+
+async function refreshTeachUi() {{
+  try {{
+    const [stR, lsR] = await Promise.all([apiFetch('/teach-task/status'), apiFetch('/teach-task/list')]);
+    const st = await stR.json();
+    const ls = await lsR.json();
+    const badge = document.getElementById('teachBadge');
+    const recBox = document.getElementById('teachRecBox');
+    const studio = document.getElementById('teachStudio');
+    const stepList = document.getElementById('teachStepList');
+    const tasksList = document.getElementById('teachTasksList');
+    const startBtn = document.getElementById('btnTeachStart');
+    if (st.recording && st.session) {{
+      if (studio) studio.style.display = 'block';
+      if (recBox) recBox.style.display = 'block';
+      if (badge) {{ badge.textContent = 'REC ●'; badge.style.background = '#e11d48'; badge.style.color = '#fff'; }}
+      if (startBtn) startBtn.disabled = true;
+      if (!teachStartedAt) teachStartedAt = Date.now() - (st.session.elapsedSeconds || 0) * 1000;
+      const timerEl = document.getElementById('teachTimer');
+      if (timerEl) timerEl.textContent = 'REC ● ' + formatElapsed(Math.floor((Date.now() - teachStartedAt) / 1000)) + ' · ' + (st.session.steps || []).length + ' pasos';
+      if (!teachTick) {{
+        teachTick = setInterval(() => {{
+          const el = document.getElementById('teachTimer');
+          if (el && teachStartedAt) {{
+            const txt = el.textContent || '';
+            const suffix = txt.includes('·') ? txt.split('·')[1] : ' 0 pasos';
+            el.textContent = 'REC ● ' + formatElapsed(Math.floor((Date.now() - teachStartedAt) / 1000)) + ' ·' + suffix;
+          }}
+        }}, 1000);
+      }}
+      if (stepList) {{
+        stepList.replaceChildren();
+        for (const s of (st.session.steps || [])) {{
+          const row = document.createElement('div');
+          row.style.cssText = 'font-size:11px;padding:4px 7px;border-radius:7px;background:#020617;border:1px solid #334155;color:#e2e8f0;';
+          row.textContent = '#' + s.index + ' [' + s.action + '] ' + (s.target || '') + (s.value ? ' = ' + s.value : '');
+          stepList.appendChild(row);
+        }}
+      }}
+    }} else {{
+      if (recBox) recBox.style.display = 'none';
+      if (badge) {{ badge.textContent = (ls.total || 0) + ' LISTAS'; badge.style.background = '#0f766e'; badge.style.color = '#ccfbf1'; }}
+      if (startBtn) startBtn.disabled = false;
+      teachStartedAt = 0;
+      if (teachTick) {{ clearInterval(teachTick); teachTick = null; }}
+    }}
+    if (tasksList) {{
+      tasksList.replaceChildren();
+      for (const tk of (ls.tasks || []).slice(0, 8)) {{
+        const card = document.createElement('div');
+        card.style.cssText = 'padding:7px 9px;border-radius:9px;background:#020617;border:1px solid #334155;font-size:11.5px;';
+        const title = document.createElement('div');
+        title.style.cssText = 'font-weight:700;color:#fff;margin-bottom:4px;';
+        title.textContent = tk.name + ' · ' + (tk.stepsCount || 0) + ' pasos' + (tk.scheduleEnabled ? (' · cada ' + tk.intervalHours + 'h') : '');
+        const btnRow = document.createElement('div');
+        btnRow.style.cssText = 'display:flex;gap:6px;';
+        const runB = document.createElement('button');
+        runB.type = 'button'; runB.textContent = 'Ejecutar'; runB.style.cssText = 'padding:5px 8px;font-size:11px;width:auto;';
+        runB.addEventListener('click', async () => {{
+          const sEl = document.getElementById('teachStatus');
+          if (sEl) sEl.textContent = 'Ejecutando ' + tk.name + '...';
+          const r = await apiFetch('/teach-task/run', {{ method:'POST', headers:{{'Content-Type':'application/json'}}, body: JSON.stringify({{ taskId: tk.id }}) }}).then(x => x.json());
+          if (sEl) {{
+            if (r.status === 'paused_hitl') sEl.textContent = 'PAUSADO HITL: ' + (r.hitlReason || '') + ' (run ' + r.runId + ')';
+            else sEl.textContent = (r.status || '').toUpperCase() + ': ' + (r.passedSteps || 0) + '/' + (r.totalSteps || 0) + ' pasos OK';
+          }}
+          if (r.status === 'paused_hitl' && r.runId) {{
+            const resB = document.createElement('button');
+            resB.type = 'button'; resB.textContent = 'Aprobar HITL'; resB.style.cssText = 'padding:5px 8px;font-size:11px;width:auto;background:#f59e0b;color:#020617;';
+            resB.addEventListener('click', async () => {{
+              const rr = await apiFetch('/teach-task/resume', {{ method:'POST', headers:{{'Content-Type':'application/json'}}, body: JSON.stringify({{ runId: r.runId, note: 'Aprobado desde móvil' }}) }}).then(x => x.json());
+              if (sEl) sEl.textContent = 'HITL reanudado: ' + (rr.status || '').toUpperCase() + ' (' + (rr.passedSteps || 0) + '/' + (rr.totalSteps || 0) + ')';
+              resB.remove();
+            }});
+            btnRow.appendChild(resB);
+          }}
+        }});
+        const delB = document.createElement('button');
+        delB.type = 'button'; delB.textContent = 'Borrar'; delB.style.cssText = 'padding:5px 8px;font-size:11px;width:auto;background:#9f1239;color:#fff;';
+        delB.addEventListener('click', async () => {{
+          await apiFetch('/teach-task/delete', {{ method:'POST', headers:{{'Content-Type':'application/json'}}, body: JSON.stringify({{ taskId: tk.id }}) }});
+          refreshTeachUi();
+        }});
+        btnRow.appendChild(runB);
+        btnRow.appendChild(delB);
+        card.appendChild(title);
+        card.appendChild(btnRow);
+        tasksList.appendChild(card);
+      }}
+    }}
+  }} catch (_e) {{}}
+}}
+
+document.getElementById('btnTeachToggle')?.addEventListener('click', () => {{
+  const st = document.getElementById('teachStudio');
+  if (st) st.style.display = (st.style.display === 'none' || !st.style.display) ? 'block' : 'none';
+  refreshTeachUi();
+}});
+
+document.getElementById('btnTeachStart')?.addEventListener('click', async () => {{
+  const name = (document.getElementById('teachName')?.value || '').trim() || 'Tarea Móvil';
+  const targetUrl = (document.getElementById('teachUrl')?.value || '').trim();
+  const sEl = document.getElementById('teachStatus');
+  const r = await apiFetch('/teach-task/start', {{
+    method: 'POST', headers: {{ 'Content-Type': 'application/json' }},
+    body: JSON.stringify({{ name, targetUrl, mode: 'hybrid', language: 'es' }})
+  }}).then(x => x.json());
+  if (!r.ok && sEl) sEl.textContent = r.error || 'Error iniciando grabación';
+  else if (sEl) sEl.textContent = 'Grabando "' + name + '" — añade pasos y guarda 24/7.';
+  teachStartedAt = Date.now();
+  refreshTeachUi();
+}});
+
+document.getElementById('btnTeachAddStep')?.addEventListener('click', async () => {{
+  const action = document.getElementById('teachStepAct')?.value || 'click';
+  const target = (document.getElementById('teachStepTarget')?.value || '').trim();
+  const val = (document.getElementById('teachStepVal')?.value || '').trim();
+  const body = {{ action, target, value: val }};
+  if (action === 'assert') {{ body.assertOp = 'contains'; body.assertExpected = val; }}
+  if (action === 'hitl_pause') {{ body.hitlReason = target || val || 'Aprobación 2FA en móvil'; }}
+  const r = await apiFetch('/teach-task/record-step', {{
+    method: 'POST', headers: {{ 'Content-Type': 'application/json' }},
+    body: JSON.stringify(body)
+  }}).then(x => x.json());
+  const sEl = document.getElementById('teachStatus');
+  if (!r.ok && sEl) sEl.textContent = r.error || 'Error en paso';
+  else {{
+    if (document.getElementById('teachStepTarget')) document.getElementById('teachStepTarget').value = '';
+    if (document.getElementById('teachStepVal')) document.getElementById('teachStepVal').value = '';
+    if (sEl) sEl.textContent = 'Paso #' + (r.stepsCount || 0) + ' guardado' + (r.redacted ? ' (secreto ocultado)' : '');
+  }}
+  refreshTeachUi();
+}});
+
+document.getElementById('btnTeachStop')?.addEventListener('click', async () => {{
+  const hrs = Number(document.getElementById('teachInterval')?.value || 0);
+  const r = await apiFetch('/teach-task/stop-and-compile', {{
+    method: 'POST', headers: {{ 'Content-Type': 'application/json' }},
+    body: JSON.stringify({{ intervalHours: hrs, autoSchedule: hrs > 0 }})
+  }}).then(x => x.json());
+  const sEl = document.getElementById('teachStatus');
+  if (!r.ok && sEl) sEl.textContent = r.error || 'Error compilando';
+  else if (sEl) sEl.textContent = 'Compilada "' + (r.task?.name || '') + '" + SKILL.md' + (hrs > 0 ? (' · cada ' + hrs + 'h') : '');
+  refreshTeachUi();
+}});
+
 const _initTok = initToken();
+if (_initTok || location.hostname === '127.0.0.1' || location.hostname === 'localhost') {{
+  setTimeout(refreshTeachUi, 600);
+}}
 if (_initTok || location.hostname === '127.0.0.1' || location.hostname === 'localhost') {{
   loadInitial();
 }} else {{

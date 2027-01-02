@@ -52,6 +52,13 @@ interface GuideManualPayload {
   toolsCount: number
   slashCount: number
   faqCount: number
+  benchmarkComparison?: {
+    title: string
+    subtitle: string
+    columns: string[]
+    rows: string[][]
+    note: string
+  }
   markdown?: string
 }
 
@@ -65,7 +72,7 @@ export function AndromedaPracticalGuideTab({
   const [loading, setLoading] = useState<boolean>(true)
   const [error, setError] = useState<string>('')
   const [query, setQuery] = useState<string>('')
-  const [viewMode, setViewMode] = useState<'sections' | 'faq' | 'tools' | 'markdown'>('sections')
+  const [viewMode, setViewMode] = useState<'sections' | 'faq' | 'tools' | 'benchmark' | 'markdown'>('sections')
   const [activeSectionId, setActiveSectionId] = useState<string>('all')
   const [copiedKey, setCopiedKey] = useState<string>('')
 
@@ -97,11 +104,11 @@ export function AndromedaPracticalGuideTab({
 
   const ui = data?.ui ?? {
     title: 'ANDROMEDA OS Practical Guide',
-    subtitle: 'Step-by-step handbook with real examples for all 51 tools and 9 slash commands',
+    subtitle: 'Step-by-step handbook with real examples for all 55 tools and 9 slash commands',
     searchPlaceholder: 'Search module, /slash command, tool, or FAQ...',
     allSections: 'All sections',
     faqTab: 'FAQ (10)',
-    toolsTab: '51 Tools',
+    toolsTab: '55 Tools',
     stepsLabel: 'Step-by-step workflow',
     examplesLabel: 'Real examples (copy & paste)',
     expectedLabel: 'Expected output',
@@ -115,7 +122,7 @@ export function AndromedaPracticalGuideTab({
     noResults: 'No results found.',
     slashBadge: '9 Power Slash Commands',
     faqTitle: 'FAQ & Troubleshooting',
-    toolsTitle: '51 Tools Index'
+    toolsTitle: '55 Tools Index'
   }
 
   const normalizedQuery = query.trim().toLowerCase()
@@ -250,6 +257,16 @@ export function AndromedaPracticalGuideTab({
               <Terminal className="size-3" />
               <span>{ui.toolsTab}</span>
             </button>
+            <button
+              type="button"
+              onClick={() => setViewMode('benchmark')}
+              className={`inline-flex items-center gap-1 rounded-md px-2.5 py-1 font-medium transition ${
+                viewMode === 'benchmark' ? 'bg-amber-500/20 text-amber-300' : 'text-muted-foreground hover:text-foreground'
+              }`}
+            >
+              <Sparkles className="size-3" />
+              <span>{ui.benchmarkTab || 'Benchmark (6)'}</span>
+            </button>
           </div>
         </div>
       </div>
@@ -261,6 +278,58 @@ export function AndromedaPracticalGuideTab({
       ) : error ? (
         <div className="rounded-xl border border-rose-500/40 bg-rose-500/10 p-4 text-xs text-rose-300">
           {error}
+        </div>
+      ) : viewMode === 'benchmark' ? (
+        <div className="space-y-3 rounded-xl border border-cyan-500/30 bg-[#0b1120] p-4 text-slate-100 shadow-lg">
+          <div>
+            <h4 className="text-sm font-bold text-white">
+              {data?.benchmarkComparison?.title || 'Benchmark Comparison (6 Platforms)'}
+            </h4>
+            <p className="text-xs text-slate-300">
+              {data?.benchmarkComparison?.subtitle || 'ANDROMEDA OS vs Grok Bot vs Meta Muse vs OpenClaw vs Orca vs Hermes'}
+            </p>
+          </div>
+          <div className="overflow-x-auto rounded-lg border border-white/15 bg-[#070b14]">
+            <table className="w-full min-w-[760px] border-collapse text-[11px]">
+              <thead>
+                <tr className="border-b border-cyan-500/25 bg-slate-900/80 text-left text-slate-300">
+                  {(data?.benchmarkComparison?.columns || []).map((col, idx) => (
+                    <th
+                      key={col}
+                      className={`px-2.5 py-2 font-bold ${idx === 1 ? 'bg-emerald-500/15 text-emerald-300' : ''}`}
+                    >
+                      {col}
+                    </th>
+                  ))}
+                </tr>
+              </thead>
+              <tbody>
+                {(data?.benchmarkComparison?.rows || [])
+                  .filter((r) => !normalizedQuery || r.join(' ').toLowerCase().includes(normalizedQuery))
+                  .map((row, ri) => (
+                    <tr key={ri} className="border-b border-white/5 hover:bg-white/5">
+                      {row.map((cell, ci) => (
+                        <td
+                          key={ci}
+                          className={`px-2.5 py-2 align-top ${
+                            ci === 0
+                              ? 'font-semibold text-slate-100'
+                              : ci === 1
+                                ? 'bg-emerald-500/10 font-semibold text-emerald-300'
+                                : 'text-slate-300'
+                          }`}
+                        >
+                          {cell}
+                        </td>
+                      ))}
+                    </tr>
+                  ))}
+              </tbody>
+            </table>
+          </div>
+          {data?.benchmarkComparison?.note ? (
+            <p className="text-[10.5px] text-slate-400">{data.benchmarkComparison.note}</p>
+          ) : null}
         </div>
       ) : viewMode === 'markdown' ? (
         <div className="rounded-xl border border-border/60 bg-background/70 p-4">
@@ -323,7 +392,7 @@ export function AndromedaPracticalGuideTab({
             </div>
           ) : null}
 
-          {/* 51 Tools Table */}
+          {/* 55 Tools Table */}
           <h4 className="text-sm font-bold text-foreground">
             {ui.toolsTitle} ({filteredTools.length})
           </h4>

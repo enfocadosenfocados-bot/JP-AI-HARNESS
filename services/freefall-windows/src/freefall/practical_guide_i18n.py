@@ -25,6 +25,7 @@ UI_STRINGS: dict[str, dict[str, str]] = {
         "allSections": "Todas las secciones",
         "faqTab": "FAQ (10)",
         "toolsTab": "55 Herramientas",
+        "benchmarkTab": "Benchmark (6)",
         "stepsLabel": "Cómo usarlo paso a paso",
         "examplesLabel": "Ejemplos reales (copiar y pegar)",
         "expectedLabel": "Resultado esperado",
@@ -47,6 +48,7 @@ UI_STRINGS: dict[str, dict[str, str]] = {
         "allSections": "All sections",
         "faqTab": "FAQ (10)",
         "toolsTab": "55 Tools",
+        "benchmarkTab": "Benchmark (6)",
         "stepsLabel": "Step-by-step workflow",
         "examplesLabel": "Real examples (copy & paste)",
         "expectedLabel": "Expected output",
@@ -69,6 +71,7 @@ UI_STRINGS: dict[str, dict[str, str]] = {
         "allSections": "Todas as seções",
         "faqTab": "FAQ (10)",
         "toolsTab": "55 Ferramentas",
+        "benchmarkTab": "Benchmark (6)",
         "stepsLabel": "Como usar passo a passo",
         "examplesLabel": "Exemplos reais (copiar e colar)",
         "expectedLabel": "Resultado esperado",
@@ -91,6 +94,7 @@ UI_STRINGS: dict[str, dict[str, str]] = {
         "allSections": "Toutes les sections",
         "faqTab": "FAQ (10)",
         "toolsTab": "55 Outils",
+        "benchmarkTab": "Benchmark (6)",
         "stepsLabel": "Mode d'emploi étape par étape",
         "examplesLabel": "Exemples réels (copier-coller)",
         "expectedLabel": "Résultat attendu",
@@ -113,6 +117,7 @@ UI_STRINGS: dict[str, dict[str, str]] = {
         "allSections": "Alle Abschnitte",
         "faqTab": "FAQ (10)",
         "toolsTab": "55 Werkzeuge",
+        "benchmarkTab": "Benchmark (6)",
         "stepsLabel": "Schritt-für-Schritt-Anleitung",
         "examplesLabel": "Praxisbeispiele (Kopieren & Einfügen)",
         "expectedLabel": "Erwartetes Ergebnis",
@@ -135,6 +140,7 @@ UI_STRINGS: dict[str, dict[str, str]] = {
         "allSections": "全部章节",
         "faqTab": "常见问题 (10)",
         "toolsTab": "55 个工具",
+        "benchmarkTab": "Benchmark (6)",
         "stepsLabel": "操作步骤",
         "examplesLabel": "实战示例（一键复制）",
         "expectedLabel": "预期结果",
@@ -157,6 +163,7 @@ UI_STRINGS: dict[str, dict[str, str]] = {
         "allSections": "すべての章",
         "faqTab": "FAQ (10)",
         "toolsTab": "55ツール",
+        "benchmarkTab": "Benchmark (6)",
         "stepsLabel": "ステップバイステップ手順",
         "examplesLabel": "実践例（コピー＆ペースト）",
         "expectedLabel": "期待される結果",
@@ -843,6 +850,33 @@ def _build_sections_es() -> list[dict[str, Any]]:
             ],
             "proTip": "Andromeda API Synthesizer oculta automáticamente cookies, tokens, Authorization y contraseñas ([REDACTED_BY_ANDROMEDA]) al convertir sitios en clientes TS/Python o tools MCP.",
         },
+        {
+            "id": "teach-task-benchmark",
+            "badge": "15",
+            "tabId": "setup-auto",
+            "title": "Grabar y Enseñar Tarea (1 Clic) & Comparativa Benchmark (6 Plataformas)",
+            "summary": "Enseña cualquier flujo visual una sola vez desde el Popup Flotante o el Móvil PWA: ANDROMEDA OS lo compila en workflow.json + SKILL.md permanente, oculta secretos ([REDACTED_BY_ANDROMEDA]), pausa en HITL 2FA y lo ejecuta 24/7 gratis en local o Cloud. Incluye matriz comparativa frente a Grok Bot, Meta Muse, OpenClaw, Orca y Hermes.",
+            "steps": [
+                "Abre el Popup Flotante de Andromeda (esquina inferior) o el Móvil PWA en /mobile y pulsa 'Grabar y Enseñar Tarea (1 clic)'.",
+                "Escribe nombre y URL opcional (validación anti-SSRF activa). Añade pasos: URL/API, Click, Escribir (auto-redacción de contraseñas/tokens), Extraer (json:ruta / regex), Verificar (assert real) o Pausa HITL 2FA.",
+                "Elige frecuencia 24/7 (Cada 1h / 6h / 24h / 7 días o manual) y pulsa 'Guardar 24/7 + SKILL.md'.",
+                "Pulsa 'Ejecutar' para probar al instante; si hay pausa HITL, aprueba con 1 clic para reanudar desde el paso siguiente.",
+                "Revisa la pestaña 'Benchmark (6)' arriba para ver la comparativa completa frente a Grok Bot, Meta Muse, OpenClaw, Orca y Hermes.",
+            ],
+            "examples": [
+                {
+                    "title": "Monitor 24/7 de Apps + Foros (sin pagar tokens en nube)",
+                    "command": "Popup Flotante → Grabar Tarea → URL: https://itunes.apple.com/us/rss/topfreeapplications/limit=5/json → Extraer json:feed.entry → Assert min_length 1 → Guardar cada 6h",
+                    "expected": "Compila workflow.json + SKILL.md, ejecuta 6/6 PASS con datos reales y se auto-ejecuta cada 6h.",
+                },
+                {
+                    "title": "Flujo CRM B2B con Secretos Ocultos y Checkpoint HITL 2FA",
+                    "command": "Grabar → type password='...' (auto-redactado) → hitl_pause 'Aprobar 2FA CRM' → navigate/extract → Ejecutar → Aprobar HITL",
+                    "expected": "Guarda [REDACTED_BY_ANDROMEDA], se detiene exactamente en paused_hitl y completa al aprobar.",
+                },
+            ],
+            "proTip": "A diferencia de las soluciones que cobran $30–$200/mes por pool de tokens en la nube, Teach-a-Task en ANDROMEDA OS corre por $0 en local/Ollama o con tus propias llaves BYOK.",
+        },
     ]
 
 
@@ -1215,6 +1249,33 @@ def _build_sections_en() -> list[dict[str, Any]]:
             ],
             "proTip": "Andromeda API Synthesizer automatically redacts cookies, tokens, Authorization headers, and passwords ([REDACTED_BY_ANDROMEDA]) when generating TS/Python clients or MCP tools.",
         },
+        {
+            "id": "teach-task-benchmark",
+            "badge": "15",
+            "tabId": "setup-auto",
+            "title": "1-Click Teach a Task & 6-Platform Benchmark Comparison",
+            "summary": "Show any visual workflow once from the Floating Popup or Mobile PWA: ANDROMEDA OS compiles it into a deterministic workflow.json + permanent SKILL.md, redacts secrets ([REDACTED_BY_ANDROMEDA]), pauses cleanly at HITL 2FA checkpoints, and replays 24/7. Includes the full 6-way matrix vs Grok Bot, Meta Muse, OpenClaw, Orca & Hermes.",
+            "steps": [
+                "Open the Andromeda Floating Popup (bottom corner) or Mobile PWA at /mobile and click 'Record & Teach Task (1 click)'.",
+                "Enter a task name and optional URL (anti-SSRF enforced). Add steps: Navigate/API, Click, Type (auto-redacts passwords/tokens), Extract (json:path / regex), Assert (truthful checks), or HITL 2FA Pause.",
+                "Pick your 24/7 schedule (Every 1h / 6h / 24h / 7d or manual) and click 'Save 24/7 + SKILL.md'.",
+                "Click 'Run' to replay immediately; when paused at HITL, approve in 1 click to resume from the next step.",
+                "Switch to the 'Benchmark (6)' tab above to compare ANDROMEDA OS against Grok Bot, Meta Muse, OpenClaw, Orca, and Hermes.",
+            ],
+            "examples": [
+                {
+                    "title": "24/7 App Store + Forum Monitor ($0 cloud token tax)",
+                    "command": "Floating Popup → Record Task → URL: https://itunes.apple.com/us/rss/topfreeapplications/limit=5/json → Extract json:feed.entry → Assert min_length 1 → Schedule every 6h",
+                    "expected": "Compiles workflow.json + SKILL.md, passes live replay with real data, and schedules every 6h.",
+                },
+                {
+                    "title": "B2B CRM Visual Flow with Secret Redaction & HITL 2FA",
+                    "command": "Record → type password='...' (redacted) → hitl_pause 'Approve CRM 2FA' → extract → Run → Approve HITL",
+                    "expected": "Stores [REDACTED_BY_ANDROMEDA], halts accurately at paused_hitl, and completes cleanly on approval.",
+                },
+            ],
+            "proTip": "Unlike closed platforms charging $30–$200/mo from a shared token pool, Teach-a-Task runs locally for $0 on Ollama or BYOK with full data ownership.",
+        },
     ]
 
 
@@ -1308,6 +1369,66 @@ def _build_sections_localized(lang: str) -> list[dict[str, Any]]:
     return out
 
 
+
+def get_benchmark_comparison(lang: str = "es") -> dict[str, Any]:
+    es = normalize_language(lang) == "es"
+    cols = (
+        ["Capacidad", "ANDROMEDA OS", "Grok Bot (xAI)", "Meta Muse", "OpenClaw", "Orca", "Hermes"]
+        if es
+        else ["Capability", "ANDROMEDA OS", "Grok Bot (xAI)", "Meta Muse", "OpenClaw", "Orca", "Hermes"]
+    )
+    rows = (
+        [
+            ["Arquitectura y Despliegue", "✓ App 3 SO + Cloud 24/7 1-clic + PWA", "◐ Cloud VM (sin app local)", "◐ VM en nube (Sentinel)", "✕ CLI / Docker / SSH", "◐ Desktop código", "✕ CLI / servidor"],
+            ["Enseñar Tarea Visual (1 clic → 24/7)", "✓ Popup + Móvil PWA → SKILL.md + HITL ($0 local)", "✓ Teach a Task (pool pago)", "◐ Flujos guiados nube", "✕ Scripts manuales", "✕ No incluido", "✕ Scripts CLI"],
+            ["Super Empresas + Enjambre 6 Etapas", "✓ 1,000 agentes + auto-mejora 24/7", "◐ Bots paralelos nube", "✕ Asistente individual", "✕ Agente individual", "◐ Worktrees código", "✕ Agente CLI"],
+            ["App Factory, QA Móvil, Ads MP4 & Outcomes", "✓ 22 fuentes + iOS/Expo/Flutter + MP4 + MRR", "✕ No incluido", "✕ No incluido", "✕ No incluido", "✕ Solo código", "✕ No incluido"],
+            ["Research Lab + Cyber Lab Autorizado", "✓ PubMed/arXiv/OpenAlex/Baidu + ético", "✕ No incluido", "✕ No incluido", "✕ No incluido", "✕ No incluido", "✕ No incluido"],
+            ["Modelos $0 Ollama + Uncensored + Consejo 3-LLM", "✓ Sin ataduras (local + BYOK)", "✕ Solo modelos xAI", "✕ Solo modelos Meta", "◐ BYOK/CLI manual", "✕ Suscripciones pagas", "◐ BYOK/CLI manual"],
+            ["Compresión Rust lean-ctx (60–95% tokens)", "✓ Binario nativo incluido", "✕ No incluido", "✕ No incluido", "✕ No incluido", "✕ No incluido", "✕ No incluido"],
+            ["Navegador Ligero & Estación Visual", "✓ Blood Browser (~29 MB) + noVNC + HITL", "✓ Navegador nube visual", "✓ Navegador VM segura", "◐ Playwright pesado", "✕ Solo IDE/terminal", "◐ Navegador CLI"],
+            ["Control Móvil PWA HTTPS con Voz", "✓ Voz ES/EN + Grabar Tarea + 55 tools", "◐ Chat/app X", "◐ WhatsApp / llamadas", "◐ Telegram texto", "◐ Aprobación PRs", "◐ Telegram texto"],
+            ["Memoria Episódica FTS5 + Export RL", "✓ Atropos / ShareGPT / OpenAI", "◐ Memoria nube cerrada", "◐ Memoria nube cerrada", "◐ Básica", "✕ No incluido", "✓ Atropos nativo"],
+            ["Git Worktrees Paralelos Multi-Agente", "✓ Merge seguro + Diff UI", "◐ Origin básico", "✕ No incluido", "✕ No nativo", "✓ Nativo excelente", "✕ No nativo"],
+            ["Marketplace Certificado 70/30 (Humano + A2A)", "✓ 14 activos + SAST 100/100", "✕ No incluido", "✕ No incluido", "◐ Plugins comunidad", "◐ Extensiones", "✕ No incluido"],
+            ["Bóveda AES-256 & Propiedad de Datos", "✓ 100% local/VPS + redacción", "◐ Nube xAI", "✓ Sentinel + nube Meta", "✓ Local (sin vault UI)", "✓ Local código", "✓ Local (sin vault UI)"],
+            ["Precio Entrada con Automatización 24/7", "✓ $0 local / $29 Pro / $79 Cloud", "✕ $30–$200/mes (pool)", "◐ $20–$100/mes (cuota)", "✓ $0 OSS (sin UI/Cloud)", "◐ Gratis + subs código", "✓ $0 OSS (sin UI/Cloud)"],
+        ]
+        if es
+        else [
+            ["Architecture & Runtime", "✓ 3-OS App + 1-Click Cloud 24/7 + PWA", "◐ Cloud VM (no local app)", "◐ Cloud Secure VM", "✕ CLI / Docker / SSH", "◐ Code Desktop", "✕ CLI / server"],
+            ["1-Click Teach a Task (Visual → 24/7)", "✓ Popup + Mobile PWA → SKILL.md + HITL ($0 local)", "✓ Teach a Task (paid pool)", "◐ Guided cloud flows", "✕ Manual scripts", "✕ Not included", "✕ CLI scripts"],
+            ["Super Companies + 6-Stage Swarm", "✓ 1,000-agent swarm + 24/7 learning", "◐ Parallel cloud bots", "✕ Personal assistant", "✕ Single agent", "◐ Code worktrees", "✕ Single CLI agent"],
+            ["App Factory, Mobile QA, MP4 Ads & Outcomes", "✓ 22 sources + iOS/Expo/Flutter + MP4 + MRR", "✕ Not included", "✕ Not included", "✕ Not included", "✕ Code repos only", "✕ Not included"],
+            ["Research Lab + Authorized Cyber Lab", "✓ PubMed/arXiv/OpenAlex/Baidu + ethical gate", "✕ Not included", "✕ Not included", "✕ Not included", "✕ Not included", "✕ Not included"],
+            ["$0 Local Ollama + Uncensored + 3-LLM Council", "✓ Zero lock-in (local + BYOK)", "✕ xAI models only", "✕ Meta models only", "◐ Manual CLI/BYOK", "✕ Paid coding subs", "◐ Manual CLI/BYOK"],
+            ["Rust lean-ctx Compression (60–95% tokens)", "✓ Bundled native binary", "✕ Not included", "✕ Not included", "✕ Not included", "✕ Not included", "✕ Not included"],
+            ["Lightweight Browser & Visual Workstation", "✓ Blood Browser (~29 MB) + noVNC + HITL", "✓ Visual cloud browser", "✓ Secure VM browser", "◐ Heavy Playwright", "✕ IDE/terminal only", "◐ CLI browser"],
+            ["HTTPS Voice Mobile PWA", "✓ Voice ES/EN + Teach Task + 55 tools", "◐ X app / chat", "◐ WhatsApp / calls", "◐ Telegram text", "◐ PR approvals", "◐ Telegram text"],
+            ["FTS5 Episodic Memory + RL Export", "✓ Atropos / ShareGPT / OpenAI", "◐ Closed cloud memory", "◐ Closed cloud memory", "◐ Basic", "✕ Not included", "✓ Native Atropos"],
+            ["Parallel Git Worktree Isolation", "✓ Conflict-safe merge + Diff UI", "◐ Basic Origin host", "✕ Not included", "✕ Not native", "✓ Native best-in-class", "✕ Not native"],
+            ["Certified 70/30 Marketplace (Human + A2A)", "✓ 14 assets + SAST 100/100", "✕ Not included", "✕ Not included", "◐ Community plugins", "◐ Extensions", "✕ Not included"],
+            ["AES-256 Vault & Data Ownership", "✓ 100% local/VPS + redaction", "◐ xAI cloud", "✓ Sentinel + Meta cloud", "✓ Local (no vault UI)", "✓ Local code", "✓ Local (no vault UI)"],
+            ["Entry Pricing w/ 24/7 Automation", "✓ $0 local / $29 Pro / $79 Cloud", "✕ $30–$200/mo (pool)", "◐ $20–$100/mo (quota)", "✓ $0 OSS (no UI/Cloud)", "◐ Free + paid subs", "✓ $0 OSS (no UI/Cloud)"],
+        ]
+    )
+    return {
+        "title": "Comparativa Benchmark (6 Plataformas)" if es else "6-Platform Benchmark Comparison",
+        "subtitle": (
+            "ANDROMEDA OS vs Grok Bot (xAI) vs Meta Muse vs OpenClaw vs Orca vs Hermes"
+            if es
+            else "ANDROMEDA OS vs Grok Bot (xAI) vs Meta Muse vs OpenClaw vs Orca vs Hermes"
+        ),
+        "columns": cols,
+        "rows": rows,
+        "note": (
+            "Comparativa basada en documentación pública, precios oficiales y repositorios GitHub verificados a enero de 2027."
+            if es
+            else "Comparison based on public documentation, official pricing, and GitHub repositories verified as of January 2027."
+        ),
+    }
+
+
 def _compile_markdown(lang: str, ui: dict[str, str], sections: list[dict[str, Any]], faqs: list[dict[str, str]], tools: list[dict[str, Any]], slashes: list[dict[str, Any]]) -> str:
     if lang == "es" and ES_FULL_MD_PATH.exists():
         try:
@@ -1350,6 +1471,16 @@ def _compile_markdown(lang: str, ui: dict[str, str], sections: list[dict[str, An
         lines.append(f"### {fq['q']}")
         lines.append(fq["a"])
         lines.append("")
+    bm = get_benchmark_comparison(lang)
+    lines.append(f"## {bm['title']}")
+    lines.append("")
+    lines.append("| " + " | ".join(bm["columns"]) + " |")
+    lines.append("|" + "|".join(["---"] * len(bm["columns"])) + "|")
+    for r in bm["rows"]:
+        lines.append("| " + " | ".join(r) + " |")
+    lines.append("")
+    lines.append(f"> {bm['note']}")
+    lines.append("")
     return "\n".join(lines)
 
 
@@ -1390,6 +1521,7 @@ def get_practical_guide(lang: str | None = None, include_markdown: bool = True) 
         "toolsCount": len(tools),
         "slashCount": len(slashes),
         "faqCount": len(faqs),
+        "benchmarkComparison": get_benchmark_comparison(effective_lang),
         "hasFullSpanishDoc": ES_FULL_MD_PATH.exists(),
     }
     if include_markdown:

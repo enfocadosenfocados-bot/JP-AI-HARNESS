@@ -221,6 +221,19 @@ from freefall.andromeda_openclaw_dsh import (
     get_andromeda_hub_catalog,
     list_andromeda_plugins,
 )
+from freefall.teach_task_engine import (
+    TEACH_TASK_DAEMON,
+    delete_teach_task,
+    get_teach_status,
+    get_teach_task,
+    list_teach_tasks,
+    record_teach_step,
+    resume_teach_run,
+    run_teach_task,
+    schedule_teach_task,
+    start_teach_session,
+    stop_and_compile_teach_session,
+)
 from freefall.super_company_builder import (
     SUPER_REFRESH_DAEMON,
     delete_company_refresh_schedule,
@@ -941,6 +954,17 @@ class FreefallWinHandler(BaseHTTPRequestHandler):
         if self.path == "/macro/status":
             self._send_json(200, MACRO_RECORDER.status())
             return
+        if self.path == "/teach-task/status":
+            self._send_json(200, get_teach_status())
+            return
+        if self.path == "/teach-task/list":
+            self._send_json(200, list_teach_tasks())
+            return
+        if self.path.startswith("/teach-task/task/"):
+            tt_key = urllib.parse.unquote(self.path.split("/teach-task/task/", 1)[1].split("?", 1)[0].strip("/"))
+            res_tt = get_teach_task(tt_key)
+            self._send_json(200 if res_tt.get("ok") else int(res_tt.get("statusCode") or 404), res_tt)
+            return
         if self.path == "/skills":
             self._send_json(200, tool_list_learned_skills(""))
             return
@@ -1455,6 +1479,69 @@ class FreefallWinHandler(BaseHTTPRequestHandler):
             return
         if self.path == "/macro/stop":
             self._send_json(200, MACRO_RECORDER.stop_and_save_skill(str(body.get("description", ""))))
+            return
+        if self.path == "/teach-task/start":
+            res_ts = start_teach_session(
+                name=str(body.get("name") or ""),
+                goal=str(body.get("goal") or ""),
+                target_url=str(body.get("targetUrl") or body.get("target_url") or ""),
+                mode=str(body.get("mode") or "hybrid"),
+                language=str(body.get("language") or "es"),
+            )
+            self._send_json(200 if res_ts.get("ok") else int(res_ts.get("statusCode") or 400), res_ts)
+            return
+        if self.path == "/teach-task/record-step":
+            res_rs = record_teach_step(
+                action=str(body.get("action") or ""),
+                target=str(body.get("target") or ""),
+                value=str(body.get("value") or ""),
+                selector=str(body.get("selector") or ""),
+                x=body.get("x"),
+                y=body.get("y"),
+                note=str(body.get("note") or ""),
+                wait_ms=int(body.get("waitMs") or body.get("wait_ms") or 0),
+                hitl_reason=str(body.get("hitlReason") or body.get("hitl_reason") or ""),
+                assert_op=str(body.get("assertOp") or body.get("assert_op") or "contains"),
+                assert_expected=str(body.get("assertExpected") or body.get("assert_expected") or ""),
+            )
+            self._send_json(200 if res_rs.get("ok") else int(res_rs.get("statusCode") or 400), res_rs)
+            return
+        if self.path == "/teach-task/stop-and-compile":
+            res_sc = stop_and_compile_teach_session(
+                description=str(body.get("description") or ""),
+                interval_hours=int(body.get("intervalHours") or body.get("interval_hours") or 0),
+                cron_expr=str(body.get("cronExpr") or body.get("cron_expr") or ""),
+                auto_schedule=bool(body.get("autoSchedule") or body.get("auto_schedule") or False),
+            )
+            self._send_json(200 if res_sc.get("ok") else int(res_sc.get("statusCode") or 400), res_sc)
+            return
+        if self.path == "/teach-task/run":
+            res_rt = run_teach_task(
+                task_id_or_slug=str(body.get("taskId") or body.get("slug") or ""),
+                variables=body.get("variables") if isinstance(body.get("variables"), dict) else None,
+                dry_run=bool(body.get("dryRun") or body.get("dry_run") or False),
+            )
+            self._send_json(200 if res_rt.get("ok") else int(res_rt.get("statusCode") or 400), res_rt)
+            return
+        if self.path == "/teach-task/resume":
+            res_rm = resume_teach_run(
+                run_id=str(body.get("runId") or body.get("run_id") or ""),
+                approval_note=str(body.get("approvalNote") or body.get("note") or "Approved by user"),
+            )
+            self._send_json(200 if res_rm.get("ok") else int(res_rm.get("statusCode") or 400), res_rm)
+            return
+        if self.path == "/teach-task/schedule":
+            res_sch = schedule_teach_task(
+                task_id_or_slug=str(body.get("taskId") or body.get("slug") or ""),
+                interval_hours=int(body.get("intervalHours") or body.get("interval_hours") or 24),
+                cron_expr=str(body.get("cronExpr") or body.get("cron_expr") or ""),
+                enabled=bool(body.get("enabled", True)),
+            )
+            self._send_json(200 if res_sch.get("ok") else int(res_sch.get("statusCode") or 404), res_sch)
+            return
+        if self.path == "/teach-task/delete":
+            res_dt = delete_teach_task(str(body.get("taskId") or body.get("slug") or ""))
+            self._send_json(200 if res_dt.get("ok") else int(res_dt.get("statusCode") or 404), res_dt)
             return
         if self.path == "/org/groups":
             self._send_json(
@@ -2627,6 +2714,7 @@ def main() -> None:
     TELEGRAM_DAEMON.start(cron_runner)
     SUPER_REFRESH_DAEMON.start()
     RESEARCH_REFRESH_DAEMON.start()
+    TEACH_TASK_DAEMON.start()
     import threading as _th
     _th.Thread(target=prewarm_ollama_model, kwargs={"keep_alive": "30m"}, daemon=True).start()
     host = os.environ.get("FREEFALL_WIN_HOST", "127.0.0.1")

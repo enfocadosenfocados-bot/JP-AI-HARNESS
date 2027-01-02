@@ -755,13 +755,76 @@ def execute_tool_by_name(tool: str, params: dict[str, Any] | None = None) -> dic
                 summary = f"Tarea programada 24/7: `{res.get('schedule', {}).get('name') or p.get('name')}`."
         elif t == "macro_record":
             act = str(p.get("action") or "status").lower()
-            if act == "start":
+            if act in ("teach_start", "teach_step", "teach_stop", "teach_run", "teach_list", "teach_schedule", "teach_delete", "teach_resume", "teach_status"):
+                from freefall.teach_task_engine import (
+                    delete_teach_task,
+                    get_teach_status,
+                    list_teach_tasks,
+                    record_teach_step,
+                    resume_teach_run,
+                    run_teach_task,
+                    schedule_teach_task,
+                    start_teach_session,
+                    stop_and_compile_teach_session,
+                )
+                if act == "teach_start":
+                    res = start_teach_session(
+                        name=str(p.get("name") or "Taught Task"),
+                        goal=str(p.get("goal") or ""),
+                        target_url=str(p.get("targetUrl") or ""),
+                        mode=str(p.get("mode") or "hybrid"),
+                        language=str(p.get("language") or "es"),
+                    )
+                    summary = f"Teach-a-Task iniciado: `{res.get('session', {}).get('slug') or p.get('name')}`."
+                elif act == "teach_step":
+                    res = record_teach_step(
+                        action=str(p.get("stepAction") or p.get("step_action") or "click"),
+                        target=str(p.get("target") or ""),
+                        value=str(p.get("value") or ""),
+                        note=str(p.get("note") or ""),
+                        hitl_reason=str(p.get("hitlReason") or ""),
+                        assert_op=str(p.get("assertOp") or "contains"),
+                        assert_expected=str(p.get("assertExpected") or ""),
+                    )
+                    summary = f"Paso Teach-a-Task #{res.get('stepsCount', 0)} grabado."
+                elif act == "teach_stop":
+                    res = stop_and_compile_teach_session(
+                        description=str(p.get("description") or ""),
+                        interval_hours=int(p.get("intervalHours") or 0),
+                        auto_schedule=bool(p.get("autoSchedule") or False),
+                    )
+                    summary = f"Teach-a-Task compilado: `{res.get('task', {}).get('slug') or ''}` (SKILL.md listo)."
+                elif act == "teach_run":
+                    res = run_teach_task(str(p.get("taskId") or p.get("slug") or ""), dry_run=bool(p.get("dryRun") or False))
+                    summary = f"Teach-a-Task ejecutado: status={res.get('status')} ({res.get('passedSteps', 0)}/{res.get('totalSteps', 0)})."
+                elif act == "teach_resume":
+                    res = resume_teach_run(str(p.get("runId") or ""), str(p.get("approvalNote") or "Approved"))
+                    summary = f"Teach-a-Task HITL reanudado: status={res.get('status')}."
+                elif act == "teach_schedule":
+                    res = schedule_teach_task(
+                        str(p.get("taskId") or p.get("slug") or ""),
+                        interval_hours=int(p.get("intervalHours") or 24),
+                        enabled=bool(p.get("enabled", True)),
+                    )
+                    summary = f"Teach-a-Task programado 24/7: cada {res.get('task', {}).get('intervalHours', 0)}h."
+                elif act == "teach_delete":
+                    res = delete_teach_task(str(p.get("taskId") or p.get("slug") or ""))
+                    summary = f"Teach-a-Task eliminado: {res.get('deleted', '')}."
+                elif act == "teach_status":
+                    res = get_teach_status()
+                    summary = f"Teach-a-Task status: recording={res.get('recording')} tasks={res.get('tasksCount', 0)}."
+                else:
+                    res = list_teach_tasks()
+                    summary = f"Teach-a-Task list: {res.get('total', 0)} tareas compiladas."
+            elif act == "start":
                 res = MACRO_RECORDER.start(str(p.get("name") or "guide-macro"))
+                summary = f"Macro Recorder ({act}): recording={res.get('recording')} steps={res.get('stepsCount', 0)}."
             elif act == "stop":
                 res = MACRO_RECORDER.stop_and_save_skill(str(p.get("description") or ""))
+                summary = f"Macro Recorder ({act}): recording={res.get('recording')} steps={res.get('stepsCount', 0)}."
             else:
                 res = MACRO_RECORDER.status()
-            summary = f"Macro Recorder ({act}): recording={res.get('recording')} steps={res.get('stepsCount', 0)}."
+                summary = f"Macro Recorder ({act}): recording={res.get('recording')} steps={res.get('stepsCount', 0)}."
         elif t == "org_create":
             res = create_org_group(str(p.get("name") or "Andromeda Team"), str(p.get("projectPath") or "."))
             summary = f"Grupo Org & Swarm creado: `{res.get('group', {}).get('name') or p.get('name')}`."
@@ -1046,6 +1109,9 @@ def _infer_action_plan_from_message(clean: str, lang: str = "es") -> list[dict[s
             "status": "pending",
             "resultSummary": "",
         })
+
+    if any(k in low for k in ("grabar y enseñar", "enseñar tarea", "teach a task", "teach task", "grabar tarea", "grabar flujo")):
+        add("macro_record", "Grabar y Enseñar Tarea (1 clic)", "Lista o inicia automatizaciones visuales 24/7 con SKILL.md.", {"action": "teach_list"})
 
     if any(k in low for k in ("app ", "apps", "app factory", "creación de apps", "crear app", "crear una app", "radar", "arbitraje", "arbitrage", "foros", "forum", "dolores", "pain point", "unit economics", "ganar al mes", "meta de ganancias")):
         if any(k in low for k in ("radar", "ganador", "winner", "china", "asia", "ee. uu.", "eeuu", "europa", "ranking", "trustmrr", "appmagic", "apptweak")):

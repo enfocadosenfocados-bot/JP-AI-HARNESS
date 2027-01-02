@@ -1,14 +1,14 @@
 # Guía Práctica de ANDROMEDA OS (Edición Clientes v2.1.4)
 
 > **Tu centro de mando de IA autónoma, local y en la nube 24/7.**  
-> Esta guía está escrita para que **cualquier persona** —desde quien instala la app por primera vez sin saber programar hasta equipos técnicos y agencias— saque el 100 % de provecho de **ANDROMEDA OS**, las **51 herramientas del Guía Maestro**, los **9 comandos Power Slash**, los laboratorios científicos y de ciberseguridad defensiva, la nube 24/7 en 1 clic y la app móvil por voz.
+> Esta guía está escrita para que **cualquier persona** —desde quien instala la app por primera vez sin saber programar hasta equipos técnicos y agencias— saque el 100 % de provecho de **ANDROMEDA OS**, las **55 herramientas del Guía Maestro**, los **9 comandos Power Slash**, los laboratorios científicos y de ciberseguridad defensiva, la nube 24/7 en 1 clic y la app móvil por voz.
 
 ---
 
 ## Índice General
 
 1. [Inicio Rápido & Onboarding Completo](#1-inicio-rápido--onboarding-completo)
-2. [Guía Maestro Omni (51 Herramientas), Mascota Flotante e Idiomas](#2-guía-maestro-omni-51-herramientas-mascota-flotante-e-idiomas)
+2. [Guía Maestro Omni (55 Herramientas), Mascota Flotante e Idiomas](#2-guía-maestro-omni-55-herramientas-mascota-flotante-e-idiomas)
 3. [Los 9 Comandos Power Slash (2–3 ejemplos por comando)](#3-los-9-comandos-power-slash)
 4. [Orquestación Multi-Agente Avanzada](#4-orquestación-multi-agente-avanzada)
 5. [Empresas Autónomas, Bots & Skills Hub](#5-empresas-autónomas-bots--skills-hub)
@@ -18,7 +18,7 @@
 9. [Automatizaciones 24/7 & Control de Escritorio](#9-automatizaciones-247--control-de-escritorio)
 10. [Estrategia, Contenido & Gateway Omnicanal](#10-estrategia-contenido--gateway-omnicanal)
 11. [Suite Enterprise, Memoria & Settings](#11-suite-enterprise-memoria--settings)
-12. [5 Flujos Maestros End-to-End, Tabla Índice de las 51 Herramientas y FAQ](#12-5-flujos-maestros-end-to-end-tabla-índice-de-las-51-herramientas-y-faq)
+12. [5 Flujos Maestros End-to-End, Tabla Índice de las 55 Herramientas y FAQ](#12-5-flujos-maestros-end-to-end-tabla-índice-de-las-55-herramientas-y-faq)
 
 > [!TIP]
 > **¿Cómo leer esta guía?** Cada función incluye **qué hace**, **dónde encontrarla en la app**, **pasos exactos** y **ejemplos reales listos para copiar y pegar** junto con el resultado esperado. Los precios en texto están expresados en dólares estadounidenses (USD).
@@ -33,7 +33,7 @@
 
 En lugar de saltar entre 10 suscripciones sueltas (chatbots, scrapers, editores de código, programadores de tareas, generadores de video, bóvedas de contraseñas), ANDROMEDA OS reúne en una sola interfaz:
 
-- **Guía Maestro Omni** con **51 herramientas** ejecutables en lenguaje natural o voz.
+- **Guía Maestro Omni** con **55 herramientas** ejecutables en lenguaje natural o voz.
 - **9 comandos Power Slash** (`/grill-me`, `/plan`, `/boost`, `/goal`, `/teamwork`, `/schedule`, `/learn`, `/compact`, `/swarm-scale`).
 - **Ahorro de tokens con motor Rust (`lean-ctx`)** que comprime el contexto entre un **60 % y 95 %**.
 - **Blood Browser** (~29 MB de RAM, sin Chromium pesado) para investigar y extraer datos de la web a máxima velocidad.
@@ -46,7 +46,7 @@ flowchart LR
     U["Tú (Escritorio / Móvil PWA / Voz)"] --> G["Guía Maestro Omni + 9 Slash Commands"]
     G --> E["Motor Rust (lean-ctx) + Smart Router"]
     E --> M["Modelos IA (Free 0 MB / Ollama / vLLM / API)"]
-    E --> T["51 Herramientas (Labs, Bots, Blood Browser, Video, Vault)"]
+    E --> T["55 Herramientas (Labs, Bots, Blood Browser, Video, Vault)"]
     T --> C["Local en tu PC o Cloud 24/7 (Auto-Sleep / Auto-Wake)"]
 ```
 
@@ -204,11 +204,11 @@ Controla tus agentes, bots y laboratorios desde el celular con **voz en vivo** (
 
 ---
 
-## 2. Guía Maestro Omni (51 Herramientas), Mascota Flotante e Idiomas
+## 2. Guía Maestro Omni (55 Herramientas), Mascota Flotante e Idiomas
 
 ### 2.1 ¿Qué es el Guía Maestro Omni?
 
-La pestaña **Guía Maestro** es el cerebro orquestador conversacional de ANDROMEDA OS. En vez de recordar qué pestaña abre cada función, le describes tu objetivo **en español natural (o por voz)** y el Guía Maestro selecciona, encadena y ejecuta automáticamente las herramientas adecuadas de entre las **51 herramientas integradas** en 8 categorías:
+La pestaña **Guía Maestro** es el cerebro orquestador conversacional de ANDROMEDA OS. En vez de recordar qué pestaña abre cada función, le describes tu objetivo **en español natural (o por voz)** y el Guía Maestro selecciona, encadena y ejecuta automáticamente las herramientas adecuadas de entre las **55 herramientas integradas** en 8 categorías:
 
 - **Navegación & Ciencia** (5 herramientas)
 - **Ciberseguridad & AppSec** (5 herramientas)
@@ -1508,7 +1508,7 @@ En la ventana principal de **Settings** (y en la barra superior / **Enterprise &
 
 ---
 
-## 12. 5 Flujos Maestros End-to-End, Tabla Índice de las 51 Herramientas y FAQ
+## 12. 5 Flujos Maestros End-to-End, Tabla Índice de las 55 Herramientas y FAQ
 
 ### 12.1 Las 5 Recetas Maestras de Principio a Fin
 
@@ -1549,7 +1549,7 @@ En la ventana principal de **Settings** (y en la barra superior / **Enterprise &
 
 ---
 
-### 12.2 Tabla Índice Completa de las 51 Herramientas
+### 12.2 Tabla Índice Completa de las 55 Herramientas
 
 | # | Herramienta | Categoría | Qué hace en 1 línea |
 | :---: | :--- | :--- | :--- |
@@ -1692,3 +1692,50 @@ El módulo **`Creación de Apps`** cierra el ciclo completo de negocio móvil co
 ---
 
 *ANDROMEDA OS v2.1.6 · Guía Práctica para Clientes · Actualizaciones verificadas en https://andromeda-os.com/download.*
+
+
+---
+
+## 15. Grabar y Enseñar Tarea (1 Clic) — Automatizaciones 24/7 desde Popup y Móvil
+
+**Teach-a-Task** permite mostrarle una tarea visual a ANDROMEDA OS **una sola vez** desde el **Popup Flotante** (esquina inferior derecha/izquierda) o desde la **PWA Móvil (`/mobile`)**, y convertirla automáticamente en:
+- `workflow.json` determinístico y parametrizado (`downloads/andromeda_teach_tasks/<slug>/workflow.json`).
+- `SKILL.md` reutilizable permanentemente (`~/.andromeda/skills/teach-<slug>/SKILL.md`).
+- **Auto-redacción de secretos** (`[REDACTED_BY_ANDROMEDA]`) en cualquier contraseña, cookie, token o header `Authorization`.
+- **Compuerta anti-SSRF** que bloquea IPs privadas/internas y `localhost`.
+- **Pausas HITL 2FA** reales (`paused_hitl`) con reanudación en 1 clic (`POST /teach-task/resume`).
+- **Daemon 24/7** (`TEACH_TASK_DAEMON`) que re-ejecuta la tarea según la frecuencia elegida (`1h`, `6h`, `24h`, `168h`).
+
+### Ejemplo Difícil 1 — Monitor 24/7 de Apps Ganadoras y Foros
+1. Pulsa **Grabar y Enseñar Tarea (1 clic)** en el Popup Flotante o en `/mobile`.
+2. Nombre: `Monitor Apps US & HN` · URL inicial: `https://itunes.apple.com/us/rss/topfreeapplications/limit=5/json`.
+3. Añade pasos: `extract` (`json:feed.entry`), `assert` (`min_length: 1`), `navigate` (`https://hn.algolia.com/api/v1/search?query=SaaS`), `extract` (`json:hits`), `assert` (`contains: SaaS`).
+4. Frecuencia: **Cada 6h** → **Guardar 24/7 + SKILL.md** → **Ejecutar**. Resultado: **6/6 PASS** con datos reales y sin consumir tokens en nube.
+
+### Ejemplo Difícil 2 — Flujo CRM B2B con Secretos Ocultos y Checkpoint HITL 2FA
+1. Graba los pasos: `navigate` al portal, `type` en campo `password` (el motor guarda `[REDACTED_BY_ANDROMEDA]`, nunca la clave real), `hitl_pause` (`Aprobar 2FA CRM`), `extract` y `assert`.
+2. Al pulsar **Ejecutar**, la tarea avanza hasta el paso 4 y se pausa con estado **`paused_hitl`**.
+3. Tras aprobar tu 2FA, pulsa **Aprobar HITL y Continuar** para terminar los pasos restantes (**6/6 PASS**).
+
+---
+
+## 16. Comparativa Benchmark — ANDROMEDA OS vs Grok Bot vs Meta Muse vs OpenClaw vs Orca vs Hermes
+
+| Capacidad | **ANDROMEDA OS** | Grok Bot (xAI) | Meta Muse | OpenClaw | Orca | Hermes |
+|---|---|---|---|---|---|---|
+| Arquitectura y Despliegue | **✓ App 3 SO + Cloud 24/7 1-clic + PWA** | ◐ Cloud VM (sin app local) | ◐ VM en nube (Sentinel) | ✕ CLI / Docker / SSH | ◐ Desktop código | ✕ CLI / servidor |
+| Enseñar Tarea Visual (1 clic → 24/7) | **✓ Popup + Móvil PWA → SKILL.md + HITL ($0 local)** | ✓ Teach a Task (pool pago) | ◐ Flujos guiados nube | ✕ Scripts manuales | ✕ No incluido | ✕ Scripts CLI |
+| Super Empresas + Enjambre 6 Etapas | **✓ 1,000 agentes + auto-mejora 24/7** | ◐ Bots paralelos nube | ✕ Asistente individual | ✕ Agente individual | ◐ Worktrees código | ✕ Agente CLI |
+| App Factory, QA Móvil, Ads MP4 & Outcomes | **✓ 22 fuentes + iOS/Expo/Flutter + MP4 + MRR** | ✕ No incluido | ✕ No incluido | ✕ No incluido | ✕ Solo código | ✕ No incluido |
+| Research Lab + Cyber Lab Autorizado | **✓ PubMed/arXiv/OpenAlex/Baidu + ético** | ✕ No incluido | ✕ No incluido | ✕ No incluido | ✕ No incluido | ✕ No incluido |
+| Modelos $0 Ollama + Uncensored + Consejo 3-LLM | **✓ Sin ataduras (local + BYOK)** | ✕ Solo modelos xAI | ✕ Solo modelos Meta | ◐ BYOK/CLI manual | ✕ Suscripciones pagas | ◐ BYOK/CLI manual |
+| Compresión Rust lean-ctx (60–95% tokens) | **✓ Binario nativo incluido** | ✕ No incluido | ✕ No incluido | ✕ No incluido | ✕ No incluido | ✕ No incluido |
+| Navegador Ligero & Estación Visual | **✓ Blood Browser (~29 MB) + noVNC + HITL** | ✓ Navegador nube visual | ✓ Navegador VM segura | ◐ Playwright pesado | ✕ Solo IDE/terminal | ◐ Navegador CLI |
+| Control Móvil PWA HTTPS con Voz | **✓ Voz ES/EN + Grabar Tarea + 55 tools** | ◐ Chat/app X | ◐ WhatsApp / llamadas | ◐ Telegram texto | ◐ Aprobación PRs | ◐ Telegram texto |
+| Memoria Episódica FTS5 + Export RL | **✓ Atropos / ShareGPT / OpenAI** | ◐ Memoria nube cerrada | ◐ Memoria nube cerrada | ◐ Básica | ✕ No incluido | ✓ Atropos nativo |
+| Git Worktrees Paralelos Multi-Agente | **✓ Merge seguro + Diff UI** | ◐ Origin básico | ✕ No incluido | ✕ No nativo | ✓ Nativo excelente | ✕ No nativo |
+| Marketplace Certificado 70/30 (Humano + A2A) | **✓ 14 activos + SAST 100/100** | ✕ No incluido | ✕ No incluido | ◐ Plugins comunidad | ◐ Extensiones | ✕ No incluido |
+| Bóveda AES-256 & Propiedad de Datos | **✓ 100% local/VPS + redacción** | ◐ Nube xAI | ✓ Sentinel + nube Meta | ✓ Local (sin vault UI) | ✓ Local código | ✓ Local (sin vault UI) |
+| Precio Entrada con Automatización 24/7 | **✓ $0 local / $29 Pro / $79 Cloud** | ✕ $30–$200/mes (pool) | ◐ $20–$100/mes (cuota) | ✓ $0 OSS (sin UI/Cloud) | ◐ Gratis + subs código | ✓ $0 OSS (sin UI/Cloud) |
+
+> *Nota: Comparativa basada en documentación pública, precios oficiales y repositorios GitHub verificados a enero de 2027.*

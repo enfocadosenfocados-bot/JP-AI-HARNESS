@@ -1792,7 +1792,7 @@ def render_landing_html(nonce: str, lang: str = "en") -> str:
 
   <section class="wrap" id="benchmarks">
     <span class="badge">{'BENCHMARKS REALES &amp; COMPARATIVA' if es else 'VERIFIED BENCHMARKS &amp; COMPARISON'}</span>
-    <h2 style="font-family:'Space Grotesk',sans-serif;font-size:32px;margin:6px 0 8px">{'Por qué ANDROMEDA OS supera a los harnesses solo-CLI y solo-código' if es else 'Why ANDROMEDA OS outperforms CLI-only &amp; code-only harnesses'}</h2>
+    <h2 style="font-family:'Space Grotesk',sans-serif;font-size:32px;margin:6px 0 8px">{'Comparativa Benchmark: ANDROMEDA OS vs Grok Bot vs Meta Muse vs OpenClaw vs Orca vs Hermes' if es else 'Benchmark Comparison: ANDROMEDA OS vs Grok Bot vs Meta Muse vs OpenClaw vs Orca vs Hermes'}</h2>
     <p style="color:#94a3b8;max-width:780px;margin:0 0 22px">{'Métricas reales de infraestructura, costo y velocidad medidas sobre nuestra propia arquitectura (no puntajes sintéticos de LLMs).' if es else 'Real infrastructure, cost, and latency metrics measured on our own engine — never cherry-picked third-party LLM scores.'}</p>
 
     <div class="grid4" style="margin-bottom:24px">
@@ -1823,57 +1823,67 @@ def render_landing_html(nonce: str, lang: str = "en") -> str:
     </div>
 
     <div class="card" style="padding:18px;overflow-x:auto">
-      <table style="width:100%;min-width:640px;border-collapse:collapse;font-size:13px">
+      <table style="width:100%;min-width:980px;border-collapse:collapse;font-size:12.5px">
         <thead>
-          <tr style="border-bottom:1px solid rgba(56,189,248,.25);text-align:left;color:#94a3b8">
-            <th style="padding:10px 8px">{'Capacidad' if es else 'Capability'}</th>
-            <th style="padding:10px 8px;color:#34d399">ANDROMEDA OS</th>
-            <th style="padding:10px 8px">{'Harnesses CLI (OpenClaw / Hermes)' if es else 'CLI Harnesses (OpenClaw / Hermes)'}</th>
-            <th style="padding:10px 8px">{'Harnesses solo-código' if es else 'Code-Only Desktop Harnesses'}</th>
+          <tr style="border-bottom:1px solid rgba(56,189,248,.3);text-align:left;color:#94a3b8">
+            <th style="padding:10px 8px;min-width:190px">{'Capacidad' if es else 'Capability'}</th>
+            <th style="padding:10px 8px;color:#34d399;background:rgba(16,185,129,.09)">ANDROMEDA OS</th>
+            <th style="padding:10px 8px">Grok Bot (xAI)</th>
+            <th style="padding:10px 8px">Meta Muse</th>
+            <th style="padding:10px 8px">OpenClaw</th>
+            <th style="padding:10px 8px">Orca</th>
+            <th style="padding:10px 8px">Hermes</th>
           </tr>
         </thead>
         <tbody>
           {''.join(
               f'<tr style="border-bottom:1px solid rgba(255,255,255,.06)">'
-              f'<td style="padding:9px 8px;font-weight:600;color:#e2e8f0">{html_lib.escape(r[0])}</td>'
-              f'<td style="padding:9px 8px;color:#34d399;font-weight:700">{html_lib.escape(r[1])}</td>'
-              f'<td style="padding:9px 8px;color:#94a3b8">{html_lib.escape(r[2])}</td>'
-              f'<td style="padding:9px 8px;color:#94a3b8">{html_lib.escape(r[3])}</td></tr>'
+              f'<td style="padding:8px;font-weight:600;color:#e2e8f0">{html_lib.escape(r[0])}</td>'
+              f'<td style="padding:8px;color:#34d399;font-weight:700;background:rgba(16,185,129,.06)">{html_lib.escape(r[1])}</td>'
+              f'<td style="padding:8px;color:#cbd5e1">{html_lib.escape(r[2])}</td>'
+              f'<td style="padding:8px;color:#cbd5e1">{html_lib.escape(r[3])}</td>'
+              f'<td style="padding:8px;color:#94a3b8">{html_lib.escape(r[4])}</td>'
+              f'<td style="padding:8px;color:#94a3b8">{html_lib.escape(r[5])}</td>'
+              f'<td style="padding:8px;color:#94a3b8">{html_lib.escape(r[6])}</td></tr>'
               for r in (
                   [
-                      ("Instaladores 3 SO + Cloud 24/7 en 1 clic", "✓ Sí (.exe/.dmg/.AppImage + Cloud)", "✕ CLI / Docker / SSH", "◐ Desktop (sin Cloud SaaS completo)"),
-                      ("Ahorro Rust lean-ctx (60–95% tokens)", "✓ Empaquetado nativo", "✕ No incluido", "✕ No incluido"),
-                      ("Modelos $0 Ollama + Uncensored 1-clic", "✓ Detector RAM/GPU + abliterated", "◐ Manual por CLI", "✕ Requiere suscripción paga"),
-                      ("9 Flujos Slash (/grill-me, /plan, /boost, /goal, /swarm-scale)", "✓ Integrados en UI y Móvil", "◐ Parciales / scripts", "◐ Sin /grill-me de negocio"),
-                      ("Super Empresas + Auto-Aprendizaje periódico", "✓ Daemon 24/7 + Skills", "✕ Solo agentes individuales", "✕ Solo repos de código"),
-                      ("Research Lab científico multi-idioma", "✓ PubMed, arXiv, OpenAlex, Baidu", "✕ No incluido", "✕ No incluido"),
-                      ("Cybersecurity Lab ético + repos GitHub", "✓ Bloqueo legal + uncensored", "✕ No incluido", "✕ No incluido"),
-                      ("Memoria episódica FTS5 + Export RL", "✓ Atropos / ShareGPT / OpenAI", "✓ Episódica / Atropos (Hermes)", "✕ No incluido"),
-                      ("Git Worktrees paralelos multi-agente", "✓ Merge seguro + Diff UI", "✕ No nativo", "✓ Nativo"),
-                      ("App Móvil PWA HTTPS con Voz en 1 QR", "✓ ES/EN + 55 herramientas", "◐ Bots texto Telegram/WhatsApp", "◐ Aprobación PRs"),
-                      ("Consejo 3-LLM, Blood Browser MCP & Video", "✓ Todo integrado", "◐ Plugins separados", "✕ No incluido"),
-                      ("Portal Cliente, Anti-Piratería & 25 Agencias", "✓ Listo para vender SaaS", "✕ Sin capa comercial", "✕ Sin capa comercial"),
+                      ("Arquitectura y Despliegue", "✓ App 3 SO + Cloud 24/7 1-clic + PWA", "◐ Cloud VM (sin app local)", "◐ VM en nube (Sentinel)", "✕ CLI / Docker / SSH", "◐ Desktop código", "✕ CLI / servidor"),
+                      ("Enseñar Tarea Visual (1 clic → 24/7)", "✓ Popup + Móvil PWA → SKILL.md + HITL ($0 local)", "✓ Teach a Task (pool pago)", "◐ Flujos guiados nube", "✕ Scripts manuales", "✕ No incluido", "✕ Scripts CLI"),
+                      ("Super Empresas + Enjambre 6 Etapas", "✓ 1,000 agentes + auto-mejora 24/7", "◐ Bots paralelos nube", "✕ Asistente individual", "✕ Agente individual", "◐ Worktrees código", "✕ Agente CLI"),
+                      ("App Factory, QA Móvil, Ads MP4 & Outcomes", "✓ 22 fuentes + iOS/Expo/Flutter + MP4 + MRR", "✕ No incluido", "✕ No incluido", "✕ No incluido", "✕ Solo código", "✕ No incluido"),
+                      ("Research Lab + Cyber Lab Autorizado", "✓ PubMed/arXiv/OpenAlex/Baidu + ético", "✕ No incluido", "✕ No incluido", "✕ No incluido", "✕ No incluido", "✕ No incluido"),
+                      ("Modelos $0 Ollama + Uncensored + Consejo 3-LLM", "✓ Sin ataduras (local + BYOK)", "✕ Solo modelos xAI", "✕ Solo modelos Meta", "◐ BYOK/CLI manual", "✕ Suscripciones pagas", "◐ BYOK/CLI manual"),
+                      ("Compresión Rust lean-ctx (60–95% tokens)", "✓ Binario nativo incluido", "✕ No incluido", "✕ No incluido", "✕ No incluido", "✕ No incluido", "✕ No incluido"),
+                      ("Navegador Ligero & Estación Visual", "✓ Blood Browser (~29 MB) + noVNC + HITL", "✓ Navegador nube visual", "✓ Navegador VM segura", "◐ Playwright pesado", "✕ Solo IDE/terminal", "◐ Navegador CLI"),
+                      ("Control Móvil PWA HTTPS con Voz", "✓ Voz ES/EN + Grabar Tarea + 55 tools", "◐ Chat/app X", "◐ WhatsApp / llamadas", "◐ Telegram texto", "◐ Aprobación PRs", "◐ Telegram texto"),
+                      ("Memoria Episódica FTS5 + Export RL", "✓ Atropos / ShareGPT / OpenAI", "◐ Memoria nube cerrada", "◐ Memoria nube cerrada", "◐ Básica", "✕ No incluido", "✓ Atropos nativo"),
+                      ("Git Worktrees Paralelos Multi-Agente", "✓ Merge seguro + Diff UI", "◐ Origin básico", "✕ No incluido", "✕ No nativo", "✓ Nativo excelente", "✕ No nativo"),
+                      ("Marketplace Certificado 70/30 (Humano + A2A)", "✓ 14 activos + SAST 100/100", "✕ No incluido", "✕ No incluido", "◐ Plugins comunidad", "◐ Extensiones", "✕ No incluido"),
+                      ("Bóveda AES-256 & Propiedad de Datos", "✓ 100% local/VPS + redacción", "◐ Nube xAI", "✓ Sentinel + nube Meta", "✓ Local (sin vault UI)", "✓ Local código", "✓ Local (sin vault UI)"),
+                      ("Precio Entrada con Automatización 24/7", "✓ $0 local / $29 Pro / $79 Cloud", "✕ $30–$200/mes (pool)", "◐ $20–$100/mes (cuota)", "✓ $0 OSS (sin UI/Cloud)", "◐ Gratis + subs código", "✓ $0 OSS (sin UI/Cloud)"),
                   ]
                   if es else
                   [
-                      ("Native 3-OS Desktop + 1-Click Cloud 24/7", "✓ Yes (.exe/.dmg/.AppImage + Cloud)", "✕ CLI / Docker / SSH", "◐ Desktop (no full SaaS Cloud)"),
-                      ("Bundled Rust lean-ctx (60–95% fewer tokens)", "✓ Built-in out of the box", "✕ Not included", "✕ Not included"),
-                      ("$0 Local Ollama + 1-Click Uncensored Models", "✓ RAM/GPU check + abliterated", "◐ Manual CLI setup", "✕ Paid subscriptions required"),
-                      ("9 Power Slash Workflows (/grill-me, /plan, /boost, /goal, /swarm-scale)", "✓ Visual bar on Desktop & Mobile", "◐ Partial / custom scripts", "◐ Code-focused only"),
-                      ("Autonomous Super Companies + Auto-Learning", "✓ 24/7 Daemon + Skills injection", "✕ Single agents only", "✕ Code repos only"),
-                      ("Multi-Country Scientific Research Lab", "✓ PubMed, arXiv, OpenAlex, Baidu", "✕ Not included", "✕ Not included"),
-                      ("Ethical Cyber Lab + GitHub Uncensored", "✓ Legal scope gate + abliterated", "✕ Not included", "✕ Not included"),
-                      ("FTS5 Episodic Memory + RL Trajectory Export", "✓ Atropos / ShareGPT / OpenAI", "✓ Episodic / Atropos (Hermes)", "✕ Not included"),
-                      ("Parallel Git Worktrees Multi-Agent Isolation", "✓ Conflict-safe merge & Diff UI", "✕ Not native", "✓ Native"),
-                      ("HTTPS Voice Mobile PWA in 1 QR Scan", "✓ Voice ES/EN + 55 tools", "◐ Text chat bots", "◐ PR approvals only"),
-                      ("3-LLM Council, Blood Browser MCP & Video", "✓ All built-in", "◐ Separate plugins", "✕ Not included"),
-                      ("Customer Portal, Anti-Piracy & 25 Agency Seats", "✓ Ready to sell SaaS", "✕ No billing/portal layer", "✕ No billing/portal layer"),
+                      ("Architecture & Runtime", "✓ 3-OS App + 1-Click Cloud 24/7 + PWA", "◐ Cloud VM (no local app)", "◐ Cloud Secure VM", "✕ CLI / Docker / SSH", "◐ Code Desktop", "✕ CLI / server"),
+                      ("1-Click Teach a Task (Visual → 24/7)", "✓ Popup + Mobile PWA → SKILL.md + HITL ($0 local)", "✓ Teach a Task (paid pool)", "◐ Guided cloud flows", "✕ Manual scripts", "✕ Not included", "✕ CLI scripts"),
+                      ("Super Companies + 6-Stage Swarm", "✓ 1,000-agent swarm + 24/7 learning", "◐ Parallel cloud bots", "✕ Personal assistant", "✕ Single agent", "◐ Code worktrees", "✕ Single CLI agent"),
+                      ("App Factory, Mobile QA, MP4 Ads & Outcomes", "✓ 22 sources + iOS/Expo/Flutter + MP4 + MRR", "✕ Not included", "✕ Not included", "✕ Not included", "✕ Code repos only", "✕ Not included"),
+                      ("Research Lab + Authorized Cyber Lab", "✓ PubMed/arXiv/OpenAlex/Baidu + ethical gate", "✕ Not included", "✕ Not included", "✕ Not included", "✕ Not included", "✕ Not included"),
+                      ("$0 Local Ollama + Uncensored + 3-LLM Council", "✓ Zero lock-in (local + BYOK)", "✕ xAI models only", "✕ Meta models only", "◐ Manual CLI/BYOK", "✕ Paid coding subs", "◐ Manual CLI/BYOK"),
+                      ("Rust lean-ctx Compression (60–95% tokens)", "✓ Bundled native binary", "✕ Not included", "✕ Not included", "✕ Not included", "✕ Not included", "✕ Not included"),
+                      ("Lightweight Browser & Visual Workstation", "✓ Blood Browser (~29 MB) + noVNC + HITL", "✓ Visual cloud browser", "✓ Secure VM browser", "◐ Heavy Playwright", "✕ IDE/terminal only", "◐ CLI browser"),
+                      ("HTTPS Voice Mobile PWA", "✓ Voice ES/EN + Teach Task + 55 tools", "◐ X app / chat", "◐ WhatsApp / calls", "◐ Telegram text", "◐ PR approvals", "◐ Telegram text"),
+                      ("FTS5 Episodic Memory + RL Export", "✓ Atropos / ShareGPT / OpenAI", "◐ Closed cloud memory", "◐ Closed cloud memory", "◐ Basic", "✕ Not included", "✓ Native Atropos"),
+                      ("Parallel Git Worktree Isolation", "✓ Conflict-safe merge + Diff UI", "◐ Basic Origin host", "✕ Not included", "✕ Not native", "✓ Native best-in-class", "✕ Not native"),
+                      ("Certified 70/30 Marketplace (Human + A2A)", "✓ 14 assets + SAST 100/100", "✕ Not included", "✕ Not included", "◐ Community plugins", "◐ Extensions", "✕ Not included"),
+                      ("AES-256 Vault & Data Ownership", "✓ 100% local/VPS + redaction", "◐ xAI cloud", "✓ Sentinel + Meta cloud", "✓ Local (no vault UI)", "✓ Local code", "✓ Local (no vault UI)"),
+                      ("Entry Pricing w/ 24/7 Automation", "✓ $0 local / $29 Pro / $79 Cloud", "✕ $30–$200/mo (pool)", "◐ $20–$100/mo (quota)", "✓ $0 OSS (no UI/Cloud)", "◐ Free + paid subs", "✓ $0 OSS (no UI/Cloud)"),
                   ]
               )
           )}
         </tbody>
       </table>
-      <p style="font-size:11px;color:#64748b;margin:10px 0 0">{'Nota: Los datos comparativos reflejan la arquitectura pública disponible en GitHub a diciembre de 2026. Benchmarks de tokens y latencia medidos en entorno local/VPS con lean-ctx + caché semántico SQLite WAL.' if es else 'Note: Comparison reflects public GitHub architectures as of December 2026. Token savings and repeat-latency metrics measured locally/VPS with bundled lean-ctx and SQLite WAL semantic caching.'}</p>
+      <p style="font-size:11px;color:#64748b;margin:10px 0 0">{'Nota: Los datos comparativos reflejan la arquitectura pública disponible en GitHub y páginas oficiales de precios/documentación a enero de 2027. Benchmarks de tokens y latencia medidos en entorno local/VPS con lean-ctx + caché semántico SQLite WAL.' if es else 'Note: Comparison reflects public GitHub architectures and official product/pricing docs as of January 2027. Token savings and repeat-latency metrics measured locally/VPS with bundled lean-ctx and SQLite WAL semantic caching.'}</p>
     </div>
   </section>
 

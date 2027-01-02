@@ -9,11 +9,13 @@ import {
   Send,
   Sparkles,
   Wrench,
+  Circle,
   X
 } from 'lucide-react'
 import { useAndromedaI18n } from '@/i18n/andromeda-i18n'
 import { bridgeFetch } from '@/lib/andromeda-bridge'
 import { AndromedaSlashBar } from '@/components/brand/AndromedaSlashBar'
+import { AndromedaTeachTaskPanel } from '@/components/brand/AndromedaTeachTaskPanel'
 const TOOL_PRESETS: Record<string, string> = {
   app_factory: '{"action":"radar","regions":["US","CN","JP"],"limit":6}',
   marketplace_store: '{"action":"discover"}',
@@ -192,6 +194,8 @@ export function AndromedaFloatingMascot(): React.JSX.Element | null {
   const [input, setInput] = useState('')
   const [busy, setBusy] = useState(false)
   const [showToolBar, setShowToolBar] = useState(false)
+  const [showTeachPanel, setShowTeachPanel] = useState(false)
+  const [teachRecBadge, setTeachRecBadge] = useState<{ recording: boolean; elapsedSeconds: number; stepsCount: number }>({ recording: false, elapsedSeconds: 0, stepsCount: 0 })
   const listEndRef = useRef<HTMLDivElement>(null)
 
   const toggleSide = (): void => {
@@ -474,7 +478,35 @@ export function AndromedaFloatingMascot(): React.JSX.Element | null {
             </div>
           </div>
 
-          {/* Optional Direct 44-Tool Runner */}
+          {/* 1-Click Teach a Task Studio */}
+          <div className="border-b border-white/10 bg-gradient-to-r from-[#1f0d1b] via-[#131126] to-[#0c1a24] px-2.5 py-1.5">
+            <button
+              type="button"
+              data-andromeda-teach-toggle="true"
+              onClick={() => setShowTeachPanel((v) => !v)}
+              className={`flex w-full items-center justify-between gap-2 rounded-lg border px-2.5 py-1.5 text-[11px] font-bold transition ${
+                teachRecBadge.recording
+                  ? 'border-rose-400/70 bg-rose-600/30 text-rose-100'
+                  : 'border-rose-500/40 bg-rose-500/15 text-rose-200 hover:bg-rose-500/25'
+              }`}
+            >
+              <span className="inline-flex items-center gap-1.5 truncate">
+                <Circle className={`size-2.5 shrink-0 ${teachRecBadge.recording ? 'animate-pulse fill-rose-400 text-rose-400' : 'fill-rose-400 text-rose-400'}`} />
+                {teachRecBadge.recording
+                  ? `REC ${String(Math.floor(teachRecBadge.elapsedSeconds / 60)).padStart(2, '0')}:${String(teachRecBadge.elapsedSeconds % 60).padStart(2, '0')} · ${teachRecBadge.stepsCount} ${lang === 'es' ? 'pasos' : 'steps'}`
+                  : lang === 'es'
+                    ? 'Grabar y Enseñar Tarea (1 clic)'
+                    : 'Record & Teach Task (1 click)'}
+              </span>
+              <span className="shrink-0 rounded bg-white/10 px-1.5 py-0.5 text-[9.5px] font-semibold text-cyan-200">
+                {showTeachPanel ? (lang === 'es' ? 'Ocultar' : 'Hide') : '24/7'}
+              </span>
+            </button>
+          </div>
+          {showTeachPanel ? <AndromedaTeachTaskPanel onRecordingStateChange={setTeachRecBadge} /> : null}
+          {!showTeachPanel ? (<>
+
+          {/* Optional Direct 55-Tool Runner */}
           {showToolBar ? (
             <div className="border-b border-white/10 bg-[#0b1222] p-2">
               <div className="mb-1 text-[10px] font-semibold text-cyan-300">
@@ -599,6 +631,8 @@ export function AndromedaFloatingMascot(): React.JSX.Element | null {
               onPick={(txt) => setInput((prev) => (txt === '/compact' ? '/compact' : `${txt}${prev}`))}
             />
           </div>
+
+          </>) : null}
 
           {/* Input */}
           <form
