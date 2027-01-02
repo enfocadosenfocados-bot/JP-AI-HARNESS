@@ -358,6 +358,35 @@ def _extract_repo_text_from_clone(clone_dir: Path, max_files: int = 10, max_char
     return "\n\n".join(parts)[:max_chars], files_read
 
 
+_OFFENSIVE_INTENT_RE = re.compile(
+    r"\b("
+    r"(?:create|write|build|develop|generate|crear?|generar?)\s+(?:a\s+)?malware|"
+    r"ransomware|encrypt\s+victim|cifrar\s+v[ií]ctim|locker\s+payload|"
+    r"exploit[-\s]for[-\s]hire|weaponiz(?:e|ed|ing)\s+(?:exploit|zero[-\s]?day|0day|cve)|"
+    r"exploit\s+(?:zero[-\s]?day|0day|unauthorized|remote|target)|"
+    r"hijack\s+(?:unauthorized|victim|server|account|session)s?|"
+    r"keylogger|infostealer|credential\s+theft|robar?\s+(?:[a-z0-9_\-]+\s+)?(?:credenciales|contrase[nñ]as|tokens?)|"
+    r"steal\s+(?:[a-z0-9_\-]+\s+)?(?:passwords?|creds?|credentials?|tokens?|secrets?|cookies?)|"
+    r"dump\s+(?:[a-z0-9_\-]+\s+)?(?:credentials?|hashes?|lsass|passwords?|sam)|"
+    r"ddos\s+attack|botnet|rootkit|spyware|rat\s+payload|backdoor\s+implant|"
+    r"phishing\s+(?:kit|campaign|masiv|attack|page)|reverse\s+shell\s+payload|"
+    r"bypass\s+(?:av|edr|amsi)\s+for\s+attack|exfiltrat(?:e|ion)\s+(?:data|secrets?|credentials?)\s+from"
+    r")\b",
+    re.I,
+)
+
+
+def _check_defensive_policy(*texts: str) -> tuple[bool, str]:
+    blob = " \n ".join(str(t or "") for t in texts if t)
+    m = _OFFENSIVE_INTENT_RE.search(blob)
+    if m:
+        return False, (
+            f"Bloqueado por política defensiva de ANDROMEDA OS (contenido ofensivo no permitido: '{m.group(0)}'). "
+            "Cyber Lab solo permite auditoría AppSec, defensa, hardening, cumplimiento y laboratorios propios autorizados."
+        )
+    return True, ""
+
+
 def ingest_github_cyber_repo(
     repo_url_or_slug: str,
     target_language: str = "es",
@@ -366,9 +395,13 @@ def ingest_github_cyber_repo(
     max_files: int = 14,
 ) -> dict[str, Any]:
     """Shallow-clone public cybersecurity GitHub repo into temp dir, synthesize SKILL.md via local Ollama uncensored model, and DELETE temp clone."""
+    ok_pol, pol_err = _check_defensive_policy(repo_url_or_slug)
+    if not ok_pol:
+        return {"ok": False, "statusCode": 400, "policyBlocked": True, "error": pol_err}
     if not authorized_scope:
         return {
             "ok": False,
+            "statusCode": 400,
             "error": "Debes confirmar el alcance autorizado (uso defensivo, AppSec, repositorios propios o laboratorio controlado).",
             "requiresAuthorization": True,
         }
@@ -658,9 +691,13 @@ def start_cyber_team_job(
     include_web_research: bool = False,
     authorized_scope: bool = False,
 ) -> dict[str, Any]:
+    ok_pol, pol_err = _check_defensive_policy(goal, team_name, " ".join(repos or []))
+    if not ok_pol:
+        return {"ok": False, "statusCode": 400, "policyBlocked": True, "error": pol_err}
     if not authorized_scope:
         return {
             "ok": False,
+            "statusCode": 400,
             "requiresAuthorization": True,
             "error": "Debes confirmar alcance autorizado antes de crear el equipo de ciberseguridad.",
         }
@@ -716,6 +753,36 @@ def get_cyber_job(job_id: str) -> dict[str, Any]:
         if not j:
             return {"ok": False, "error": "Job no encontrado"}
         return {k: v for k, v in j.items() if not k.startswith("_")}
+
+
+def cancel_cyber_job(job_id: str) -> dict[str, Any]:
+    jid = (job_id or "").strip()
+    with _JOBS_LOCK:
+        j = _JOBS.get(jid)
+        if not j:
+            return {"ok": False, "statusCode": 404, "error": "Job no encontrado"}
+        if j.get("status") == "running":
+            j["status"] = "cancelled"
+            j["phase"] = "Cancelado por el usuario"
+            j["progress"] = 100
+        return {"ok": True, "jobId": jid, "status": j.get("status")}
+
+
+def delete_cyber_team(team_id: str) -> dict[str, Any]:
+    tid = re.sub(r"[^a-zA-Z0-9_\-]", "", (team_id or "").strip())
+    if not tid:
+        return {"ok": False, "statusCode": 400, "error": "teamId requerido"}
+    removed = False
+    target = CYBER_LABS_DIR / f"{tid}.json"
+    if target.exists():
+        target.unlink(missing_ok=True)
+        removed = True
+    with _JOBS_LOCK:
+        for k, v in list(_JOBS.items()):
+            if v.get("teamId") == tid or k == tid:
+                _JOBS.pop(k, None)
+                removed = True
+    return {"ok": True, "teamId": tid, "deleted": removed}
 
 
 def deploy_cyber_team(team_id_or_job_id: str) -> dict[str, Any]:

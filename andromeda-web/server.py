@@ -294,7 +294,7 @@ SEED_MARKETPLACE_ITEMS = [
 
 DEFAULT_CONFIG = {
     "latest_version": "2.1.7",
-    "release_notes": "ANDROMEDA OS v2.1.4: 6-Stage Massive Swarm Harness (/swarm-scale, 5 SQL tables, atomic lease queue, work stealing & Git Worktrees, 55 tools), 100% Andromeda OS icons across taskbar/dock/tray, Heretic Abliteration & pre-abliterated Cyber Lab, Ling-3.3-flash + Remote vLLM 0.36.0 (OpenAI & Anthropic /v1/messages), Blood Browser BYO HTTP/SOCKS5 Proxy, and Sandstorm-style Cloud Auto-Sleep/Wake-on-Demand.",
+    "release_notes": "ANDROMEDA OS v2.1.7: 6-Stage Massive Swarm Harness (/swarm-scale, 5 SQL tables, atomic lease queue, work stealing & Git Worktrees, 55 tools), 100% Andromeda OS icons across taskbar/dock/tray, Heretic Abliteration & pre-abliterated Cyber Lab, Ling-3.3-flash + Remote vLLM 0.36.0 (OpenAI & Anthropic /v1/messages), Blood Browser BYO HTTP/SOCKS5 Proxy, and Sandstorm-style Cloud Auto-Sleep/Wake-on-Demand.",
     "win_url": f"{GITHUB_RELEASES}/latest/download/ANDROMEDA-OS-Setup-2.1.7.exe",
     "linux_url": f"{GITHUB_RELEASES}/latest/download/ANDROMEDA-OS-2.1.7.AppImage",
     "mac_url": f"{GITHUB_RELEASES}/latest/download/ANDROMEDA-OS-2.1.7.dmg",
@@ -3224,6 +3224,7 @@ class AndromedaWebHandler(BaseHTTPRequestHandler):
         self.send_header("Permissions-Policy", "camera=(), geolocation=(), microphone=()")
         self.send_header("Cross-Origin-Opener-Policy", "same-origin-allow-popups")
         self.send_header("Cross-Origin-Resource-Policy", "same-origin")
+        self.send_header("Strict-Transport-Security", "max-age=31536000; includeSubDomains")
         if is_html and nonce:
             csp = (
                 f"default-src 'self'; "
@@ -3261,7 +3262,8 @@ class AndromedaWebHandler(BaseHTTPRequestHandler):
         self.send_header("Content-Type", "text/html; charset=utf-8")
         self.send_header("Content-Length", str(len(raw)))
         self.end_headers()
-        self.wfile.write(raw)
+        if self.command != "HEAD":
+            self.wfile.write(raw)
 
     def _send_json(self, code: int, payload: dict[str, Any], allow_cors: bool = False) -> None:
         raw = json.dumps(payload, ensure_ascii=False).encode("utf-8")
@@ -3272,7 +3274,8 @@ class AndromedaWebHandler(BaseHTTPRequestHandler):
         self.send_header("Content-Type", "application/json; charset=utf-8")
         self.send_header("Content-Length", str(len(raw)))
         self.end_headers()
-        self.wfile.write(raw)
+        if self.command != "HEAD":
+            self.wfile.write(raw)
 
     def _req_host(self) -> str:
         raw = (self.headers.get("X-Forwarded-Host") or self.headers.get("Host") or "").strip().lower()
@@ -3357,6 +3360,9 @@ class AndromedaWebHandler(BaseHTTPRequestHandler):
         self.send_header("Access-Control-Allow-Methods", "GET, POST, OPTIONS")
         self.send_header("Access-Control-Allow-Headers", "Content-Type, X-Admin-Key, Authorization, X-Creator-Token")
         self.end_headers()
+
+    def do_HEAD(self) -> None:  # noqa: N802
+        self.do_GET()
 
     def do_GET(self) -> None:  # noqa: N802
         parsed = urllib.parse.urlparse(self.path)

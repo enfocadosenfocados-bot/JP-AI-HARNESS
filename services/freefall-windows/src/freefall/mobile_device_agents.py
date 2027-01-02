@@ -114,14 +114,14 @@ def register_mobile_agent_mcp(endpoint_url: str, api_key: str = "") -> dict[str,
         from freefall.mcp_api_connectors import register_connector
 
         headers = {"Authorization": f"Bearer {api_key.strip()}"} if api_key.strip() else {}
-        res = register_connector(
-            name="Andromeda Mobile Agents Cloud",
-            slug="andromeda-mobile-agents",
-            kind="mcp-http",
-            url=url,
-            headers=headers,
-            description="Remote Android & iOS device automation connector for QA and recording.",
-        )
+        res = register_connector({
+            "name": "Andromeda Mobile Agents Cloud",
+            "slug": "andromeda-mobile-agents",
+            "kind": "mcp-http",
+            "url": url,
+            "headers": headers,
+            "description": "Remote Android & iOS device automation connector for QA and recording.",
+        })
         return res
     except Exception as exc:
         return {"ok": False, "error": str(exc)}

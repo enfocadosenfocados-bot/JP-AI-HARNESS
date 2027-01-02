@@ -5,8 +5,6 @@ import { Button } from '@/components/ui/button'
 import { bridgeFetch } from '@/lib/andromeda-bridge'
 import { AndromedaPreflightHelper } from '@/components/brand/AndromedaSlashBar'
 
-const BRIDGE_URL = 'http://127.0.0.1:4849'
-
 type OllamaModel = { name: string; sizeGb: number; uncensored: boolean }
 type CuratedRepo = { repo: string; category: string; description: string }
 type CyberPreset = { id: string; label: string; description: string; defaultGoal: string; defaultRepos: string[] }
@@ -54,7 +52,7 @@ export function AndromedaCybersecurityTab({
 
   const [status, setStatus] = useState<CyberStatus | null>(null)
   const [uncensoredModel, setUncensoredModel] = useState('')
-  const [authorizedScope, setAuthorizedScope] = useState(true)
+  const [authorizedScope, setAuthorizedScope] = useState(false)
 
   const [presetId, setPresetId] = useState('appsec-audit')
   const [goal, setGoal] = useState('Auditar seguridad de aplicaciones web, APIs REST y código fuente propio bajo estándar OWASP')
@@ -75,7 +73,7 @@ export function AndromedaCybersecurityTab({
 
   const loadStatus = useCallback(async () => {
     try {
-      const r = await fetch(`${BRIDGE_URL}/cybersecurity-lab/status`)
+      const r = await bridgeFetch(`/cybersecurity-lab/status`)
       const d = (await r.json()) as CyberStatus
       setStatus(d)
       setUncensoredModel((prev) => prev || d.recommendedUncensoredModel || '')
@@ -100,7 +98,7 @@ export function AndromedaCybersecurityTab({
     if (!jobId) return
     const timer = window.setInterval(async () => {
       try {
-        const r = await fetch(`${BRIDGE_URL}/cybersecurity-lab/status/${encodeURIComponent(jobId)}`)
+        const r = await bridgeFetch(`/cybersecurity-lab/status/${encodeURIComponent(jobId)}`)
         const d = (await r.json()) as CyberJob
         setJob(d)
         if (d.status === 'completed' || d.status === 'failed') {
@@ -119,13 +117,21 @@ export function AndromedaCybersecurityTab({
 
   const searchRepos = async (): Promise<void> => {
     if (!repoQuery.trim()) return
-    const r = await fetch(`${BRIDGE_URL}/cybersecurity-lab/search-repos`, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ query: repoQuery.trim(), limit: 8 })
-    })
-    const d = (await r.json()) as { ok?: boolean; repos?: RepoSearchItem[] }
-    setSearchResults(d.repos ?? [])
+    try {
+      const r = await bridgeFetch(`/cybersecurity-lab/search-repos`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ query: repoQuery.trim(), limit: 8 })
+      })
+      const d = (await r.json().catch(() => ({}))) as { ok?: boolean; repos?: RepoSearchItem[]; error?: string }
+      if (!r.ok) {
+        setIngestMsg(`Error: ${d.error || `HTTP ${r.status}`}`)
+        return
+      }
+      setSearchResults(d.repos ?? [])
+    } catch (err) {
+      setIngestMsg(`Error: ${err instanceof Error ? err.message : String(err)}`)
+    }
   }
 
   const ingestSingleRepo = async (repo: string): Promise<void> => {
@@ -133,7 +139,7 @@ export function AndromedaCybersecurityTab({
     setIngestBusy(true)
     setIngestMsg(`Clonando temporalmente ${repo} y sintetizando con ${uncensoredModel || 'Ollama'}...`)
     try {
-      const r = await fetch(`${BRIDGE_URL}/cybersecurity-lab/ingest-repo`, {
+      const r = await bridgeFetch(`/cybersecurity-lab/ingest-repo`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
@@ -165,26 +171,60 @@ export function AndromedaCybersecurityTab({
   const startTeam = async (): Promise<void> => {
     setDeployMsg('')
     setJob({ status: 'running', phase: 'Iniciando equipo de ciberseguridad...', progress: 5, logs: [] })
-    const r = await fetch(`${BRIDGE_URL}/cybersecurity-lab/start`, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({
-        goal,
-        presetId,
-        teamName,
-        teamSize,
-        repos: selectedRepos,
-        targetLanguage,
-        uncensoredModel,
-        includeWebResearch: includeWeb,
-        authorizedScope
+    try {
+      const r = await bridgeFetch(`/cybersecurity-lab/start`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          goal,
+          presetId,
+          teamName,
+          teamSize,
+          repos: selectedRepos,
+          targetLanguage,
+          uncensoredModel,
+          includeWebResearch: includeWeb,
+          authorizedScope
+        })
       })
-    })
-    const d = (await r.json()) as { ok?: boolean; jobId?: string; error?: string }
-    if (d.ok && d.jobId) {
-      setJobId(d.jobId)
-    } else {
-      setJob({ status: 'failed', error: d.error ?? 'Error iniciando equipo' })
+      const d = (await r.json()) as { ok?: boolean; jobId?: string; error?: string }
+      if (r.ok && d.ok && d.jobId) {
+        setJobId(d.jobId)
+      } else {
+        setJob({ status: 'failed', error: d.error ?? `HTTP ${r.status}` })
+      }
+    } catch (err) {
+      setJob({ status: 'failed', error: err instanceof Error ? err.message : String(err) })
+    }
+  }
+
+  const cancelCyberJob = async (): Promise<void> => {
+    if (!jobId) return
+    try {
+      await bridgeFetch(`/cybersecurity-lab/cancel`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ jobId })
+      })
+      setJobId('')
+      setJob((prev) => (prev ? { ...prev, status: 'cancelled', phase: 'Cancelado' } : null))
+    } catch (err) {
+      setDeployMsg(String(err))
+    }
+  }
+
+  const deleteCyberTeam = async (tid: string): Promise<void> => {
+    try {
+      await bridgeFetch(`/cybersecurity-lab/delete`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ teamId: tid })
+      })
+      setJob(null)
+      setJobId('')
+      setDeployMsg(`Equipo eliminado: ${tid}`)
+    } catch (err) {
+      setDeployMsg(String(err))
     }
   }
 
@@ -247,7 +287,7 @@ export function AndromedaCybersecurityTab({
   }
 
   const deployTeam = async (tid: string): Promise<void> => {
-    const r = await fetch(`${BRIDGE_URL}/cybersecurity-lab/deploy`, {
+    const r = await bridgeFetch(`/cybersecurity-lab/deploy`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ teamId: tid })

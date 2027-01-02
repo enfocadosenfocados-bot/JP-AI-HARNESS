@@ -16,8 +16,7 @@ import {
   Zap
 } from 'lucide-react'
 import { Button } from '@/components/ui/button'
-
-const BRIDGE_URL = 'http://127.0.0.1:4849'
+import { bridgeFetch } from '@/lib/andromeda-bridge'
 
 type Compatibility = {
   status: 'recommended' | 'tight' | 'incompatible' | 'cloud-api'
@@ -125,7 +124,7 @@ export function AndromedaOpenModelOllamaTab({
 
   const loadCacheStats = useCallback(async () => {
     try {
-      const r = await fetch(`${BRIDGE_URL}/cache/stats`)
+      const r = await bridgeFetch(`/cache/stats`)
       const j = (await r.json()) as CacheStats
       if (j.ok) setCacheStats(j)
     } catch {
@@ -137,7 +136,7 @@ export function AndromedaOpenModelOllamaTab({
     if (!silent) setLoading(true)
     setErrorMsg('')
     try {
-      const r = await fetch(`${BRIDGE_URL}/openmodels/status`)
+      const r = await bridgeFetch(`/openmodels/status`)
       const json = (await r.json()) as OpenModelsResponse
       if (json.ok) {
         setData(json)
@@ -166,7 +165,7 @@ export function AndromedaOpenModelOllamaTab({
     const timer = window.setInterval(() => {
       void (async () => {
         try {
-          const r = await fetch(`${BRIDGE_URL}/openmodels/pull-status`)
+          const r = await bridgeFetch(`/openmodels/pull-status`)
           const j = (await r.json()) as { ok?: boolean; downloads?: Record<string, PullJob> }
           if (j.ok && j.downloads) {
             const prevRunning = Object.values(downloads).filter((d) => !d.done).length
@@ -188,7 +187,7 @@ export function AndromedaOpenModelOllamaTab({
   const handleSelect = async (modelId: string): Promise<void> => {
     setBusyModel(modelId)
     try {
-      await fetch(`${BRIDGE_URL}/openmodels/select`, {
+      await bridgeFetch(`/openmodels/select`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ modelId })
@@ -205,7 +204,7 @@ export function AndromedaOpenModelOllamaTab({
     setBusyModel(ollamaName)
     setInstallHint('')
     try {
-      const r = await fetch(`${BRIDGE_URL}/openmodels/pull`, {
+      const r = await bridgeFetch(`/openmodels/pull`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ model: ollamaName })
@@ -235,7 +234,7 @@ export function AndromedaOpenModelOllamaTab({
   const handleDelete = async (ollamaName: string): Promise<void> => {
     setBusyModel(ollamaName)
     try {
-      const r = await fetch(`${BRIDGE_URL}/openmodels/delete`, {
+      const r = await bridgeFetch(`/openmodels/delete`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ model: ollamaName })
@@ -255,7 +254,7 @@ export function AndromedaOpenModelOllamaTab({
   const handleTest = async (modelId: string): Promise<void> => {
     setBusyModel(`test:${modelId}`)
     try {
-      const r = await fetch(`${BRIDGE_URL}/openmodels/test`, {
+      const r = await bridgeFetch(`/openmodels/test`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ model: modelId })
@@ -293,7 +292,7 @@ export function AndromedaOpenModelOllamaTab({
       const target = selectedModel?.startsWith('ollama/')
         ? selectedModel
         : data?.installedOllamaModels?.[0] || ''
-      const r = await fetch(`${BRIDGE_URL}/openmodels/prewarm`, {
+      const r = await bridgeFetch(`/openmodels/prewarm`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ model: target, keepAlive: '30m' })
@@ -312,7 +311,7 @@ export function AndromedaOpenModelOllamaTab({
   }
 
   const handleClearCache = async (): Promise<void> => {
-    await fetch(`${BRIDGE_URL}/cache/clear`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: '{}' })
+    await bridgeFetch(`/cache/clear`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: '{}' })
     setPrewarmMsg('🧹 Caché semántico limpiado.')
     await loadCacheStats()
   }
@@ -324,7 +323,7 @@ export function AndromedaOpenModelOllamaTab({
     setStreamText('')
     setStreamMeta(null)
     try {
-      const res = await fetch(`${BRIDGE_URL}/openmodels/chat-stream`, {
+      const res = await bridgeFetch(`/openmodels/chat-stream`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
@@ -402,7 +401,7 @@ export function AndromedaOpenModelOllamaTab({
 
   const loadVllm = useCallback(async () => {
     try {
-      const r = await fetch(`${BRIDGE_URL}/openmodel/vllm/status`)
+      const r = await bridgeFetch(`/openmodel/vllm/status`)
       const d = (await r.json()) as { connected?: boolean; baseUrl?: string; apiProtocol?: string; models?: string[] }
       setVllmInfo(d)
     } catch {
@@ -419,7 +418,7 @@ export function AndromedaOpenModelOllamaTab({
     setVllmBusy(true)
     setVllmMsg('')
     try {
-      const r = await fetch(`${BRIDGE_URL}/openmodel/vllm/connect`, {
+      const r = await bridgeFetch(`/openmodel/vllm/connect`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ baseUrl: vllmUrl.trim(), apiKey: vllmKey.trim(), apiProtocol: vllmProto })
@@ -438,7 +437,7 @@ export function AndromedaOpenModelOllamaTab({
   }
 
   const disconnectVllm = async (): Promise<void> => {
-    await fetch(`${BRIDGE_URL}/openmodel/vllm/disconnect`, { method: 'POST' })
+    try { await bridgeFetch(`/openmodel/vllm/disconnect`, { method: 'POST' }) } catch { /* ignore */ }
     setVllmMsg('Servidor vLLM desconectado.')
     await loadVllm()
     await loadStatus(true)
@@ -446,7 +445,7 @@ export function AndromedaOpenModelOllamaTab({
 
   const handleInstallOllama = async (): Promise<void> => {
     try {
-      const r = await fetch(`${BRIDGE_URL}/openmodels/install-ollama`, {
+      const r = await bridgeFetch(`/openmodels/install-ollama`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ open: true })
@@ -700,7 +699,7 @@ export function AndromedaOpenModelOllamaTab({
                   <div className="flex flex-wrap items-center justify-between gap-1.5">
                     <span className="text-xs font-bold text-white">{m.label}</span>
                     <span className="rounded-full border border-cyan-400/35 bg-cyan-500/15 px-2 py-0.5 text-[10px] font-semibold text-cyan-200">
-                      {m.kind === 'router' ? '0 MB · Incluido' : '0 MB · Cloud Free'}
+                      {m.kind === 'router' ? '0 MB · Incluido' : m.kind === 'cloud-api' ? 'Cloud API (Key)' : m.kind === 'vllm' ? 'vLLM Remoto' : '0 MB · Cloud Free'}
                     </span>
                   </div>
                   <div className="mt-1 font-mono text-[10px] text-cyan-300/90">{m.id}</div>

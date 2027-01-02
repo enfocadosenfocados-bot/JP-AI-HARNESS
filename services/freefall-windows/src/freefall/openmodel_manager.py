@@ -415,7 +415,44 @@ def get_selected_model() -> str:
 def select_default_model(model_id: str) -> dict[str, Any]:
     clean = (model_id or "").strip()
     if not clean:
-        return {"ok": False, "error": "modelId requerido"}
+        return {"ok": False, "statusCode": 400, "error": "modelId requerido"}
+    allowed: set[str] = set()
+    for base in CURATED_OPEN_MODELS:
+        if base.get("id"):
+            allowed.add(str(base["id"]))
+        if base.get("ollamaName"):
+            allowed.add(str(base["ollamaName"]))
+            allowed.add(f"ollama/{base['ollamaName']}")
+    try:
+        _online, raw_tags = _list_ollama_tags()
+        for t in raw_tags:
+            nm = str(t.get("name") or "").strip()
+            if nm:
+                allowed.add(nm)
+                allowed.add(f"ollama/{nm}")
+    except Exception:
+        pass
+    try:
+        vllm_st = get_vllm_status()
+        for vm in (vllm_st.get("models") or []):
+            allowed.add(f"vllm/{vm}")
+            allowed.add(str(vm))
+    except Exception:
+        pass
+    try:
+        from freefall.model_router_catalog import get_model_catalog
+
+        for cm in (get_model_catalog().get("models") or []):
+            if cm.get("id"):
+                allowed.add(str(cm["id"]))
+    except Exception:
+        pass
+    if clean not in allowed:
+        return {
+            "ok": False,
+            "statusCode": 400,
+            "error": f"Modelo desconocido o no instalado: '{clean}'. Usa un ID del catálogo, Ollama instalado o vLLM conectado.",
+        }
     ANDROMEDA_DIR.mkdir(parents=True, exist_ok=True)
     payload = {"modelId": clean, "updatedAt": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime())}
     ACTIVE_MODEL_FILE.write_text(json.dumps(payload, indent=2), encoding="utf-8")

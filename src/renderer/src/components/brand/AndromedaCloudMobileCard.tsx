@@ -1,4 +1,5 @@
 import React, { useCallback, useEffect, useState } from 'react'
+import QRCode from 'qrcode'
 import { Cloud, Copy, Laptop, QrCode, RefreshCw, Smartphone } from 'lucide-react'
 import {
   bridgeFetch,
@@ -14,6 +15,7 @@ export function AndromedaCloudMobileCard(): React.JSX.Element {
   const [busy, setBusy] = useState(false)
   const [statusMsg, setStatusMsg] = useState('')
   const [pairUrl, setPairUrl] = useState('')
+  const [qrDataUrl, setQrDataUrl] = useState('')
   const [copied, setCopied] = useState(false)
 
   const refreshPair = useCallback(async () => {
@@ -77,6 +79,24 @@ export function AndromedaCloudMobileCard(): React.JSX.Element {
   }
 
   const activeMobileUrl = pairUrl || cfg.mobileUrl
+
+  useEffect(() => {
+    let cancelled = false
+    if (!activeMobileUrl) {
+      setQrDataUrl('')
+      return
+    }
+    QRCode.toDataURL(activeMobileUrl, { width: 160, margin: 1, color: { dark: '#020617', light: '#ffffff' } })
+      .then((uri) => {
+        if (!cancelled) setQrDataUrl(uri)
+      })
+      .catch(() => {
+        if (!cancelled) setQrDataUrl('')
+      })
+    return () => {
+      cancelled = true
+    }
+  }, [activeMobileUrl])
 
   return (
     <div className="grid grid-cols-1 gap-3 rounded-xl border border-cyan-500/30 bg-[#090f1d] p-3 md:grid-cols-2">
@@ -154,9 +174,9 @@ export function AndromedaCloudMobileCard(): React.JSX.Element {
           controlar voz, Guía Maestro, Super Empresas, Research y Cyber Lab.
         </p>
         <div className="flex items-center gap-3">
-          {activeMobileUrl ? (
+          {qrDataUrl ? (
             <img
-              src={`https://api.qrserver.com/v1/create-qr-code/?size=110x110&data=${encodeURIComponent(activeMobileUrl)}`}
+              src={qrDataUrl}
               alt="QR App Móvil ANDROMEDA OS"
               className="size-20 shrink-0 rounded-lg border border-cyan-400/40 bg-white p-1"
             />

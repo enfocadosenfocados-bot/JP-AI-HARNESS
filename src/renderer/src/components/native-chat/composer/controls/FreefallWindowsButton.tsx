@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from 'react'
+import React, { useEffect, useRef, useState } from 'react'
 import {
   ArrowLeftRight,
   BookOpen,
@@ -60,13 +60,20 @@ import { refreshBotGroups } from '@/lib/bot-group-list'
 
 const LOCAL_EXECUTION_HOST_ID = 'local' as const
 
-import { bridgeFetch } from '@/lib/andromeda-bridge'
+import { bridgeFetch, getBridgeConfig, getBridgeUrl } from '@/lib/andromeda-bridge'
 import { AndromedaCloudMobileCard } from '@/components/brand/AndromedaCloudMobileCard'
 import { AndromedaPreflightHelper, AndromedaSlashBar } from '@/components/brand/AndromedaSlashBar'
 import { AndromedaEpisodicMemoryCard } from '@/components/brand/AndromedaEpisodicMemoryCard'
 import { AndromedaWorktreesCard } from '@/components/brand/AndromedaWorktreesCard'
 import { AndromedaMassiveSwarmCard } from '@/components/brand/AndromedaMassiveSwarmCard'
-const BRIDGE_URL = 'http://127.0.0.1:4849'
+function bridgeAssetUrl(path: string): string {
+  const base = getBridgeUrl()
+  const { token } = getBridgeConfig()
+  const abs = path.startsWith('http://') || path.startsWith('https://') ? path : `${base}${path}`
+  if (!token) return abs
+  const sep = abs.includes('?') ? '&' : '?'
+  return `${abs}${sep}token=${encodeURIComponent(token)}`
+}
 
 type TabId =
   | 'guide'
@@ -400,6 +407,8 @@ export function FreefallWindowsButton({
   // Tab 17: Enterprise (Vault AES-256, Finanzas ROI & P&L, Knowledge Graph, Audit Trail, Mi Licencia)
   const [entSub, setEntSub] = useState<'vault' | 'finance' | 'kg' | 'audit' | 'license'>('vault')
   const [entWs, setEntWs] = useState('')
+  const kgTimerRef = useRef<number | null>(null)
+  const kgReqSeqRef = useRef(0)
   const [vService, setVService] = useState('')
   const [vKeyName, setVKeyName] = useState('API_KEY')
   const [vValue, setVValue] = useState('')
@@ -481,19 +490,46 @@ export function FreefallWindowsButton({
   const [googleSkills, setGoogleSkills] = useState<Array<{ name: string; description: string; installed: boolean }>>([])
   const [mcpStatus, setMcpStatus] = useState<Record<string, unknown> | null>(null)
 
+  const onTabSelectRef = useRef<((next: TabId) => Promise<void>) | null>(null)
   useEffect(() => {
     if (!listenGlobalEvent) return
     const handler = (ev: Event): void => {
-      const targetTab = (ev as CustomEvent<string>).detail as TabId | undefined
+      const raw = (ev as CustomEvent<string | { tab?: TabId; sub?: string }>).detail
+      const targetTab = (typeof raw === 'string' ? raw : raw?.tab) as TabId | undefined
+      const targetSub = typeof raw === 'object' && raw?.sub ? raw.sub : undefined
       setOpen(true)
       void checkFreefall()
       if (targetTab) {
-        void onTabSelect(targetTab)
+        void onTabSelectRef.current?.(targetTab)
+      }
+      if (targetTab === 'enterprise' && targetSub && ['vault', 'finance', 'kg', 'audit', 'license'].includes(targetSub)) {
+        setEntSub(targetSub as 'vault' | 'finance' | 'kg' | 'audit' | 'license')
       }
     }
     window.addEventListener('andromeda:open-tab', handler)
     return () => window.removeEventListener('andromeda:open-tab', handler)
   }, [listenGlobalEvent])
+
+  useEffect(() => {
+    if (!open || tab !== 'enterprise') return
+    const q = entWs ? `?workspace=${encodeURIComponent(entWs)}` : ''
+    void (async () => {
+      try {
+        const [v, f, k, a] = await Promise.all([
+          bridgeFetch(`/vault/list${q}`).then((r) => r.json()).catch(() => ({})),
+          bridgeFetch(`/finance/summary${q}`).then((r) => r.json()).catch(() => ({})),
+          bridgeFetch(`/kg/graph${q}`).then((r) => r.json()).catch(() => ({})),
+          bridgeFetch(`/audit/events${q}`).then((r) => r.json()).catch(() => ({}))
+        ])
+        if (v.secrets) setVSecrets(v.secrets)
+        if (f.ok !== undefined) setFSummary(f)
+        if (k.nodes) setKgNodes(k.nodes)
+        if (a.events) setAuditEvents(a.events)
+      } catch {
+        // ignore transient offline
+      }
+    })()
+  }, [open, tab, entWs])
 
   useEffect(() => {
     if (!open || tab !== 'guide' || guideState) return
@@ -579,7 +615,9 @@ export function FreefallWindowsButton({
             }
             if (d.state) setGuideState(d.state)
             if (d.audioDataUri) setVoiceAudioUri(d.audioDataUri)
-            setVoiceStatusMsg(d.ok ? `🎙️ Escuchado: "${d.transcript ?? ''}"` : `⚠️ ${d.error ?? 'Error de voz'}`)
+            setVoiceStatusMsg(d.ok ? `Escuchado: "${d.transcript ?? ''}"` : `Error: ${d.error ?? 'Error de voz'}`)
+          } catch (err) {
+            setVoiceStatusMsg(`Error de voz: ${err instanceof Error ? err.message : String(err)}`)
           } finally {
             setVoiceBusy(false)
           }
@@ -895,10 +933,10 @@ export function FreefallWindowsButton({
         setSaCatalog(cat.platforms ?? [])
       } else if (next === 'enterprise') {
         const [vl, fn, kg, au, lc, ts] = await Promise.all([
-          bridgeFetch(`/vault/list`).then((r) => r.json()) as Promise<{ secrets?: typeof vSecrets }>,
-          bridgeFetch(`/finance/summary`).then((r) => r.json()) as Promise<typeof fSummary>,
-          bridgeFetch(`/kg/graph`).then((r) => r.json()) as Promise<{ nodes?: typeof kgNodes }>,
-          bridgeFetch(`/audit/events`).then((r) => r.json()) as Promise<{ events?: typeof auditEvents }>,
+          bridgeFetch(`/vault/list${entWs ? `?workspace=${encodeURIComponent(entWs)}` : ""}`).then((r) => r.json()) as Promise<{ secrets?: typeof vSecrets }>,
+          bridgeFetch(`/finance/summary${entWs ? `?workspace=${encodeURIComponent(entWs)}` : ""}`).then((r) => r.json()) as Promise<typeof fSummary>,
+          bridgeFetch(`/kg/graph${entWs ? `?workspace=${encodeURIComponent(entWs)}` : ""}`).then((r) => r.json()) as Promise<{ nodes?: typeof kgNodes }>,
+          bridgeFetch(`/audit/events${entWs ? `?workspace=${encodeURIComponent(entWs)}` : ""}`).then((r) => r.json()) as Promise<{ events?: typeof auditEvents }>,
           bridgeFetch(`/license/status`).then((r) => r.json()) as Promise<typeof licStatus>,
           bridgeFetch(`/token-saver/status`).then((r) => r.json()) as Promise<typeof tokenSaver>
         ])
@@ -917,6 +955,7 @@ export function FreefallWindowsButton({
       // ignore offline
     }
   }
+  onTabSelectRef.current = onTabSelect
 
   const runTask = async (): Promise<void> => {
     const clean = prompt.trim()
@@ -943,7 +982,7 @@ export function FreefallWindowsButton({
       }
     } catch {
       setStatus('offline')
-      setReport('No se pudo conectar al puente (127.0.0.1:4849).')
+      setReport('No se pudo conectar al puente ANDROMEDA OS.')
     } finally {
       setBusy(false)
       setHitl({ paused: false })
@@ -976,8 +1015,10 @@ export function FreefallWindowsButton({
         setCouncilReport(data.report)
         if (autoSendToChat && onSendToChat) pushToChat('🧠 **[JP AI HARNESS — Consejo Multi-LLM]**', data.report)
       } else {
-        setCouncilReport(`⚠️ ${data.error ?? 'Error'}`)
+        setCouncilReport(`Error: ${data.error ?? 'Error'}`)
       }
+    } catch (err) {
+      setCouncilReport(`Error: ${err instanceof Error ? err.message : String(err)}`)
     } finally {
       setCouncilBusy(false)
     }
@@ -1000,8 +1041,10 @@ export function FreefallWindowsButton({
         setOrgReport(data.report)
         if (autoSendToChat && onSendToChat) pushToChat('🏢 **[JP AI HARNESS — Grupo de Bots Unidos por Consejo Multi-LLM]**', data.report)
       } else {
-        setOrgReport(`⚠️ ${data.error ?? 'Error'}`)
+        setOrgReport(`Error: ${data.error ?? 'Error'}`)
       }
+    } catch (err) {
+      setOrgReport(`Error: ${err instanceof Error ? err.message : String(err)}`)
     } finally {
       setOrgBusy(false)
     }
@@ -1018,8 +1061,8 @@ export function FreefallWindowsButton({
           >
             <div
               role="dialog"
-              aria-label="Freefall Windows Computer Use"
-              className="flex max-h-[92vh] w-[min(900px,96vw)] flex-col overflow-hidden rounded-xl border border-white/15 bg-[#0f131c] text-slate-100 shadow-2xl"
+              aria-label="ANDROMEDA — Suite Autónoma"
+              className="dark andromeda-dark-scope flex max-h-[92vh] w-[min(900px,96vw)] flex-col overflow-hidden rounded-xl border border-white/15 bg-[#0f131c] text-slate-100 shadow-2xl"
             >
               {/* Header */}
               <div className="flex items-center justify-between border-b border-white/10 px-5 py-3">
@@ -1052,7 +1095,7 @@ export function FreefallWindowsButton({
                       window.dispatchEvent(new CustomEvent('andromeda:select-model', { detail: next }))
                     }}
                     title="Modelo LLM Global para la Suite Autónoma de Poder (FreeLLMAPI, Groq, Cerebras, DeepSeek, OpenRouter, Ollama)"
-                    className="max-w-[240px] rounded-md border border-cyan-500/35 bg-[#090d16] px-2 py-1 text-[11px] text-cyan-200 outline-none focus:border-emerald-400"
+                    className="max-w-[330px] rounded-md border border-cyan-500/35 bg-[#090d16] px-2 py-1 text-[11px] text-cyan-200 outline-none focus:border-emerald-400"
                   >
                     {modelCatalog.map((m) => (
                       <option key={m.id} value={m.id}>
@@ -1438,12 +1481,18 @@ export function FreefallWindowsButton({
                           disabled={busy}
                           onClick={async () => {
                             setBusy(true)
-                            const d = (await (await bridgeFetch(`/screenshot`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: '{}' })).json()) as { ok?: boolean; path?: string; error?: string }
-                            if (d.ok) {
-                              setScreenshotTs(Date.now())
-                              setReport(`📸 Captura guardada: ${d.path}`)
-                            } else setReport(`⚠️ ${d.error}`)
-                            setBusy(false)
+                            try {
+                              const resp = await bridgeFetch(`/screenshot`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: '{}' })
+                              const d = (await resp.json().catch(() => ({}))) as { ok?: boolean; path?: string; error?: string }
+                              if (resp.ok && d.ok) {
+                                setScreenshotTs(Date.now())
+                                setReport(`Captura guardada: ${d.path}`)
+                              } else setReport(`Error: ${d.error || `HTTP ${resp.status}`}`)
+                            } catch (err) {
+                              setReport(`Error capturando: ${err instanceof Error ? err.message : String(err)}`)
+                            } finally {
+                              setBusy(false)
+                            }
                           }}
                         >
                           <Camera className="size-3.5" /> Capturar
@@ -1467,7 +1516,7 @@ export function FreefallWindowsButton({
                         <div className="max-h-56 overflow-y-auto whitespace-pre-wrap text-xs">{report}</div>
                       </div>
                     ) : null}
-                    {screenshotTs ? <img src={`${BRIDGE_URL}/screenshot-latest?t=${screenshotTs}`} alt="Captura" className="max-h-40 w-full rounded-lg border border-white/10 bg-black object-contain" /> : null}
+                    {screenshotTs ? <img src={bridgeAssetUrl(`/screenshot-latest?t=${screenshotTs}`)} alt="Captura" className="max-h-40 w-full rounded-lg border border-white/10 bg-black object-contain" /> : null}
                     {rawLog ? <pre className="max-h-32 overflow-auto rounded bg-[#090d16] p-2 font-mono text-[10px] text-slate-400">{rawLog}</pre> : null}
                   </>
                 ) : null}
@@ -1612,9 +1661,15 @@ export function FreefallWindowsButton({
                           onClick={async () => {
                             setKBusy(true)
                             setKResult('Ejecutando ciclo evolutivo Karpathy (Baseline → Mutación → Eval → KEEP/ROLLBACK)...')
-                            const d = await (await bridgeFetch(`/karpathy/run`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ targetPath: kTarget, evalCommand: kEval, goal: kGoal, iterations: kIters }) })).json()
-                            setKResult(JSON.stringify(d, null, 2))
-                            setKBusy(false)
+                            try {
+                              const resp = await bridgeFetch(`/karpathy/run`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ targetPath: kTarget, evalCommand: kEval, goal: kGoal, iterations: kIters }) })
+                              const d = await resp.json().catch(() => ({}))
+                              setKResult(resp.ok ? JSON.stringify(d, null, 2) : `Error HTTP ${resp.status}: ${JSON.stringify(d)}`)
+                            } catch (err) {
+                              setKResult(`Error: ${err instanceof Error ? err.message : String(err)}`)
+                            } finally {
+                              setKBusy(false)
+                            }
                           }}
                           className="bg-emerald-500 font-semibold text-black"
                         >
@@ -1716,9 +1771,15 @@ export function FreefallWindowsButton({
                               onClick={async () => {
                                 setPbBusy(true)
                                 setPbOutput(`Ejecutando playbook "${pb.name}"...`)
-                                const d = (await (await bridgeFetch(`/playbooks/run`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ playbookId: pb.id, input: pbInput }) })).json()) as { report?: string; error?: string }
-                                setPbOutput(d.report || d.error || JSON.stringify(d))
-                                setPbBusy(false)
+                                try {
+                                  const resp = await bridgeFetch(`/playbooks/run`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ playbookId: pb.id, input: pbInput }) })
+                                  const d = (await resp.json().catch(() => ({}))) as { report?: string; error?: string }
+                                  setPbOutput(resp.ok ? (d.report || d.error || JSON.stringify(d)) : `Error HTTP ${resp.status}: ${d.error || ''}`)
+                                } catch (err) {
+                                  setPbOutput(`Error: ${err instanceof Error ? err.message : String(err)}`)
+                                } finally {
+                                  setPbBusy(false)
+                                }
                               }}
                               className="w-fit bg-emerald-500 font-semibold text-black"
                             >
@@ -1782,9 +1843,15 @@ export function FreefallWindowsButton({
                           onClick={async () => {
                             setPbBusy(true)
                             setToolOut('Interceptando XHR/Fetch y generando cliente API...')
-                            const d = (await (await bridgeFetch(`/reverse-api/capture`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ url: revUrl, goal: revGoal }) })).json()) as Record<string, unknown>
-                            setToolOut(JSON.stringify(d, null, 2))
-                            setPbBusy(false)
+                            try {
+                              const resp = await bridgeFetch(`/reverse-api/capture`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ url: revUrl, goal: revGoal }) })
+                              const d = await resp.json().catch(() => ({}))
+                              setToolOut(resp.ok ? JSON.stringify(d, null, 2) : `Error HTTP ${resp.status}: ${JSON.stringify(d)}`)
+                            } catch (err) {
+                              setToolOut(`Error: ${err instanceof Error ? err.message : String(err)}`)
+                            } finally {
+                              setPbBusy(false)
+                            }
                           }}
                           className="bg-emerald-500 font-semibold text-black"
                         >
@@ -1802,9 +1869,15 @@ export function FreefallWindowsButton({
                           onClick={async () => {
                             setPbBusy(true)
                             setToolOut('Extrayendo transcripción con timestamps [MM:SS]...')
-                            const d = (await (await bridgeFetch(`/clipy/youtube-qa`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ url: clipyUrl, question: clipyQ }) })).json()) as { answer?: string }
-                            setToolOut(d.answer || JSON.stringify(d, null, 2))
-                            setPbBusy(false)
+                            try {
+                              const resp = await bridgeFetch(`/clipy/youtube-qa`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ url: clipyUrl, question: clipyQ }) })
+                              const d = (await resp.json().catch(() => ({}))) as { answer?: string }
+                              setToolOut(resp.ok ? (d.answer || JSON.stringify(d, null, 2)) : `Error HTTP ${resp.status}`)
+                            } catch (err) {
+                              setToolOut(`Error: ${err instanceof Error ? err.message : String(err)}`)
+                            } finally {
+                              setPbBusy(false)
+                            }
                           }}
                           className="bg-emerald-500 font-semibold text-black"
                         >
@@ -1825,9 +1898,15 @@ export function FreefallWindowsButton({
                         onClick={async () => {
                           setPbBusy(true)
                           setToolOut('Ejecutando agente browser-use en navegador...')
-                          const d = (await (await bridgeFetch(`/browser-use/run`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ startUrl: buUrl, task: buTask, headless: false }) })).json()) as { result?: string; error?: string }
-                          setToolOut(d.result || d.error || JSON.stringify(d, null, 2))
-                          setPbBusy(false)
+                          try {
+                            const resp = await bridgeFetch(`/browser-use/run`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ startUrl: buUrl, task: buTask, headless: false }) })
+                            const d = (await resp.json().catch(() => ({}))) as { result?: string; error?: string }
+                            setToolOut(resp.ok ? (d.result || d.error || JSON.stringify(d, null, 2)) : `Error HTTP ${resp.status}: ${d.error || ''}`)
+                          } catch (err) {
+                            setToolOut(`Error: ${err instanceof Error ? err.message : String(err)}`)
+                          } finally {
+                            setPbBusy(false)
+                          }
                         }}
                         className="mt-2 bg-emerald-500 font-semibold text-black"
                       >
@@ -1851,7 +1930,7 @@ export function FreefallWindowsButton({
                           <Button type="button" size="xs" variant="outline" onClick={async () => setMigrateOutput(JSON.stringify(await (await bridgeFetch(`/brain/git-sync`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: '{}' })).json(), null, 2))}>Sync Git Brain</Button>
                         </div>
                         <div className="flex gap-1.5">
-                          <input value={pairingCode} onChange={(e) => setPairingCode(e.target.value)} placeholder="Código `orca serve`" className="flex-1 rounded border border-white/10 bg-[#0f131c] px-2 py-1 text-xs text-white" />
+                          <input value={pairingCode} onChange={(e) => setPairingCode(e.target.value)} placeholder="Código `Andromeda remote serve`" className="flex-1 rounded border border-white/10 bg-[#0f131c] px-2 py-1 text-xs text-white" />
                           <Button type="button" size="xs" onClick={async () => setMigrateOutput(JSON.stringify(await (await bridgeFetch(`/orca/connect-remote`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ pairingCode }) })).json(), null, 2))}>Conectar</Button>
                         </div>
                         {migrateOutput ? <pre className="mt-2 max-h-28 overflow-auto rounded bg-[#0f131c] p-2 font-mono text-[10px] text-emerald-200">{migrateOutput}</pre> : null}
@@ -1871,9 +1950,13 @@ export function FreefallWindowsButton({
                             type="button"
                             size="xs"
                             onClick={async () => {
-                              await bridgeFetch(`/remote/config`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ telegramBotToken: tgToken }) })
-                              setTgToken('')
-                              void onTabSelect('migrator')
+                              try {
+                                const rr = await bridgeFetch(`/remote/config`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ telegramBotToken: tgToken }) })
+                                if (rr.ok) setTgToken('')
+                                void onTabSelect('migrator')
+                              } catch (err) {
+                                setRemoteStatus(`Error: ${err instanceof Error ? err.message : String(err)}`)
+                              }
                             }}
                           >
                             Guardar
@@ -1928,11 +2011,49 @@ export function FreefallWindowsButton({
                       <div className="flex items-center justify-between">
                         <span className="text-[11px] text-slate-300">{macroRecording ? '🔴 Grabando...' : macroMsg || 'Listo'}</span>
                         {!macroRecording ? (
-                          <Button type="button" size="xs" className="gap-1 bg-red-500 text-white" onClick={async () => { await bridgeFetch(`/macro/start`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ name: macroName || 'macro' }) }); setMacroRecording(true) }}>
+                          <Button
+                            type="button"
+                            size="xs"
+                            className="gap-1 bg-red-500 text-white"
+                            onClick={async () => {
+                              try {
+                                const r = await bridgeFetch(`/macro/start`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ name: macroName || 'macro' }) })
+                                const d = (await r.json().catch(() => ({}))) as { ok?: boolean; error?: string }
+                                if (r.ok && d.ok !== false) {
+                                  setMacroRecording(true)
+                                  setMacroMsg('Grabando macro...')
+                                } else {
+                                  setMacroMsg(`Error: ${d.error || `HTTP ${r.status}`}`)
+                                }
+                              } catch (err) {
+                                setMacroMsg(`Error: ${err instanceof Error ? err.message : String(err)}`)
+                              }
+                            }}
+                          >
                             <Film className="size-3" /> Grabar
                           </Button>
                         ) : (
-                          <Button type="button" size="xs" className="gap-1 bg-emerald-500 font-semibold text-black" onClick={async () => { await bridgeFetch(`/macro/stop`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ description: macroDesc }) }); setMacroRecording(false); setMacroMsg('✅ Guardada'); void onTabSelect('macros') }}>
+                          <Button
+                            type="button"
+                            size="xs"
+                            className="gap-1 bg-emerald-500 font-semibold text-black"
+                            onClick={async () => {
+                              try {
+                                const r = await bridgeFetch(`/macro/stop`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ description: macroDesc }) })
+                                const d = (await r.json().catch(() => ({}))) as { ok?: boolean; error?: string }
+                                setMacroRecording(false)
+                                if (r.ok && d.ok !== false) {
+                                  setMacroMsg('OK: Guardada')
+                                  void onTabSelect('macros')
+                                } else {
+                                  setMacroMsg(`Error: ${d.error || `HTTP ${r.status}`}`)
+                                }
+                              } catch (err) {
+                                setMacroRecording(false)
+                                setMacroMsg(`Error: ${err instanceof Error ? err.message : String(err)}`)
+                              }
+                            }}
+                          >
                             <Square className="size-3" /> Detener y Guardar
                           </Button>
                         )}
@@ -1961,7 +2082,7 @@ export function FreefallWindowsButton({
                       </div>
                       {mcpStatus ? (
                         <div className="text-[10px] text-slate-400">
-                          MCP Nativo: {mcpStatus.nativeMcpServerReady ? '✅ Listo (`freefall.jp_harness_mcp`)' : '❌'} · DeskDive Rust: {mcpStatus.deskdiveCloned ? '✅ Clonado' : '❌'} · Móvil: <code className="text-emerald-300">http://127.0.0.1:4849/mobile</code>
+                          MCP Nativo: {mcpStatus.nativeMcpServerReady ? '✅ Listo (`freefall.jp_harness_mcp`)' : '❌'} · DeskDive Rust: {mcpStatus.deskdiveCloned ? '✅ Clonado' : '❌'} · Móvil: <code className="text-emerald-300">{`${getBridgeUrl()}/mobile`}</code>
                         </div>
                       ) : null}
                     </div>
@@ -2363,9 +2484,13 @@ export function FreefallWindowsButton({
                           variant="outline"
                           onClick={async () => {
                             try {
-                              const d = (await (await bridgeFetch(`/ecosystem/status`)).json()) as Record<string, unknown>
-                              setEcoStatus(d)
-                            } catch {}
+                              const resp = await bridgeFetch(`/ecosystem/status`)
+                              const d = (await resp.json().catch(() => ({}))) as Record<string, unknown>
+                              if (resp.ok) setEcoStatus(d)
+                              else setEcoStatus({ error: `HTTP ${resp.status}` })
+                            } catch (err) {
+                              setEcoStatus({ error: err instanceof Error ? err.message : String(err) })
+                            }
                           }}
                         >
                           Estado Stack
@@ -2567,14 +2692,17 @@ export function FreefallWindowsButton({
                             const d = (await res.json()) as {
                               ok?: boolean
                               score?: number
+                              reportMarkdown?: string
+                              notifiedBots?: string[]
                               markdown?: string
                               deliveredTo?: string[]
                               error?: string
                             }
                             if (d.ok) {
                               setSecScore(typeof d.score === 'number' ? d.score : null)
-                              const deliv = d.deliveredTo?.length ? `\n\n📬 Reporte entregado a ${d.deliveredTo.length} bot(s).` : ''
-                              setSecOutput(`${d.markdown ?? ''}${deliv}`)
+                              const bots = d.notifiedBots ?? d.deliveredTo ?? []
+                              const deliv = bots.length ? `\n\nReporte entregado a ${bots.length} bot(s).` : ''
+                              setSecOutput(`${d.reportMarkdown ?? d.markdown ?? ''}${deliv}`)
                             } else {
                               setSecOutput(`⚠️ ${d.error ?? 'Error ejecutando auditoría'}`)
                             }
@@ -2650,8 +2778,10 @@ export function FreefallWindowsButton({
                                 }
                                 setPluginsList(pl.plugins ?? [])
                               } else {
-                                setCmMsg(`⚠️ ${d.error ?? 'Error'}`)
+                                setCmMsg(`Error: ${d.error ?? 'Error'}`)
                               }
+                            } catch (err) {
+                              setCmMsg(`Error: ${err instanceof Error ? err.message : String(err)}`)
                             } finally {
                               setCmBusy(false)
                             }
@@ -2717,8 +2847,10 @@ export function FreefallWindowsButton({
                                 setCanvasHtml(d.html)
                                 setCmMsg(`✅ Slides listas: "${d.title}" (${d.slidesCount} diapositivas)`)
                               } else {
-                                setCmMsg(`⚠️ ${d.error ?? 'Error'}`)
+                                setCmMsg(`Error: ${d.error ?? 'Error'}`)
                               }
+                            } catch (err) {
+                              setCmMsg(`Error: ${err instanceof Error ? err.message : String(err)}`)
                             } finally {
                               setSlideBusy(false)
                             }
@@ -2744,7 +2876,7 @@ export function FreefallWindowsButton({
                               {p.name}
                             </button>
                             <a
-                              href={`${BRIDGE_URL}/plugins/download/${p.slug}`}
+                              href={bridgeAssetUrl(`/plugins/download/${p.slug}`)}
                               download={`andromeda-plugin-${p.slug}.html`}
                               title="Descargar plugin autocontenido (.html)"
                               className="border-l border-white/10 px-1.5 py-0.5 text-sky-300 hover:bg-sky-500/20"
@@ -2836,25 +2968,33 @@ export function FreefallWindowsButton({
                           size="sm"
                           disabled={!gwText.trim()}
                           onClick={async () => {
-                            const res = await bridgeFetch(`/gateway/inbound`, {
-                              method: 'POST',
-                              headers: { 'Content-Type': 'application/json' },
-                              body: JSON.stringify({
-                                channel: gwChannel,
-                                sender: gwSender,
-                                text: gwText,
-                                idempotencyKey: gwIdemKey,
-                                targetBot: gwTargetBot
+                            try {
+                              const res = await bridgeFetch(`/gateway/inbound`, {
+                                method: 'POST',
+                                headers: { 'Content-Type': 'application/json' },
+                                body: JSON.stringify({
+                                  channel: gwChannel,
+                                  sender: gwSender,
+                                  text: gwText,
+                                  idempotencyKey: gwIdemKey,
+                                  targetBot: gwTargetBot
+                                })
                               })
-                            })
-                            const d = (await res.json()) as { ok?: boolean; deduplicated?: boolean; note?: string; entry?: { id: string } }
-                            setGwLog(
-                              d.deduplicated
-                                ? `🛡️ Deduplicado por Idempotency-Key (${d.note})`
-                                : `✅ Ingresado en bandeja omnicanal: ${d.entry?.id ?? 'ok'}`
-                            )
-                            const st = (await (await bridgeFetch(`/gateway/status`)).json()) as typeof gwStatus
-                            setGwStatus(st)
+                              const d = (await res.json().catch(() => ({}))) as { ok?: boolean; deduplicated?: boolean; note?: string; error?: string; entry?: { id: string } }
+                              if (!res.ok || d.ok === false) {
+                                setGwLog(`Error: ${d.error || `HTTP ${res.status}`}`)
+                                return
+                              }
+                              setGwLog(
+                                d.deduplicated
+                                  ? `Deduplicado por Idempotency-Key (${d.note})`
+                                  : `OK: Ingresado en bandeja omnicanal: ${d.entry?.id ?? 'ok'}`
+                              )
+                              const st = (await (await bridgeFetch(`/gateway/status`)).json()) as typeof gwStatus
+                              setGwStatus(st)
+                            } catch (err) {
+                              setGwLog(`Error: ${err instanceof Error ? err.message : String(err)}`)
+                            }
                           }}
                           className="bg-emerald-500 font-semibold text-black hover:bg-emerald-400"
                         >
@@ -2992,34 +3132,40 @@ export function FreefallWindowsButton({
                           disabled={Boolean(scJobId) || !scGoal.trim()}
                           onClick={async () => {
                             setScDeployLog('')
-                            const res = await bridgeFetch(`/super-company/start`, {
-                              method: 'POST',
-                              headers: { 'Content-Type': 'application/json' },
-                              body: JSON.stringify({
-                                goal: scGoal,
-                                companyName: scCompany,
-                                botCount: scBotCount,
-                                researchPillars: scPillars,
-                                refreshHours: scRefreshHours,
-                                includeWeb: scWeb,
-                                includeYoutube: scYt,
-                                includePdfs: scPdf,
-                                targetLanguage: detectedUiLang || 'es',
-                                includeBaidu: true,
-                                useBrowser: true
+                            try {
+                              const res = await bridgeFetch(`/super-company/start`, {
+                                method: 'POST',
+                                headers: { 'Content-Type': 'application/json' },
+                                body: JSON.stringify({
+                                  goal: scGoal,
+                                  companyName: scCompany,
+                                  botCount: scBotCount,
+                                  researchPillars: scPillars,
+                                  refreshHours: scRefreshHours,
+                                  includeWeb: scWeb,
+                                  includeYoutube: scYt,
+                                  includePdfs: scPdf,
+                                  targetLanguage: detectedUiLang || 'es',
+                                  includeBaidu: true,
+                                  useBrowser: true
+                                })
                               })
-                            })
-                            const d = (await res.json()) as { ok?: boolean; jobId?: string; etaSeconds?: number; error?: string }
-                            if (d.ok && d.jobId) {
-                              setScJobId(d.jobId)
-                              setScJob({
-                                status: 'running',
-                                progress: 5,
-                                phase: 'Iniciando investigación profunda en Rust...',
-                                elapsedSeconds: 0,
-                                etaSeconds: d.etaSeconds ?? 55,
-                                logs: ['Job Super Empresa lanzado...']
-                              })
+                              const d = (await res.json().catch(() => ({}))) as { ok?: boolean; jobId?: string; etaSeconds?: number; error?: string }
+                              if (res.ok && d.ok && d.jobId) {
+                                setScJobId(d.jobId)
+                                setScJob({
+                                  status: 'running',
+                                  progress: 5,
+                                  phase: 'Iniciando investigación profunda en Rust...',
+                                  elapsedSeconds: 0,
+                                  etaSeconds: d.etaSeconds ?? 55,
+                                  logs: ['Job Super Empresa lanzado...']
+                                })
+                              } else {
+                                setScDeployLog(`Error: ${d.error || `HTTP ${res.status}`}`)
+                              }
+                            } catch (err) {
+                              setScDeployLog(`Error: ${err instanceof Error ? err.message : String(err)}`)
                             }
                           }}
                           className="ml-auto bg-emerald-500 font-semibold text-black hover:bg-emerald-400"
@@ -3446,8 +3592,11 @@ export function FreefallWindowsButton({
                                   selectedPlatforms: saSelectedPlats.length ? saSelectedPlats : undefined
                                 })
                               })
-                              const d = (await res.json()) as { ok?: boolean; steps?: typeof saSteps }
-                              if (d.ok && d.steps) setSaSteps(d.steps)
+                              const d = (await res.json().catch(() => ({}))) as { ok?: boolean; steps?: typeof saSteps; error?: string }
+                              if (res.ok && d.ok && d.steps) setSaSteps(d.steps)
+                              else setSaSession({ status: 'failed', currentStep: 0, logs: [`Error: ${d.error || `HTTP ${res.status}`}`] })
+                            } catch (err) {
+                              setSaSession({ status: 'failed', currentStep: 0, logs: [`Error: ${err instanceof Error ? err.message : String(err)}`] })
                             } finally {
                               setSaPlanning(false)
                             }
@@ -3464,13 +3613,18 @@ export function FreefallWindowsButton({
                             size="sm"
                             disabled={Boolean(saSessionId)}
                             onClick={async () => {
-                              const res = await bridgeFetch(`/setup/start`, {
-                                method: 'POST',
-                                headers: { 'Content-Type': 'application/json' },
-                                body: JSON.stringify({ steps: saSteps, headless: false })
-                              })
-                              const d = (await res.json()) as { ok?: boolean; sessionId?: string }
-                              if (d.ok && d.sessionId) setSaSessionId(d.sessionId)
+                              try {
+                                const res = await bridgeFetch(`/setup/start`, {
+                                  method: 'POST',
+                                  headers: { 'Content-Type': 'application/json' },
+                                  body: JSON.stringify({ steps: saSteps, headless: false })
+                                })
+                                const d = (await res.json().catch(() => ({}))) as { ok?: boolean; sessionId?: string; error?: string }
+                                if (res.ok && d.ok && d.sessionId) setSaSessionId(d.sessionId)
+                                else setSaSession({ status: 'failed', currentStep: 0, logs: [`Error: ${d.error || `HTTP ${res.status}`}`] })
+                              } catch (err) {
+                                setSaSession({ status: 'failed', currentStep: 0, logs: [`Error: ${err instanceof Error ? err.message : String(err)}`] })
+                              }
                             }}
                             className="bg-emerald-500 font-semibold text-black hover:bg-emerald-400"
                           >
@@ -3629,18 +3783,23 @@ export function FreefallWindowsButton({
                             size="sm"
                             disabled={!vService.trim() || !vValue.trim()}
                             onClick={async () => {
-                              const r = (await (
-                                await bridgeFetch(`/vault/set`, {
+                              try {
+                                const resp = await bridgeFetch(`/vault/set`, {
                                   method: 'POST',
                                   headers: { 'Content-Type': 'application/json' },
                                   body: JSON.stringify({ workspace: entWs || 'default', service: vService, keyName: vKeyName, value: vValue })
                                 })
-                              ).json()) as { ok?: boolean; algo?: string; masked?: string }
-                              if (r.ok) {
-                                setEntMsg(`✅ Secreto cifrado con ${r.algo}: ${r.masked}`)
-                                setVValue('')
-                                const vl = (await (await bridgeFetch(`/vault/list`)).json()) as { secrets?: typeof vSecrets }
-                                setVSecrets(vl.secrets ?? [])
+                                const r = (await resp.json().catch(() => ({}))) as { ok?: boolean; algo?: string; masked?: string; error?: string }
+                                if (resp.ok && r.ok) {
+                                  setEntMsg(`Secreto cifrado con ${r.algo}: ${r.masked}`)
+                                  setVValue('')
+                                  const vl = (await (await bridgeFetch(`/vault/list${entWs ? `?workspace=${encodeURIComponent(entWs)}` : ""}`)).json()) as { secrets?: typeof vSecrets }
+                                  setVSecrets(vl.secrets ?? [])
+                                } else {
+                                  setEntMsg(`Error: ${r.error || `HTTP ${resp.status}`}`)
+                                }
+                              } catch (err) {
+                                setEntMsg(`Error: ${err instanceof Error ? err.message : String(err)}`)
                               }
                             }}
                             className="bg-emerald-500 font-semibold text-black hover:bg-emerald-400"
@@ -3664,7 +3823,7 @@ export function FreefallWindowsButton({
                                     headers: { 'Content-Type': 'application/json' },
                                     body: JSON.stringify({ id: s.id })
                                   })
-                                  const vl = (await (await bridgeFetch(`/vault/list`)).json()) as { secrets?: typeof vSecrets }
+                                  const vl = (await (await bridgeFetch(`/vault/list${entWs ? `?workspace=${encodeURIComponent(entWs)}` : ""}`)).json()) as { secrets?: typeof vSecrets }
                                   setVSecrets(vl.secrets ?? [])
                                 }}
                                 className="text-red-400 hover:text-red-300"
@@ -3731,16 +3890,25 @@ export function FreefallWindowsButton({
                             size="sm"
                             disabled={!fAmt.trim()}
                             onClick={async () => {
-                              await bridgeFetch(`/finance/entry`, {
-                                method: 'POST',
-                                headers: { 'Content-Type': 'application/json' },
-                                body: JSON.stringify({ workspace: entWs || 'default', category: fCat, amountUsd: Number(fAmt), note: fNote })
-                              })
-                              setFAmt('')
-                              setFNote('')
-                              const fn = (await (await bridgeFetch(`/finance/summary`)).json()) as typeof fSummary
-                              setFSummary(fn)
-                              setEntMsg('✅ Movimiento financiero registrado.')
+                              try {
+                                const resp = await bridgeFetch(`/finance/entry`, {
+                                  method: 'POST',
+                                  headers: { 'Content-Type': 'application/json' },
+                                  body: JSON.stringify({ workspace: entWs || 'default', category: fCat, amountUsd: Number(fAmt), note: fNote })
+                                })
+                                const fd = (await resp.json().catch(() => ({}))) as { ok?: boolean; error?: string }
+                                if (!resp.ok || fd.ok === false) {
+                                  setEntMsg(`Error: ${fd.error || `HTTP ${resp.status}`}`)
+                                  return
+                                }
+                                setFAmt('')
+                                setFNote('')
+                                const fn = (await (await bridgeFetch(`/finance/summary${entWs ? `?workspace=${encodeURIComponent(entWs)}` : ""}`)).json()) as typeof fSummary
+                                setFSummary(fn)
+                                setEntMsg('Movimiento financiero registrado.')
+                              } catch (err) {
+                                setEntMsg(`Error: ${err instanceof Error ? err.message : String(err)}`)
+                              }
                             }}
                             className="bg-emerald-500 font-semibold text-black hover:bg-emerald-400"
                           >
@@ -3774,16 +3942,25 @@ export function FreefallWindowsButton({
                             size="sm"
                             disabled={!kgTitle.trim() || !kgContent.trim()}
                             onClick={async () => {
-                              await bridgeFetch(`/kg/add`, {
-                                method: 'POST',
-                                headers: { 'Content-Type': 'application/json' },
-                                body: JSON.stringify({ workspace: entWs || 'default', authorBot: kgBot || 'user', kind: kgKind, title: kgTitle, content: kgContent })
-                              })
-                              setKgTitle('')
-                              setKgContent('')
-                              const kg = (await (await bridgeFetch(`/kg/graph`)).json()) as { nodes?: typeof kgNodes }
-                              setKgNodes(kg.nodes ?? [])
-                              setEntMsg('✅ Nodo guardado en Knowledge Graph.')
+                              try {
+                                const r = await bridgeFetch(`/kg/add`, {
+                                  method: 'POST',
+                                  headers: { 'Content-Type': 'application/json' },
+                                  body: JSON.stringify({ workspace: entWs || 'default', authorBot: kgBot || 'user', kind: kgKind, title: kgTitle, content: kgContent })
+                                })
+                                const kd = (await r.json().catch(() => ({}))) as { ok?: boolean; error?: string }
+                                if (!r.ok || !kd.ok) {
+                                  setEntMsg(`Error: ${kd.error || `HTTP ${r.status}`}`)
+                                  return
+                                }
+                                setKgTitle('')
+                                setKgContent('')
+                                const kg = (await (await bridgeFetch(`/kg/graph${entWs ? `?workspace=${encodeURIComponent(entWs)}` : ""}`)).json()) as { nodes?: typeof kgNodes }
+                                setKgNodes(kg.nodes ?? [])
+                                setEntMsg('Nodo guardado en Knowledge Graph.')
+                              } catch (err) {
+                                setEntMsg(`Error: ${err instanceof Error ? err.message : String(err)}`)
+                              }
                             }}
                             className="bg-emerald-500 font-semibold text-black hover:bg-emerald-400"
                           >
@@ -3792,16 +3969,23 @@ export function FreefallWindowsButton({
                         </div>
                         <input
                           value={kgSearch}
-                          onChange={async (e) => {
-                            setKgSearch(e.target.value)
-                            const kg = (await (
-                              await bridgeFetch(`/kg/query`, {
+                          onChange={(e) => {
+                            const val = e.target.value
+                            setKgSearch(val)
+                            if (kgTimerRef.current) window.clearTimeout(kgTimerRef.current)
+                            const seq = ++kgReqSeqRef.current
+                            kgTimerRef.current = window.setTimeout(() => {
+                              void bridgeFetch(`/kg/query`, {
                                 method: 'POST',
                                 headers: { 'Content-Type': 'application/json' },
-                                body: JSON.stringify({ query: e.target.value, workspace: entWs })
+                                body: JSON.stringify({ query: val, workspace: entWs })
                               })
-                            ).json()) as { nodes?: typeof kgNodes }
-                            setKgNodes(kg.nodes ?? [])
+                                .then((r) => r.json())
+                                .then((kg: { nodes?: typeof kgNodes }) => {
+                                  if (seq === kgReqSeqRef.current) setKgNodes(kg.nodes ?? [])
+                                })
+                                .catch(() => {})
+                            }, 250)
                           }}
                           placeholder="Buscar en el grafo de conocimiento..."
                           className="w-full rounded border border-white/15 bg-[#0f131c] px-2.5 py-1 text-xs text-white"
@@ -3829,7 +4013,7 @@ export function FreefallWindowsButton({
                             size="xs"
                             variant="outline"
                             onClick={async () => {
-                              const au = (await (await bridgeFetch(`/audit/events`)).json()) as { events?: typeof auditEvents }
+                              const au = (await (await bridgeFetch(`/audit/events${entWs ? `?workspace=${encodeURIComponent(entWs)}` : ""}`)).json()) as { events?: typeof auditEvents }
                               setAuditEvents(au.events ?? [])
                             }}
                           >
@@ -3916,13 +4100,13 @@ export function FreefallWindowsButton({
                         <span className="font-semibold text-white">🎬 ANDROMEDA Video & YouTube Studio</span>
                         <div className="flex flex-wrap gap-1 text-[10px]">
                           <span className="rounded bg-emerald-500/20 px-2 py-0.5 text-emerald-300">
-                            FFmpeg: {videoStatus?.ffmpeg ? '✅' : '⚠️'}
+                            FFmpeg: {videoStatus?.ffmpeg ? 'OK' : 'OFF'}
                           </span>
                           <span className="rounded bg-sky-500/20 px-2 py-0.5 text-sky-300">
-                            edge-tts ($0): {videoStatus?.edgeTts ? '✅' : '⚠️'}
+                            edge-tts ($0): {videoStatus?.edgeTts ? 'OK' : 'OFF'}
                           </span>
                           <span className="rounded bg-purple-500/20 px-2 py-0.5 text-purple-300">
-                            fal.ai: {videoStatus?.falConfigured ? '✅ Key activa' : 'Guardar FAL_KEY en Vault'}
+                            fal.ai: {videoStatus?.falConfigured ? 'OK · Key activa' : 'Guardar FAL_KEY en Vault'}
                           </span>
                         </div>
                       </div>
@@ -4035,13 +4219,15 @@ export function FreefallWindowsButton({
                                 })
                               ).json()) as { ok?: boolean; downloadUrl?: string; filename?: string; sizeKb?: number; error?: string }
                               if (d.ok && d.downloadUrl) {
-                                setVideoDownloadUrl(`${BRIDGE_URL}${d.downloadUrl}`)
+                                setVideoDownloadUrl(bridgeAssetUrl(d.downloadUrl))
                                 setVideoOut(`✅ MP4 renderizado: ${d.filename} (${d.sizeKb} KB)`)
                                 const vs = (await (await bridgeFetch(`/video/status`)).json()) as typeof videoStatus
                                 setVideoStatus(vs)
                               } else {
-                                setVideoOut(`⚠️ ${d.error ?? 'Error renderizando MP4'}`)
+                                setVideoOut(`Error: ${d.error ?? 'Error renderizando MP4'}`)
                               }
+                            } catch (err) {
+                              setVideoOut(`Error: ${err instanceof Error ? err.message : String(err)}`)
                             } finally {
                               setVideoBusy(false)
                             }

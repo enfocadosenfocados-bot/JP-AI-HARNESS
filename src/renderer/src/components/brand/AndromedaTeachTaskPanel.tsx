@@ -63,11 +63,12 @@ export function AndromedaTeachTaskPanel({
   onRecordingStateChange?: (info: { recording: boolean; elapsedSeconds: number; stepsCount: number }) => void
 }): React.JSX.Element {
   const { lang } = useAndromedaI18n()
-  const es = lang === 'es' || lang === 'pt'
+  const es = lang === 'es'
 
   const [recording, setRecording] = useState(false)
   const [session, setSession] = useState<TeachSession | null>(null)
   const [tasks, setTasks] = useState<TeachTask[]>([])
+  const [pausedRuns, setPausedRuns] = useState<Array<{ runId: string; taskName?: string; taskSlug?: string; hitlReason?: string }>>([])
   const [busy, setBusy] = useState(false)
   const [statusMsg, setStatusMsg] = useState('')
   const [lastRun, setLastRun] = useState<RunResult | null>(null)
@@ -97,6 +98,7 @@ export function AndromedaTeachTaskPanel({
         setElapsed(0)
       }
       setTasks(Array.isArray(lsR.tasks) ? lsR.tasks : [])
+      setPausedRuns(Array.isArray(lsR.pausedRuns) ? lsR.pausedRuns : [])
       if (onRecordingStateChange) {
         onRecordingStateChange({
           recording: isRec,
@@ -191,12 +193,19 @@ export function AndromedaTeachTaskPanel({
   const stopAndCompile = async (): Promise<void> => {
     setBusy(true)
     try {
-      const res = await bridgeFetch('/teach-task/stop-and-compile', {
+      const resp = await bridgeFetch('/teach-task/stop-and-compile', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ intervalHours, autoSchedule: intervalHours > 0 })
-      }).then((r) => r.json())
-      if (res.ok) {
+      })
+      const res = await resp.json().catch(() => ({}))
+      if (resp.status === 409) {
+        setRecording(false)
+        setSession(null)
+        setElapsed(0)
+        setStatusMsg(es ? 'Sesión reiniciada (no había grabación activa).' : 'Session reset (no active recording).')
+        await refresh()
+      } else if (res.ok) {
         setTaskName('')
         setTargetUrl('')
         setStatusMsg(
@@ -208,6 +217,8 @@ export function AndromedaTeachTaskPanel({
       } else {
         setStatusMsg(res.error || 'Error')
       }
+    } catch (e) {
+      setStatusMsg(String(e))
     } finally {
       setBusy(false)
     }
@@ -262,23 +273,43 @@ export function AndromedaTeachTaskPanel({
     await refresh()
   }
 
+  const cancelRec = async (): Promise<void> => {
+    setBusy(true)
+    try {
+      await bridgeFetch('/teach-task/cancel', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: '{}' })
+      setRecording(false)
+      setSession(null)
+      setElapsed(0)
+      setStatusMsg(es ? 'Grabación cancelada.' : 'Recording cancelled.')
+      await refresh()
+    } catch (e) {
+      setStatusMsg(String(e))
+    } finally {
+      setBusy(false)
+    }
+  }
+
   const delTask = async (taskId: string): Promise<void> => {
-    await bridgeFetch('/teach-task/delete', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ taskId })
-    })
-    await refresh()
+    try {
+      await bridgeFetch('/teach-task/delete', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ taskId })
+      })
+      await refresh()
+    } catch (e) {
+      setStatusMsg(String(e))
+    }
   }
 
   return (
-    <div className="min-h-[190px] max-h-[380px] flex-1 space-y-2.5 overflow-y-auto border-b border-rose-500/30 bg-[#120b16] p-3 text-[11px] text-slate-100">
+    <div className="min-h-[190px] max-h-[380px] flex-1 space-y-2.5 overflow-x-hidden overflow-y-auto border-b border-rose-500/30 bg-[#120b16] p-3 text-[11px] text-slate-100">
       {recording && session ? (
         <div className="space-y-2">
           <div className="flex items-center justify-between gap-2 rounded-md border border-rose-500/50 bg-rose-950/60 px-2 py-1">
             <span className="inline-flex items-center gap-1.5 font-bold text-rose-200">
               <Circle className="size-2.5 animate-pulse fill-rose-400 text-rose-400" />
-              REC {fmt(elapsed)} · {session.steps.length} {es ? 'pasos' : 'steps'}
+              REC {fmt(elapsed)} · {session.steps.length} {es ? (session.steps.length === 1 ? 'paso' : 'pasos') : (session.steps.length === 1 ? 'step' : 'steps')}
             </span>
             <span className="truncate text-[10px] text-rose-100/80">{session.name}</span>
           </div>
@@ -354,6 +385,14 @@ export function AndromedaTeachTaskPanel({
             </select>
             <button
               type="button"
+              disabled={busy}
+              onClick={() => void cancelRec()}
+              className="inline-flex shrink-0 items-center justify-center rounded border border-rose-400/50 bg-rose-950/60 px-2 py-1 font-semibold text-rose-200 hover:bg-rose-900/70 disabled:opacity-50"
+            >
+              {es ? 'Cancelar' : 'Cancel'}
+            </button>
+            <button
+              type="button"
               disabled={busy || session.steps.length === 0}
               onClick={() => void stopAndCompile()}
               className="inline-flex flex-1 items-center justify-center gap-1 rounded bg-emerald-500 px-2 py-1 font-bold text-slate-950 hover:bg-emerald-400 disabled:opacity-50"
@@ -417,9 +456,30 @@ export function AndromedaTeachTaskPanel({
         </div>
       ) : null}
 
+      {pausedRuns.length > 0 ? (
+        <div className="space-y-1 rounded border border-amber-400/40 bg-amber-500/10 p-2">
+          <div className="text-[10px] font-bold text-amber-200">
+            {es ? `HITL pendiente (${pausedRuns.length})` : `Pending HITL (${pausedRuns.length})`}
+          </div>
+          {pausedRuns.map((pr) => (
+            <div key={pr.runId} className="flex items-center justify-between gap-2 text-[10px]">
+              <span className="min-w-0 truncate text-amber-100">{pr.taskName || pr.taskSlug || pr.runId}</span>
+              <button
+                type="button"
+                disabled={busy}
+                onClick={() => void resumeHitl(pr.runId)}
+                className="shrink-0 rounded bg-amber-400 px-2 py-0.5 font-bold text-slate-950 hover:bg-amber-300"
+              >
+                {es ? 'Aprobar' : 'Approve'}
+              </button>
+            </div>
+          ))}
+        </div>
+      ) : null}
+
       {tasks.length > 0 ? (
         <div className="space-y-1">
-          {tasks.slice(0, 5).map((tk) => (
+          {tasks.map((tk) => (
             <div key={tk.id} className="flex items-center justify-between gap-1.5 rounded border border-white/10 bg-slate-950/80 px-2 py-1">
               <div className="min-w-0 flex-1 truncate">
                 <span className="inline-flex items-center gap-1 font-semibold text-white">

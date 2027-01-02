@@ -692,10 +692,10 @@ def _run_gui_freefall(
         f"{clean}\n"
         f"(Contexto Windows: ventana activa actual='{focused_window}'. "
         "REGLAS ESTRICTAS: "
-        "1) NUNCA escribas URLs ni presiones Enter dentro de Orca, Antigravity, VS Code o terminales. "
+        "1) NUNCA escribas URLs ni presiones Enter dentro de ANDROMEDA OS, Antigravity, VS Code o terminales. "
         "2) NUNCA uses press win+r (puede fallar y escribir en el chat activo). "
         "3) Si ya ves Chrome/Edge/Brave/Firefox en pantalla, haz clic en su barra de direcciones o usa press ctrl+l para navegar. "
-        "4) Si todavía ves Orca o Antigravity en pantalla en vez del navegador, haz clic primero en el ícono de Chrome/Edge/Brave/Firefox en la barra de tareas inferior antes de teclear nada. "
+        "4) Si todavía ves ANDROMEDA OS o Antigravity en pantalla en vez del navegador, haz clic primero en el ícono de Chrome/Edge/Brave/Firefox en la barra de tareas inferior antes de teclear nada. "
         "5) Completa TODOS los pasos pedidos y en done escribe un resumen detallado en español de lo que encontraste en pantalla.)"
     )
     cmd = [
@@ -1078,19 +1078,19 @@ class FreefallWinHandler(BaseHTTPRequestHandler):
             self._send_json(200, get_setup_session(sid))
             return
         if self.path == "/vault/list" or self.path.startswith("/vault/list?"):
-            ws = self.path.split("workspace=", 1)[1].split("&", 1)[0] if "workspace=" in self.path else ""
+            ws = urllib.parse.unquote((parse_qs(urlparse(self.path).query).get("workspace") or [""])[0])
             self._send_json(200, vault_list_secrets(ws))
             return
         if self.path == "/finance/summary" or self.path.startswith("/finance/summary?"):
-            ws = self.path.split("workspace=", 1)[1].split("&", 1)[0] if "workspace=" in self.path else ""
+            ws = urllib.parse.unquote((parse_qs(urlparse(self.path).query).get("workspace") or [""])[0])
             self._send_json(200, finance_summary(ws))
             return
         if self.path == "/kg/graph" or self.path.startswith("/kg/graph?"):
-            ws = self.path.split("workspace=", 1)[1].split("&", 1)[0] if "workspace=" in self.path else ""
+            ws = urllib.parse.unquote((parse_qs(urlparse(self.path).query).get("workspace") or [""])[0])
             self._send_json(200, kg_query("", ws, 40))
             return
         if self.path == "/audit/events" or self.path.startswith("/audit/events?"):
-            ws = self.path.split("workspace=", 1)[1].split("&", 1)[0] if "workspace=" in self.path else ""
+            ws = urllib.parse.unquote((parse_qs(urlparse(self.path).query).get("workspace") or [""])[0])
             self._send_json(200, audit_list(ws, 60))
             return
         if self.path == "/license/status":
@@ -1301,8 +1301,12 @@ class FreefallWinHandler(BaseHTTPRequestHandler):
             qs_m = parse_qs(parsed_m.query)
             q_val = (qs_m.get("q") or [""])[0]
             mod_val = (qs_m.get("module") or [""])[0]
-            lim_val = int((qs_m.get("limit") or ["50"])[0] or 50)
-            min_r = float((qs_m.get("minReward") or ["0"])[0] or 0.0)
+            try:
+                lim_val = int((qs_m.get("limit") or ["50"])[0] or 50)
+                min_r = float((qs_m.get("minReward") or ["0"])[0] or 0.0)
+            except (ValueError, TypeError):
+                self._send_json(400, {"ok": False, "error": "Invalid limit/minReward query parameter"})
+                return
             self._send_json(200, list_episodes(limit=lim_val, module=mod_val, min_reward=min_r, query=q_val))
             return
         if self.path.startswith("/worktrees/list"):
@@ -1386,8 +1390,26 @@ class FreefallWinHandler(BaseHTTPRequestHandler):
     def do_POST(self):  # noqa: N802
         if not self._check_access_token():
             return
-        length = int(self.headers.get("Content-Length", "0") or 0)
-        body = json.loads(self.rfile.read(length).decode("utf-8") or "{}") if length else {}
+        try:
+            raw_len = (self.headers.get("Content-Length") or "0").strip()
+            length = int(raw_len)
+            if length < 0 or length > 26_214_400:
+                self._send_json(400, {"ok": False, "error": "Invalid Content-Length"})
+                return
+            raw_bytes = self.rfile.read(length) if length else b""
+            parsed_body = json.loads(raw_bytes.decode("utf-8") or "{}") if raw_bytes else {}
+            if not isinstance(parsed_body, dict):
+                self._send_json(400, {"ok": False, "error": "JSON request body must be an object"})
+                return
+        except (ValueError, UnicodeDecodeError, json.JSONDecodeError) as exc:
+            self._send_json(400, {"ok": False, "error": f"Invalid JSON request body: {exc}"})
+            return
+        try:
+            self._dispatch_post(parsed_body)
+        except (ValueError, TypeError, json.JSONDecodeError) as exc:
+            self._send_json(400, {"ok": False, "error": f"Invalid request parameter: {exc}"})
+
+    def _dispatch_post(self, body: dict) -> None:
         if self.path == "/click":
             res = win32_click(int(body.get("x", 0)), int(body.get("y", 0)), str(body.get("button", "left")))
             self._send_json(200, res)
@@ -1538,6 +1560,11 @@ class FreefallWinHandler(BaseHTTPRequestHandler):
                 enabled=bool(body.get("enabled", True)),
             )
             self._send_json(200 if res_sch.get("ok") else int(res_sch.get("statusCode") or 404), res_sch)
+            return
+        if self.path == "/teach-task/cancel":
+            from freefall.teach_task_engine import cancel_recording
+
+            self._send_json(200, cancel_recording())
             return
         if self.path == "/teach-task/delete":
             res_dt = delete_teach_task(str(body.get("taskId") or body.get("slug") or ""))
@@ -2134,14 +2161,16 @@ class FreefallWinHandler(BaseHTTPRequestHandler):
             self._send_json(200, test_openmodel(str(body.get("model", body.get("modelId", "freellmapi/auto-free")))))
             return
         if self.path == "/openmodels/select":
-            self._send_json(200, select_default_model(str(body.get("modelId", body.get("model", "")))))
+            _om_res = select_default_model(str(body.get("modelId", body.get("model", ""))))
+            self._send_json(200 if _om_res.get("ok") else int(_om_res.get("statusCode") or 400), _om_res)
             return
         if self.path == "/openmodels/install-ollama":
             self._send_json(200, get_install_ollama_info())
             return
         if self.path == "/guide/chat-stream":
+            _res_gcs = resolve_prompt_skills_and_plugins(str(body.get("message", "")))
             self._begin_sse()
-            for ev in guide_chat_stream(str(body.get("message", "")), model_id=str(body.get("modelId", "auto") or "auto"), language=str(body.get("language", "") or "")):
+            for ev in guide_chat_stream(_res_gcs.get("enrichedPrompt", str(body.get("message", ""))), model_id=str(body.get("modelId", "auto") or "auto"), language=str(body.get("language", "") or "")):
                 if not self._write_sse(ev):
                     break
             return
@@ -2162,7 +2191,8 @@ class FreefallWinHandler(BaseHTTPRequestHandler):
             self._send_json(200, clear_cache())
             return
         if self.path == "/connectors/register":
-            self._send_json(200, register_connector(body))
+            _reg_res = register_connector(body)
+            self._send_json(200 if _reg_res.get("ok") else int(_reg_res.get("statusCode") or 400), _reg_res)
             return
         if self.path == "/connectors/import-claude":
             self._send_json(200, import_claude_mcp_json(body.get("json", body)))
@@ -2181,6 +2211,11 @@ class FreefallWinHandler(BaseHTTPRequestHandler):
             return
         if self.path == "/api-keys/revoke":
             self._send_json(200, revoke_api_key(str(body.get("keyId", ""))))
+            return
+        if self.path == "/api-keys/delete":
+            from freefall.mcp_api_connectors import delete_api_key
+
+            self._send_json(200, delete_api_key(str(body.get("keyId", ""))))
             return
         if self.path == "/mcp":
             auth = verify_bearer_token(self.headers.get("Authorization", ""))
@@ -2278,6 +2313,18 @@ class FreefallWinHandler(BaseHTTPRequestHandler):
         if self.path == "/research-lab/schedules/delete":
             self._send_json(200, delete_research_refresh_schedule(str(body.get("labId", ""))))
             return
+        if self.path == "/research-lab/cancel":
+            from freefall.research_investigation_lab import cancel_research_job
+
+            _rc = cancel_research_job(str(body.get("jobId", "")))
+            self._send_json(200 if _rc.get("ok") else int(_rc.get("statusCode") or 404), _rc)
+            return
+        if self.path == "/research-lab/delete":
+            from freefall.research_investigation_lab import delete_research_lab
+
+            _rd = delete_research_lab(str(body.get("labId") or body.get("jobId") or ""))
+            self._send_json(200 if _rd.get("ok") else int(_rd.get("statusCode") or 400), _rd)
+            return
         if self.path == "/cybersecurity-lab/search-repos":
             self._send_json(200, search_github_security_repos(str(body.get("query", "")), int(body.get("limit", 10) or 10)))
             return
@@ -2289,7 +2336,7 @@ class FreefallWinHandler(BaseHTTPRequestHandler):
                 authorized_scope=bool(body.get("authorizedScope", False)),
                 max_files=int(body.get("maxFiles", 14) or 14),
             )
-            code = 400 if res.get("requiresAuthorization") else 200
+            code = int(res.get("statusCode") or 400) if (not res.get("ok") and not res.get("needsUncensoredModel")) else 200
             self._send_json(code, res)
             return
         if self.path == "/cybersecurity-lab/start":
@@ -2304,11 +2351,23 @@ class FreefallWinHandler(BaseHTTPRequestHandler):
                 include_web_research=bool(body.get("includeWebResearch", False)),
                 authorized_scope=bool(body.get("authorizedScope", False)),
             )
-            code = 400 if res.get("requiresAuthorization") else 200
+            code = int(res.get("statusCode") or 400) if not res.get("ok") else 200
             self._send_json(code, res)
             return
         if self.path == "/cybersecurity-lab/deploy":
             self._send_json(200, deploy_cyber_team(str(body.get("teamId") or body.get("jobId") or "")))
+            return
+        if self.path == "/cybersecurity-lab/cancel":
+            from freefall.cybersecurity_lab import cancel_cyber_job
+
+            _cc = cancel_cyber_job(str(body.get("jobId", "")))
+            self._send_json(200 if _cc.get("ok") else int(_cc.get("statusCode") or 404), _cc)
+            return
+        if self.path == "/cybersecurity-lab/delete":
+            from freefall.cybersecurity_lab import delete_cyber_team
+
+            _cd = delete_cyber_team(str(body.get("teamId") or body.get("jobId") or ""))
+            self._send_json(200 if _cd.get("ok") else int(_cd.get("statusCode") or 400), _cd)
             return
         if self.path == "/settings/language":
             res_lang = set_platform_language(str(body.get("language") or "es"))

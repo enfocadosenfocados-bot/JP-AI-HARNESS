@@ -74,12 +74,26 @@ def _parse_skill_frontmatter(skill_md: Path) -> dict[str, str]:
     m = re.match(r"^---\s*\n([\s\S]*?)\n---", text)
     if m:
         block = m.group(1)
-        mn = re.search(r"^name:\s*(.+)$", block, re.MULTILINE)
-        md = re.search(r"^description:\s*(.+)$", block, re.MULTILINE)
-        if mn:
-            name = mn.group(1).strip().strip("\"'")
-        if md:
-            desc = md.group(1).strip().strip("\"'")
+        try:
+            import yaml as _yaml
+
+            parsed_fm = _yaml.safe_load(block)
+            if isinstance(parsed_fm, dict):
+                if parsed_fm.get("name"):
+                    name = str(parsed_fm["name"]).strip()
+                if parsed_fm.get("description"):
+                    desc = " ".join(str(parsed_fm["description"]).split())
+        except Exception:
+            pass
+        if not desc:
+            mn = re.search(r"^name:\s*(.+)$", block, re.MULTILINE)
+            md = re.search(r"^description:\s*(.+)$", block, re.MULTILINE)
+            if mn and name == skill_md.parent.name:
+                name = mn.group(1).strip().strip("\"'")
+            if md:
+                cand = md.group(1).strip().strip("\"'")
+                if cand not in (">-", ">", "|-", "|"):
+                    desc = cand
     if not desc:
         for line in text.splitlines():
             clean = line.strip()
@@ -825,7 +839,7 @@ def render_mobile_dashboard_html() -> str:
           <option value="status">Estado Watchdog & Costos</option>
           <option value="schedules">Ver Crons 24/7 Activos</option>
           <option value="rag">Buscar en Memoria RAG</option>
-          <option value="task">Tarea Autónoma Freefall</option>
+          <option value="task">Tarea Autónoma ANDROMEDA</option>
         </select>
         <textarea id="prompt" rows="2" placeholder="Orden o consulta..."></textarea>
         <button id="btnRunCtrl" type="button">Ejecutar</button>
@@ -1027,28 +1041,38 @@ async function sendGuide(presetMsg) {{
       }}
     }}
   }} catch (_err) {{
-    const r = await apiFetch('/guide/chat', {{
-      method: 'POST',
-      headers: {{ 'Content-Type': 'application/json' }},
-      body: JSON.stringify({{ message: msg, modelId, language: lang }})
-    }});
-    const d = await r.json();
-    if (d.state) renderGuide(d.state);
-    else aDiv.textContent = d.error || 'Error de conexión';
+    try {{
+      const r = await apiFetch('/guide/chat', {{
+        method: 'POST',
+        headers: {{ 'Content-Type': 'application/json' }},
+        body: JSON.stringify({{ message: msg, modelId, language: lang }})
+      }});
+      const d = await r.json().catch(() => ({{}}));
+      if (!r.ok) {{ aDiv.textContent = d.error || ('HTTP ' + r.status); return; }}
+      if (d.state) renderGuide(d.state);
+      else aDiv.textContent = d.error || 'Error de conexión';
+    }} catch (e2) {{
+      aDiv.textContent = 'Error de red: ' + (e2?.message || e2);
+    }}
   }}
 }}
 
 async function execGuidePlan() {{
   const st = document.getElementById('voiceStatus');
   st.textContent = 'Ejecutando plan del Guía Maestro...';
-  const r = await apiFetch('/guide/execute-plan', {{
-    method: 'POST',
-    headers: {{ 'Content-Type': 'application/json' }},
-    body: '{{}}'
-  }});
-  const d = await r.json();
-  if (d.state) renderGuide(d.state);
-  st.textContent = d.ok ? 'Plan ejecutado correctamente.' : (d.error || 'Sin pasos pendientes.');
+  try {{
+    const r = await apiFetch('/guide/execute-plan', {{
+      method: 'POST',
+      headers: {{ 'Content-Type': 'application/json' }},
+      body: '{{}}'
+    }});
+    const d = await r.json().catch(() => ({{}}));
+    if (!r.ok) {{ st.textContent = d.error || ('HTTP ' + r.status); return; }}
+    if (d.state) renderGuide(d.state);
+    st.textContent = d.ok ? 'Plan ejecutado correctamente.' : (d.error || 'Sin pasos pendientes.');
+  }} catch (e) {{
+    st.textContent = 'Error de red: ' + (e?.message || e);
+  }}
 }}
 
 async function runDirectTool() {{
@@ -1056,14 +1080,19 @@ async function runDirectTool() {{
   if (!tool) return;
   const st = document.getElementById('voiceStatus');
   st.textContent = 'Ejecutando ' + tool + '...';
-  const r = await apiFetch('/guide/execute-step', {{
-    method: 'POST',
-    headers: {{ 'Content-Type': 'application/json' }},
-    body: JSON.stringify({{ tool, params: {{}} }})
-  }});
-  const d = await r.json();
-  if (d.state) renderGuide(d.state);
-  st.textContent = d.ok ? ('Herramienta ' + tool + ' ejecutada.') : (d.error || 'Error');
+  try {{
+    const r = await apiFetch('/guide/execute-step', {{
+      method: 'POST',
+      headers: {{ 'Content-Type': 'application/json' }},
+      body: JSON.stringify({{ tool, params: {{}} }})
+    }});
+    const d = await r.json().catch(() => ({{}}));
+    if (!r.ok) {{ st.textContent = d.error || ('HTTP ' + r.status); return; }}
+    if (d.state) renderGuide(d.state);
+    st.textContent = d.ok ? ('Herramienta ' + tool + ' ejecutada.') : (d.error || 'Error');
+  }} catch (e) {{
+    st.textContent = 'Error de red: ' + (e?.message || e);
+  }}
 }}
 
 async function toggleVoice() {{
@@ -1079,28 +1108,38 @@ async function toggleVoice() {{
   try {{
     const stream = await navigator.mediaDevices.getUserMedia({{ audio: true }});
     audioChunks = [];
-    mediaRecorder = new MediaRecorder(stream);
+    const mimePick = (typeof MediaRecorder.isTypeSupported === 'function' && MediaRecorder.isTypeSupported('audio/webm'))
+      ? 'audio/webm'
+      : ((typeof MediaRecorder.isTypeSupported === 'function' && MediaRecorder.isTypeSupported('audio/mp4')) ? 'audio/mp4' : '');
+    mediaRecorder = mimePick ? new MediaRecorder(stream, {{ mimeType: mimePick }}) : new MediaRecorder(stream);
+    const chosenMime = mediaRecorder.mimeType || mimePick || 'audio/mp4';
     mediaRecorder.ondataavailable = (e) => audioChunks.push(e.data);
     mediaRecorder.onstop = async () => {{
       stream.getTracks().forEach((t) => t.stop());
-      const blob = new Blob(audioChunks, {{ type: 'audio/webm' }});
+      const blob = new Blob(audioChunks, {{ type: chosenMime }});
       const reader = new FileReader();
       reader.onloadend = async () => {{
-        const b64 = String(reader.result || '').split(',')[1] || '';
-        const r = await apiFetch('/voice/command', {{
-          method: 'POST',
-          headers: {{ 'Content-Type': 'application/json' }},
-          body: JSON.stringify({{ audioBase64: b64, modelId: document.getElementById('globalModel').value }})
-        }});
-        const d = await r.json();
-        if (d.state) renderGuide(d.state);
-        st.textContent = d.transcript ? ('Escuché: "' + d.transcript + '"') : (d.error || 'Listo');
-        const audioSrc = d.audioDataUri || (d.audioBase64 ? ('data:audio/mp3;base64,' + d.audioBase64) : '');
-        if (audioSrc) {{
-          const au = document.getElementById('voiceAudio');
-          au.src = audioSrc;
-          au.style.display = 'block';
-          au.play().catch(() => {{}});
+        try {{
+          const b64 = String(reader.result || '').split(',')[1] || '';
+          const lang = document.getElementById('langPick')?.value || 'es';
+          const r = await apiFetch('/voice/command', {{
+            method: 'POST',
+            headers: {{ 'Content-Type': 'application/json' }},
+            body: JSON.stringify({{ audioBase64: b64, mimeType: chosenMime, language: lang, modelId: document.getElementById('globalModel').value }})
+          }});
+          const d = await r.json().catch(() => ({{}}));
+          if (!r.ok) {{ st.textContent = d.error || ('HTTP ' + r.status); return; }}
+          if (d.state) renderGuide(d.state);
+          st.textContent = d.transcript ? ('Escuché: "' + d.transcript + '"') : (d.error || 'Listo');
+          const audioSrc = d.audioDataUri || (d.audioBase64 ? ('data:audio/mp3;base64,' + d.audioBase64) : '');
+          if (audioSrc) {{
+            const au = document.getElementById('voiceAudio');
+            au.src = audioSrc;
+            au.style.display = 'block';
+            au.play().catch(() => {{}});
+          }}
+        }} catch (e) {{
+          st.textContent = 'Error de red (voz): ' + (e?.message || e);
         }}
       }};
       reader.readAsDataURL(blob);
@@ -1119,85 +1158,123 @@ async function startSuperCompany() {{
   const bar = document.getElementById('seBar');
   out.textContent = 'Iniciando creación de Super Empresa...';
   bar.style.width = '15%';
-  const r = await apiFetch('/super-company/start', {{
-    method: 'POST',
-    headers: {{ 'Content-Type': 'application/json' }},
-    body: JSON.stringify({{
-      companyName: document.getElementById('seName').value.trim() || 'Mi Super Empresa',
-      objective: document.getElementById('seGoal').value.trim(),
-      modelId: document.getElementById('globalModel').value
-    }})
-  }});
-  const d = await r.json();
-  if (!d.jobId) {{ out.textContent = JSON.stringify(d, null, 2); return; }}
-  const jobId = d.jobId;
-  const poll = setInterval(async () => {{
-    const sr = await apiFetch('/super-company/status/' + jobId);
-    const sd = await sr.json();
-    const job = sd.job || sd;
-    bar.style.width = (job.progress || 25) + '%';
-    out.textContent = (job.logs || []).join('\\n') || JSON.stringify(job, null, 2);
-    if (job.status === 'completed' || job.status === 'error') clearInterval(poll);
-  }}, 2500);
+  try {{
+    const r = await apiFetch('/super-company/start', {{
+      method: 'POST',
+      headers: {{ 'Content-Type': 'application/json' }},
+      body: JSON.stringify({{
+        companyName: document.getElementById('seName').value.trim() || 'Mi Super Empresa',
+        goal: document.getElementById('seGoal').value.trim(),
+        targetLanguage: document.getElementById('langPick')?.value || 'es'
+      }})
+    }});
+    const d = await r.json().catch(() => ({{}}));
+    if (!r.ok || !d.jobId) {{
+      bar.style.width = '0%';
+      out.textContent = d.error || JSON.stringify(d, null, 2);
+      return;
+    }}
+    const jobId = d.jobId;
+    const poll = setInterval(async () => {{
+      try {{
+        const sr = await apiFetch('/super-company/status/' + jobId);
+        if (!sr.ok) {{
+          clearInterval(poll);
+          out.textContent = 'Error consultando estado (HTTP ' + sr.status + ')';
+          return;
+        }}
+        const sd = await sr.json().catch(() => ({{}}));
+        const job = sd.job || sd;
+        bar.style.width = (job.progress || 25) + '%';
+        out.textContent = (job.logs || []).join('\\n') || JSON.stringify(job, null, 2);
+        if (job.status === 'completed' || job.status === 'error' || job.status === 'failed' || job.status === 'cancelled') {{
+          clearInterval(poll);
+        }}
+      }} catch (pe) {{
+        clearInterval(poll);
+        out.textContent = 'Error de red consultando job: ' + (pe?.message || pe);
+      }}
+    }}, 2500);
+  }} catch (e) {{
+    bar.style.width = '0%';
+    out.textContent = 'Error de red: ' + (e?.message || e);
+  }}
 }}
 
 async function runResearch() {{
   const out = document.getElementById('rlOut');
   out.textContent = 'Buscando en PubMed, ClinicalTrials, OpenAlex, Europe PMC y arXiv...';
-  const r = await apiFetch('/research-lab/start', {{
-    method: 'POST',
-    headers: {{ 'Content-Type': 'application/json' }},
-    body: JSON.stringify({{
-      topic: document.getElementById('rlTopic').value.trim() || 'Oncología inmunoterapia',
-      presetId: document.getElementById('rlPreset').value || 'oncology-medicine',
-      targetLanguage: document.getElementById('langPick').value || 'es',
-      deployBots: false
-    }})
-  }});
-  const d = await r.json();
-  out.textContent = JSON.stringify(d, null, 2);
+  try {{
+    const r = await apiFetch('/research-lab/start', {{
+      method: 'POST',
+      headers: {{ 'Content-Type': 'application/json' }},
+      body: JSON.stringify({{
+        topic: document.getElementById('rlTopic').value.trim() || 'Oncología inmunoterapia',
+        domainId: document.getElementById('rlPreset').value || 'oncology-medicine',
+        targetLanguage: document.getElementById('langPick').value || 'es'
+      }})
+    }});
+    const d = await r.json().catch(() => ({{}}));
+    out.textContent = !r.ok ? (d.error || ('HTTP ' + r.status)) : JSON.stringify(d, null, 2);
+  }} catch (e) {{
+    out.textContent = 'Error de red: ' + (e?.message || e);
+  }}
 }}
 
 async function runCyberSearch() {{
   const out = document.getElementById('cyOut');
   out.textContent = 'Buscando repositorios defensivos en GitHub...';
-  const r = await apiFetch('/cybersecurity-lab/search-repos', {{
-    method: 'POST',
-    headers: {{ 'Content-Type': 'application/json' }},
-    body: JSON.stringify({{ query: document.getElementById('cyQuery').value.trim() || 'owasp appsec' }})
-  }});
-  const d = await r.json();
-  out.textContent = JSON.stringify(d, null, 2);
+  try {{
+    const r = await apiFetch('/cybersecurity-lab/search-repos', {{
+      method: 'POST',
+      headers: {{ 'Content-Type': 'application/json' }},
+      body: JSON.stringify({{ query: document.getElementById('cyQuery').value.trim() || 'owasp appsec' }})
+    }});
+    const d = await r.json().catch(() => ({{}}));
+    out.textContent = !r.ok ? (d.error || ('HTTP ' + r.status)) : JSON.stringify(d, null, 2);
+  }} catch (e) {{
+    out.textContent = 'Error de red: ' + (e?.message || e);
+  }}
 }}
 
 async function runCouncil() {{
   const out = document.getElementById('cOut');
   out.textContent = 'Debatiendo con los 3 modelos...';
-  const r = await apiFetch('/council/run', {{
-    method: 'POST',
-    headers: {{ 'Content-Type': 'application/json' }},
-    body: JSON.stringify({{
-      preset: document.getElementById('cPreset').value,
-      topic: document.getElementById('cTopic').value.trim(),
-      models: [document.getElementById('cM1').value, document.getElementById('cM2').value, document.getElementById('cM3').value],
-      judgeModel: document.getElementById('cJudge').value
-    }})
-  }});
-  const d = await r.json();
-  out.textContent = d.verdict || JSON.stringify(d, null, 2);
+  try {{
+    const r = await apiFetch('/council/run', {{
+      method: 'POST',
+      headers: {{ 'Content-Type': 'application/json' }},
+      body: JSON.stringify({{
+        preset: document.getElementById('cPreset').value,
+        topic: document.getElementById('cTopic').value.trim(),
+        models: [document.getElementById('cM1').value, document.getElementById('cM2').value, document.getElementById('cM3').value],
+        judgeModel: document.getElementById('cJudge').value
+      }})
+    }});
+    const d = await r.json().catch(() => ({{}}));
+    if (!r.ok) {{ out.textContent = d.error || ('HTTP ' + r.status); return; }}
+    out.textContent = d.report || d.verdict || JSON.stringify(d, null, 2);
+  }} catch (e) {{
+    out.textContent = 'Error de red: ' + (e?.message || e);
+  }}
 }}
 
 async function genYtScript() {{
   const out = document.getElementById('vOut');
   out.textContent = 'Generando paquete viral...';
-  const r = await apiFetch('/video/youtube-script', {{
-    method: 'POST',
-    headers: {{ 'Content-Type': 'application/json' }},
-    body: JSON.stringify({{ topic: document.getElementById('vTitle').value.trim(), modelId: document.getElementById('globalModel').value }})
-  }});
-  const d = await r.json();
-  if (d.script) document.getElementById('vScript').value = d.script;
-  out.textContent = JSON.stringify(d, null, 2);
+  try {{
+    const r = await apiFetch('/video/youtube-script', {{
+      method: 'POST',
+      headers: {{ 'Content-Type': 'application/json' }},
+      body: JSON.stringify({{ topic: document.getElementById('vTitle').value.trim(), modelId: document.getElementById('globalModel').value }})
+    }});
+    const d = await r.json().catch(() => ({{}}));
+    if (!r.ok) {{ out.textContent = d.error || ('HTTP ' + r.status); return; }}
+    if (d.package || d.script) document.getElementById('vScript').value = d.package || d.script;
+    out.textContent = JSON.stringify(d, null, 2);
+  }} catch (e) {{
+    out.textContent = 'Error de red: ' + (e?.message || e);
+  }}
 }}
 
 async function renderMp4() {{
@@ -1205,24 +1282,29 @@ async function renderMp4() {{
   const dl = document.getElementById('vDownload');
   dl.replaceChildren();
   out.textContent = 'Renderizando MP4...';
-  const r = await apiFetch('/video/render-quick', {{
-    method: 'POST',
-    headers: {{ 'Content-Type': 'application/json' }},
-    body: JSON.stringify({{
-      title: document.getElementById('vTitle').value.trim() || 'ANDROMEDA Short',
-      script: document.getElementById('vScript').value.trim() || 'Demo móvil ANDROMEDA OS',
-      aspectRatio: document.getElementById('vRatio').value
-    }})
-  }});
-  const d = await r.json();
-  out.textContent = JSON.stringify(d, null, 2);
-  if (d.ok && d.filename) {{
-    const a = document.createElement('a');
-    a.className = 'dl';
-    a.href = '/video/download/' + encodeURIComponent(d.filename);
-    a.download = d.filename;
-    a.textContent = 'Descargar MP4 (' + d.filename + ')';
-    dl.appendChild(a);
+  try {{
+    const r = await apiFetch('/video/render-quick', {{
+      method: 'POST',
+      headers: {{ 'Content-Type': 'application/json' }},
+      body: JSON.stringify({{
+        title: document.getElementById('vTitle').value.trim() || 'ANDROMEDA Short',
+        scriptText: document.getElementById('vScript').value.trim() || 'Demo móvil ANDROMEDA OS',
+        aspectRatio: document.getElementById('vRatio').value
+      }})
+    }});
+    const d = await r.json().catch(() => ({{}}));
+    out.textContent = !r.ok ? (d.error || ('HTTP ' + r.status)) : JSON.stringify(d, null, 2);
+    if (r.ok && d.ok && d.filename) {{
+      const tok = localStorage.getItem(TOKEN_KEY) || '';
+      const a = document.createElement('a');
+      a.className = 'dl';
+      a.href = '/video/download/' + encodeURIComponent(d.filename) + (tok ? ('?token=' + encodeURIComponent(tok)) : '');
+      a.download = d.filename;
+      a.textContent = 'Descargar MP4 (' + d.filename + ')';
+      dl.appendChild(a);
+    }}
+  }} catch (e) {{
+    out.textContent = 'Error de red: ' + (e?.message || e);
   }}
 }}
 
@@ -1231,28 +1313,38 @@ async function runCtrl() {{
   const act = document.getElementById('action').value;
   const prompt = document.getElementById('prompt').value.trim();
   out.textContent = 'Ejecutando...';
-  if (act === 'status') {{
-    const d = await (await apiFetch('/watchdog/status')).json();
-    out.textContent = JSON.stringify(d, null, 2);
-  }} else if (act === 'schedules') {{
-    const d = await (await apiFetch('/schedules')).json();
-    out.textContent = JSON.stringify(d, null, 2);
-  }} else if (act === 'rag') {{
-    const d = await (await apiFetch('/rag/query', {{ method: 'POST', headers: {{ 'Content-Type': 'application/json' }}, body: JSON.stringify({{ query: prompt || 'andromeda' }}) }})).json();
-    out.textContent = JSON.stringify(d, null, 2);
-  }} else {{
-    const d = await (await apiFetch('/run-task', {{ method: 'POST', headers: {{ 'Content-Type': 'application/json' }}, body: JSON.stringify({{ prompt, live: false }}) }})).json();
-    out.textContent = d.report || JSON.stringify(d, null, 2);
+  try {{
+    let r;
+    if (act === 'status') {{
+      r = await apiFetch('/watchdog/status');
+    }} else if (act === 'schedules') {{
+      r = await apiFetch('/schedules');
+    }} else if (act === 'rag') {{
+      r = await apiFetch('/rag/query', {{ method: 'POST', headers: {{ 'Content-Type': 'application/json' }}, body: JSON.stringify({{ query: prompt || 'andromeda' }}) }});
+    }} else {{
+      r = await apiFetch('/run-task', {{ method: 'POST', headers: {{ 'Content-Type': 'application/json' }}, body: JSON.stringify({{ prompt, live: false }}) }});
+    }}
+    const d = await r.json().catch(() => ({{}}));
+    if (!r.ok) {{ out.textContent = d.error || ('HTTP ' + r.status); return; }}
+    out.textContent = (act !== 'status' && act !== 'schedules' && act !== 'rag') ? (d.report || JSON.stringify(d, null, 2)) : JSON.stringify(d, null, 2);
+  }} catch (e) {{
+    out.textContent = 'Error de red: ' + (e?.message || e);
   }}
 }}
 
 document.getElementById('langPick').addEventListener('change', async (e) => {{
   const code = e.target.value;
-  await apiFetch('/settings/language', {{
-    method: 'POST',
-    headers: {{ 'Content-Type': 'application/json' }},
-    body: JSON.stringify({{ language: code, resetWelcome: false }})
-  }});
+  try {{
+    const r = await apiFetch('/settings/language', {{
+      method: 'POST',
+      headers: {{ 'Content-Type': 'application/json' }},
+      body: JSON.stringify({{ language: code, resetWelcome: false }})
+    }});
+    if (!r.ok) {{
+      const st = document.getElementById('voiceStatus');
+      if (st) st.textContent = 'Error cambiando idioma (HTTP ' + r.status + ')';
+    }}
+  }} catch (_err) {{}}
 }});
 
 document.getElementById('btnSendGuide').addEventListener('click', () => sendGuide());
@@ -1275,21 +1367,40 @@ document.getElementById('btnSaveToken').addEventListener('click', () => {{
 }});
 
 document.getElementById('btnCopyPair').addEventListener('click', async () => {{
-  const d = await (await apiFetch('/mobile/pair')).json();
-  if (d.mobileUrl && navigator.clipboard) {{
-    try {{ await navigator.clipboard.writeText(d.mobileUrl); }} catch (_e) {{}}
+  const out = document.getElementById('out');
+  try {{
+    const r = await apiFetch('/mobile/pair');
+    const d = await r.json().catch(() => ({{}}));
+    if (!r.ok) {{ out.textContent = d.error || ('HTTP ' + r.status); return; }}
+    if (d.mobileUrl && navigator.clipboard) {{
+      try {{ await navigator.clipboard.writeText(d.mobileUrl); }} catch (_e) {{}}
+    }}
+    out.textContent = 'Enlace móvil: ' + (d.mobileUrl || JSON.stringify(d));
+  }} catch (e) {{
+    out.textContent = 'Error de red: ' + (e?.message || e);
   }}
-  document.getElementById('out').textContent = 'Enlace móvil: ' + (d.mobileUrl || JSON.stringify(d));
 }});
 
 document.getElementById('btnResumeHitl').addEventListener('click', async () => {{
-  await apiFetch('/hitl/resume', {{ method: 'POST', headers: {{ 'Content-Type': 'application/json' }}, body: JSON.stringify({{ note: 'Aprobado desde /mobile' }}) }});
-  document.getElementById('out').textContent = 'Pausa HITL reanudada.';
+  const out = document.getElementById('out');
+  try {{
+    const r = await apiFetch('/hitl/resume', {{ method: 'POST', headers: {{ 'Content-Type': 'application/json' }}, body: JSON.stringify({{ note: 'Aprobado desde /mobile' }}) }});
+    const d = await r.json().catch(() => ({{}}));
+    out.textContent = r.ok ? 'Pausa HITL reanudada.' : (d.error || ('HTTP ' + r.status));
+  }} catch (e) {{
+    out.textContent = 'Error de red: ' + (e?.message || e);
+  }}
 }});
 
 document.getElementById('btnTokenSaver').addEventListener('click', async () => {{
-  const d = await (await apiFetch('/enterprise/token-saver')).json();
-  document.getElementById('out').textContent = JSON.stringify(d, null, 2);
+  const out = document.getElementById('out');
+  try {{
+    const r = await apiFetch('/enterprise/token-saver');
+    const d = await r.json().catch(() => ({{}}));
+    out.textContent = r.ok ? JSON.stringify(d, null, 2) : (d.error || ('HTTP ' + r.status));
+  }} catch (e) {{
+    out.textContent = 'Error de red: ' + (e?.message || e);
+  }}
 }});
 
 window.addEventListener('beforeinstallprompt', (e) => {{
@@ -1407,7 +1518,9 @@ async function refreshTeachUi() {{
             else sEl.textContent = (r.status || '').toUpperCase() + ': ' + (r.passedSteps || 0) + '/' + (r.totalSteps || 0) + ' pasos OK';
           }}
           if (r.status === 'paused_hitl' && r.runId) {{
+            btnRow.querySelectorAll('[data-hitl-approve]').forEach((el) => el.remove());
             const resB = document.createElement('button');
+            resB.setAttribute('data-hitl-approve', r.runId);
             resB.type = 'button'; resB.textContent = 'Aprobar HITL'; resB.style.cssText = 'padding:5px 8px;font-size:11px;width:auto;background:#f59e0b;color:#020617;';
             resB.addEventListener('click', async () => {{
               const rr = await apiFetch('/teach-task/resume', {{ method:'POST', headers:{{'Content-Type':'application/json'}}, body: JSON.stringify({{ runId: r.runId, note: 'Aprobado desde móvil' }}) }}).then(x => x.json());
@@ -1443,14 +1556,22 @@ document.getElementById('btnTeachStart')?.addEventListener('click', async () => 
   const name = (document.getElementById('teachName')?.value || '').trim() || 'Tarea Móvil';
   const targetUrl = (document.getElementById('teachUrl')?.value || '').trim();
   const sEl = document.getElementById('teachStatus');
-  const r = await apiFetch('/teach-task/start', {{
-    method: 'POST', headers: {{ 'Content-Type': 'application/json' }},
-    body: JSON.stringify({{ name, targetUrl, mode: 'hybrid', language: 'es' }})
-  }}).then(x => x.json());
-  if (!r.ok && sEl) sEl.textContent = r.error || 'Error iniciando grabación';
-  else if (sEl) sEl.textContent = 'Grabando "' + name + '" — añade pasos y guarda 24/7.';
-  teachStartedAt = Date.now();
-  refreshTeachUi();
+  try {{
+    const resp = await apiFetch('/teach-task/start', {{
+      method: 'POST', headers: {{ 'Content-Type': 'application/json' }},
+      body: JSON.stringify({{ name, targetUrl, mode: 'hybrid', language: document.getElementById('langPick')?.value || 'es' }})
+    }});
+    const r = await resp.json().catch(() => ({{}}));
+    if (!resp.ok || !r.ok) {{
+      if (sEl) sEl.textContent = r.error || ('Error iniciando grabación (HTTP ' + resp.status + ')');
+      return;
+    }}
+    if (sEl) sEl.textContent = 'Grabando "' + name + '" — añade pasos y guarda 24/7.';
+    teachStartedAt = Date.now();
+    refreshTeachUi();
+  }} catch (e) {{
+    if (sEl) sEl.textContent = 'Error de red: ' + (e?.message || e);
+  }}
 }});
 
 document.getElementById('btnTeachAddStep')?.addEventListener('click', async () => {{
@@ -1460,30 +1581,44 @@ document.getElementById('btnTeachAddStep')?.addEventListener('click', async () =
   const body = {{ action, target, value: val }};
   if (action === 'assert') {{ body.assertOp = 'contains'; body.assertExpected = val; }}
   if (action === 'hitl_pause') {{ body.hitlReason = target || val || 'Aprobación 2FA en móvil'; }}
-  const r = await apiFetch('/teach-task/record-step', {{
-    method: 'POST', headers: {{ 'Content-Type': 'application/json' }},
-    body: JSON.stringify(body)
-  }}).then(x => x.json());
   const sEl = document.getElementById('teachStatus');
-  if (!r.ok && sEl) sEl.textContent = r.error || 'Error en paso';
-  else {{
+  try {{
+    const resp = await apiFetch('/teach-task/record-step', {{
+      method: 'POST', headers: {{ 'Content-Type': 'application/json' }},
+      body: JSON.stringify(body)
+    }});
+    const r = await resp.json().catch(() => ({{}}));
+    if (!resp.ok || !r.ok) {{
+      if (sEl) sEl.textContent = r.error || ('Error en paso (HTTP ' + resp.status + ')');
+      return;
+    }}
     if (document.getElementById('teachStepTarget')) document.getElementById('teachStepTarget').value = '';
     if (document.getElementById('teachStepVal')) document.getElementById('teachStepVal').value = '';
     if (sEl) sEl.textContent = 'Paso #' + (r.stepsCount || 0) + ' guardado' + (r.redacted ? ' (secreto ocultado)' : '');
+    refreshTeachUi();
+  }} catch (e) {{
+    if (sEl) sEl.textContent = 'Error de red: ' + (e?.message || e);
   }}
-  refreshTeachUi();
 }});
 
 document.getElementById('btnTeachStop')?.addEventListener('click', async () => {{
   const hrs = Number(document.getElementById('teachInterval')?.value || 0);
-  const r = await apiFetch('/teach-task/stop-and-compile', {{
-    method: 'POST', headers: {{ 'Content-Type': 'application/json' }},
-    body: JSON.stringify({{ intervalHours: hrs, autoSchedule: hrs > 0 }})
-  }}).then(x => x.json());
   const sEl = document.getElementById('teachStatus');
-  if (!r.ok && sEl) sEl.textContent = r.error || 'Error compilando';
-  else if (sEl) sEl.textContent = 'Compilada "' + (r.task?.name || '') + '" + SKILL.md' + (hrs > 0 ? (' · cada ' + hrs + 'h') : '');
-  refreshTeachUi();
+  try {{
+    const resp = await apiFetch('/teach-task/stop-and-compile', {{
+      method: 'POST', headers: {{ 'Content-Type': 'application/json' }},
+      body: JSON.stringify({{ intervalHours: hrs, autoSchedule: hrs > 0 }})
+    }});
+    const r = await resp.json().catch(() => ({{}}));
+    if (!resp.ok || !r.ok) {{
+      if (sEl) sEl.textContent = r.error || ('Error compilando (HTTP ' + resp.status + ')');
+      return;
+    }}
+    if (sEl) sEl.textContent = 'Compilada "' + (r.task?.name || '') + '" + SKILL.md' + (hrs > 0 ? (' · cada ' + hrs + 'h') : '');
+    refreshTeachUi();
+  }} catch (e) {{
+    if (sEl) sEl.textContent = 'Error de red: ' + (e?.message || e);
+  }}
 }});
 
 const _initTok = initToken();

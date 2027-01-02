@@ -270,7 +270,7 @@ export function AndromedaFloatingMascot(): React.JSX.Element | null {
       const resp = await bridgeFetch(`/guide/chat-stream`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ message: msg, modelId: 'freellmapi/auto-free', language: lang })
+        body: JSON.stringify({ message: msg, modelId: 'auto', language: lang })
       })
       if (!resp.ok || !resp.body) {
         throw new Error(`HTTP ${resp.status}`)
@@ -299,6 +299,8 @@ export function AndromedaFloatingMascot(): React.JSX.Element | null {
             if (ev.type === 'token' && ev.delta) {
               acc += ev.delta
               setMessages((prev) => prev.map((m) => (m.id === botId ? { ...m, text: acc } : m)))
+            } else if (ev.type === 'error') {
+              setMessages((prev) => prev.map((m) => (m.id === botId ? { ...m, text: `Error: ${ev.reply || 'SSE error'}` } : m)))
             } else if (ev.type === 'done') {
               if (ev.state?.messages) setMessages(ev.state.messages)
               if (ev.state?.actionPlan) setActionPlan(ev.state.actionPlan)
@@ -313,7 +315,7 @@ export function AndromedaFloatingMascot(): React.JSX.Element | null {
         const r = await bridgeFetch(`/guide/chat`, {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ message: msg, modelId: 'freellmapi/auto-free', language: lang })
+          body: JSON.stringify({ message: msg, modelId: 'auto', language: lang })
         })
         const d = (await r.json()) as { state?: { messages?: GuideMessage[]; actionPlan?: PlanStep[] } }
         if (d.state?.messages) setMessages(d.state.messages)
@@ -336,7 +338,8 @@ export function AndromedaFloatingMascot(): React.JSX.Element | null {
       try {
         parsedParams = JSON.parse(toolParamJson || '{}') as Record<string, unknown>
       } catch {
-        parsedParams = {}
+        setMessages((prev) => [...prev, { id: `err_${Date.now()}`, role: 'assistant', text: lang === 'es' ? 'JSON de parámetros inválido. Revisa la sintaxis.' : 'Invalid JSON params. Please check syntax.' }])
+        return
       }
       const r = await bridgeFetch(`/guide/execute-step`, {
         method: 'POST',
@@ -420,7 +423,7 @@ export function AndromedaFloatingMascot(): React.JSX.Element | null {
       {open ? (
         <section
           aria-label="Andromeda Virtual Assistant"
-          className="pointer-events-auto flex max-h-[74vh] w-[400px] max-w-[calc(100vw-2rem)] flex-col overflow-hidden rounded-2xl border border-cyan-400/50 bg-[#070b14]/95 text-xs text-slate-100 shadow-2xl shadow-cyan-950/60 backdrop-blur-xl"
+          className="dark andromeda-dark-scope pointer-events-auto flex max-h-[74vh] w-[400px] max-w-[calc(100vw-2rem)] flex-col overflow-hidden rounded-2xl border border-cyan-400/50 bg-[#070b14]/95 text-xs text-slate-100 shadow-2xl shadow-cyan-950/60 backdrop-blur-xl"
         >
           {/* Header */}
           <div className="flex items-center justify-between gap-2 border-b border-white/10 bg-gradient-to-r from-indigo-950/90 via-slate-900/90 to-cyan-950/90 px-3 py-2.5">
@@ -438,8 +441,8 @@ export function AndromedaFloatingMascot(): React.JSX.Element | null {
                 type="button"
                 onClick={toggleSide}
                 className="rounded-md border border-white/15 bg-white/5 p-1 text-slate-200 hover:bg-white/15"
-                title={side === 'right' ? 'Move left' : 'Move right'}
-                aria-label={side === 'right' ? 'Move left' : 'Move right'}
+                title={side === 'right' ? (lang === 'es' ? 'Mover a la izquierda' : 'Move left') : (lang === 'es' ? 'Mover a la derecha' : 'Move right')}
+                aria-label={side === 'right' ? (lang === 'es' ? 'Mover a la izquierda' : 'Move left') : (lang === 'es' ? 'Mover a la derecha' : 'Move right')}
               >
                 <ArrowLeftRight className="size-3.5" />
               </button>
@@ -471,7 +474,7 @@ export function AndromedaFloatingMascot(): React.JSX.Element | null {
                 type="button"
                 onClick={() => setOpen(false)}
                 className="rounded-md border border-white/15 bg-white/5 p-1 text-slate-200 hover:bg-white/15"
-                title="Minimize"
+                title={lang === "es" ? "Minimizar" : "Minimize"}
               >
                 <Minimize2 className="size-3.5" />
               </button>
@@ -493,7 +496,7 @@ export function AndromedaFloatingMascot(): React.JSX.Element | null {
               <span className="inline-flex items-center gap-1.5 truncate">
                 <Circle className={`size-2.5 shrink-0 ${teachRecBadge.recording ? 'animate-pulse fill-rose-400 text-rose-400' : 'fill-rose-400 text-rose-400'}`} />
                 {teachRecBadge.recording
-                  ? `REC ${String(Math.floor(teachRecBadge.elapsedSeconds / 60)).padStart(2, '0')}:${String(teachRecBadge.elapsedSeconds % 60).padStart(2, '0')} · ${teachRecBadge.stepsCount} ${lang === 'es' ? 'pasos' : 'steps'}`
+                  ? `REC ${String(Math.floor(teachRecBadge.elapsedSeconds / 60)).padStart(2, '0')}:${String(teachRecBadge.elapsedSeconds % 60).padStart(2, '0')} · ${teachRecBadge.stepsCount} ${lang === 'es' ? (teachRecBadge.stepsCount === 1 ? 'paso' : 'pasos') : (teachRecBadge.stepsCount === 1 ? 'step' : 'steps')}`
                   : lang === 'es'
                     ? 'Grabar y Enseñar Tarea (1 clic)'
                     : 'Record & Teach Task (1 click)'}
@@ -542,11 +545,11 @@ export function AndromedaFloatingMascot(): React.JSX.Element | null {
               <input
                 value={toolSearch}
                 onChange={(e) => setToolSearch(e.target.value)}
-                placeholder="Filter 55 tools..."
+                placeholder={lang === "es" ? "Filtrar 55 herramientas..." : "Filter 55 tools..."}
                 className="w-full rounded border border-white/10 bg-[#0b1222] px-2 py-1 text-[10px] text-cyan-100"
               />
               <div className="flex flex-wrap gap-1">
-                {([["app-factory", "App Factory"], ["marketplace", "Marketplace"], ["practical-guide", "Practical Guide"]] as const).map(([tid, lbl]) => (
+                {([["app-factory", "App Factory"], ["marketplace", "Marketplace"], ["practical-guide", lang === "es" ? "Guía Práctica" : "Practical Guide"]] as const).map(([tid, lbl]) => (
                   <button key={tid} type="button" onClick={() => { setOpen(false); window.dispatchEvent(new CustomEvent("andromeda:open-tab", { detail: tid })) }} className="rounded border border-cyan-500/30 bg-cyan-500/10 px-1.5 py-0.5 text-[9.5px] font-semibold text-cyan-200 hover:bg-cyan-500/20">{lbl}</button>
                 ))}
               </div>

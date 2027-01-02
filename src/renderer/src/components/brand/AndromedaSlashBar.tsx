@@ -1,5 +1,6 @@
 import { useState } from 'react'
 import { ClipboardList, HelpCircle, Loader2, Sparkles, X } from 'lucide-react'
+import { useAndromedaI18n } from '@/i18n/andromeda-i18n'
 
 export interface SlashCommandDef {
   command: string
@@ -8,15 +9,16 @@ export interface SlashCommandDef {
   example: string
 }
 
-const SLASH_LIST: SlashCommandDef[] = [
-  { command: '/grill-me', label: '/grill-me', desc: '4 preguntas clave antes de construir', example: '/grill-me ' },
-  { command: '/plan', label: '/plan', desc: 'Plan editable antes de ejecutar', example: '/plan ' },
-  { command: '/boost', label: '/boost', desc: 'Ciclo Solve → Verify → Fix', example: '/boost ' },
-  { command: '/goal', label: '/goal', desc: 'Misión autónoma persistente', example: '/goal ' },
-  { command: '/teamwork', label: '/teamwork', desc: 'Equipo paralelo Org & Swarm', example: '/teamwork ' },
-  { command: '/schedule', label: '/schedule', desc: 'Programar Cron 24/7', example: '/schedule cada 60 min ' },
-  { command: '/learn', label: '/learn', desc: 'Crear SKILL.md permanente', example: '/learn ' },
-  { command: '/compact', label: '/compact', desc: 'Comprimir a Memoria Episódica', example: '/compact' }
+const SLASH_LIST: Array<SlashCommandDef & { descEn: string }> = [
+  { command: '/grill-me', label: '/grill-me', desc: '4 preguntas clave antes de construir', descEn: '4 key questions before building', example: '/grill-me ' },
+  { command: '/plan', label: '/plan', desc: 'Plan editable antes de ejecutar', descEn: 'Editable plan before executing', example: '/plan ' },
+  { command: '/boost', label: '/boost', desc: 'Ciclo Solve → Verify → Fix', descEn: 'Solve → Verify → Fix loop', example: '/boost ' },
+  { command: '/goal', label: '/goal', desc: 'Misión autónoma persistente', descEn: 'Persistent autonomous mission', example: '/goal ' },
+  { command: '/teamwork', label: '/teamwork', desc: 'Equipo paralelo Org & Swarm', descEn: 'Parallel Org & Swarm team', example: '/teamwork ' },
+  { command: '/schedule', label: '/schedule', desc: 'Programar Cron 24/7', descEn: 'Schedule 24/7 Cron job', example: '/schedule cada 60 min ' },
+  { command: '/learn', label: '/learn', desc: 'Crear SKILL.md permanente', descEn: 'Create permanent SKILL.md', example: '/learn ' },
+  { command: '/compact', label: '/compact', desc: 'Comprimir a Memoria Episódica', descEn: 'Compact to Episodic Memory', example: '/compact' },
+  { command: '/swarm-scale', label: '/swarm-scale', desc: 'Enjambre masivo de 6 etapas + Git Worktrees', descEn: '6-stage massive swarm + Git Worktrees', example: '/swarm-scale ' }
 ]
 
 interface AndromedaSlashBarProps {
@@ -25,6 +27,8 @@ interface AndromedaSlashBarProps {
 }
 
 export function AndromedaSlashBar({ onPick, compact = false }: AndromedaSlashBarProps): React.JSX.Element {
+  const { lang } = useAndromedaI18n()
+  const isEn = lang !== 'es'
   return (
     <div
       className={`flex items-center gap-1 overflow-x-auto pb-1 ${compact ? 'mb-1.5' : 'mb-2'}`}
@@ -35,7 +39,7 @@ export function AndromedaSlashBar({ onPick, compact = false }: AndromedaSlashBar
         <button
           key={item.command}
           type="button"
-          title={item.desc}
+          title={isEn ? item.descEn : item.desc}
           onClick={() => onPick(item.example)}
           className="shrink-0 rounded-full border border-cyan-500/30 bg-cyan-950/35 px-2.5 py-0.5 text-[10.5px] font-semibold text-cyan-200 transition hover:border-emerald-400/60 hover:bg-emerald-500/15 hover:text-emerald-200"
         >
@@ -209,7 +213,7 @@ export function AndromedaPreflightHelper({
         <div className="mt-2.5 space-y-2 rounded-md border border-amber-400/30 bg-[#060a14] p-2.5">
           <div className="flex items-center justify-between">
             <span className="text-[11px] font-bold text-amber-300">
-              {isEn ? '🎯 Quick 4-question interview (/grill-me)' : '🎯 Entrevista rápida de 4 preguntas (/grill-me)'}
+              {isEn ? 'Quick 4-question interview (/grill-me)' : 'Entrevista rápida de 4 preguntas (/grill-me)'}
             </span>
             <button type="button" onClick={() => setQuestions([])} className="text-slate-400 hover:text-white">
               <X className="size-3.5" />
@@ -241,7 +245,7 @@ export function AndromedaPreflightHelper({
       {plan ? (
         <div className="mt-2.5 space-y-1.5 rounded-md border border-cyan-400/30 bg-[#060a14] p-2.5 text-[11px]">
           <div className="flex items-center justify-between">
-            <span className="font-bold text-cyan-300">📋 {plan.title}</span>
+            <span className="font-bold text-cyan-300">{plan.title}</span>
             <button type="button" onClick={() => setPlan(null)} className="text-slate-400 hover:text-white">
               <X className="size-3.5" />
             </button>

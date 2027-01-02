@@ -483,6 +483,15 @@ def _json_dot_get(obj: Any, path_expr: str) -> Any:
     return cur
 
 
+class _SafeRedirectHandler(urllib.request.HTTPRedirectHandler):
+    def redirect_request(self, req, fp, code, msg, headers, newurl):
+        abs_url = urllib.parse.urljoin(req.full_url, newurl)
+        safe, reason = _is_safe_public_url(abs_url)
+        if not safe:
+            raise ValueError(f"Redirect blocked (SSRF protection): {reason}")
+        return super().redirect_request(req, fp, code, msg, headers, abs_url)
+
+
 def _fetch_public_url(url: str, timeout: int = 18) -> tuple[int, str, Any]:
     safe, reason = _is_safe_public_url(url)
     if not safe:
@@ -494,7 +503,8 @@ def _fetch_public_url(url: str, timeout: int = 18) -> tuple[int, str, Any]:
             "Accept": "application/json,text/html,text/plain,*/*",
         },
     )
-    with urllib.request.urlopen(req, timeout=timeout) as resp:
+    opener = urllib.request.build_opener(_SafeRedirectHandler())
+    with opener.open(req, timeout=timeout) as resp:
         code = int(getattr(resp, "status", 200))
         body = resp.read(250_000).decode("utf-8", errors="ignore")
     parsed_json = None
@@ -847,6 +857,14 @@ def schedule_teach_task(
     except Exception:
         pass
     return {"ok": True, "task": task}
+
+
+def cancel_recording() -> dict[str, Any]:
+    global _ACTIVE_SESSION
+    with _LOCK:
+        had = _ACTIVE_SESSION is not None
+        _ACTIVE_SESSION = None
+    return {"ok": True, "cancelled": had}
 
 
 def get_teach_status() -> dict[str, Any]:

@@ -1,8 +1,7 @@
 import React, { useCallback, useEffect, useState } from 'react'
 import { Bot, Camera, FileText, Globe, Link2, Play, Plug, RefreshCw, Square, Zap } from 'lucide-react'
 import { Button } from '@/components/ui/button'
-
-const BRIDGE_URL = 'http://127.0.0.1:4849'
+import { bridgeFetch } from '@/lib/andromeda-bridge'
 
 type BloodStatus = {
   ok?: boolean
@@ -35,7 +34,7 @@ type RunResult = {
 export function AndromedaBloodBrowserTab(): React.JSX.Element {
   const [status, setStatus] = useState<BloodStatus | null>(null)
   const [url, setUrl] = useState('https://example.com')
-  const [action, setAction] = useState<'markdown' | 'html' | 'links' | 'tables' | 'extract' | 'eval' | 'screenshot' | 'pdf'>('markdown')
+  const [action, setAction] = useState<'markdown' | 'html' | 'text' | 'metadata' | 'links' | 'tables' | 'extract' | 'eval' | 'screenshot' | 'pdf'>('markdown')
   const [spec, setSpec] = useState('{"title":"h1","paragraph":"p"}')
   const [script, setScript] = useState('document.title')
   const [fullPage, setFullPage] = useState(false)
@@ -48,11 +47,11 @@ export function AndromedaBloodBrowserTab(): React.JSX.Element {
 
   const loadStatus = useCallback(async () => {
     try {
-      const r = await fetch(`${BRIDGE_URL}/blood-browser/status`)
+      const r = await bridgeFetch(`/blood-browser/status`)
       const d = (await r.json()) as BloodStatus
       setStatus(d)
       try {
-        const pr = await fetch(`${BRIDGE_URL}/blood-browser/proxy`)
+        const pr = await bridgeFetch(`/blood-browser/proxy`)
         const pd = (await pr.json()) as { proxyUrl?: string }
         if (pd.proxyUrl) {
           setProxyUrl(pd.proxyUrl)
@@ -75,7 +74,7 @@ export function AndromedaBloodBrowserTab(): React.JSX.Element {
     setResult(null)
     setNotice('')
     try {
-      const r = await fetch(`${BRIDGE_URL}/blood-browser/run`, {
+      const r = await bridgeFetch(`/blood-browser/run`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
@@ -101,7 +100,7 @@ export function AndromedaBloodBrowserTab(): React.JSX.Element {
     setDaemonBusy(true)
     setNotice('')
     try {
-      const r = await fetch(`${BRIDGE_URL}/blood-browser/daemon`, {
+      const r = await bridgeFetch(`/blood-browser/daemon`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ action: mode, port: 9222, mode: 'cdp' })
@@ -125,7 +124,7 @@ export function AndromedaBloodBrowserTab(): React.JSX.Element {
   const registerMcp = async (): Promise<void> => {
     setNotice('')
     try {
-      const r = await fetch(`${BRIDGE_URL}/blood-browser/register-mcp`, {
+      const r = await bridgeFetch(`/blood-browser/register-mcp`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: '{}'
@@ -159,27 +158,27 @@ export function AndromedaBloodBrowserTab(): React.JSX.Element {
         </div>
 
         <p className="mb-3 text-[11px] leading-relaxed text-slate-300">
-          Motor headless escrito en Blood (<strong>sin Chromium</strong>, ~26 MB en disco y <strong>34× menos RAM</strong>). Todos tus agentes (<strong>OpenCode 2, Claude Code, Codex, Antigravity</strong>), <strong>Super Empresas</strong>, <strong>Research Lab</strong> y <strong>Cyber Lab</strong> lo usan vía MCP (<code>andromeda_blood_browse</code>), skill <code>/blood-browser</code> o daemon CDP.
+          Motor headless escrito en Rust (<strong>sin Chromium</strong>, ~26 MB en disco y <strong>34× menos RAM</strong>). Todos tus agentes (<strong>OpenCode 2, Claude Code, Codex, Antigravity</strong>), <strong>Super Empresas</strong>, <strong>Research Lab</strong> y <strong>Cyber Lab</strong> lo usan vía MCP (<code>andromeda_blood_browse</code>), skill <code>/blood-browser</code> o daemon CDP.
         </p>
 
         <div className="mb-3 grid grid-cols-2 gap-2 sm:grid-cols-4">
           <div className="rounded-lg border border-white/10 bg-black/30 p-2">
             <div className="text-[10px] text-slate-400">Estado Binario</div>
-            <div className="font-semibold text-white">{status?.installed ? '✅ Instalado' : '⚠️ No encontrado'}</div>
+            <div className="font-semibold text-white">{status?.installed ? 'OK · Instalado' : 'OFF · No encontrado'}</div>
           </div>
           <div className="rounded-lg border border-white/10 bg-black/30 p-2">
             <div className="text-[10px] text-slate-400">Servidor CDP/HTTP</div>
             <div className="font-semibold text-white">
-              {status?.cdpDaemonRunning ? `🟢 :${status.cdpPort ?? 9222}` : '⚪ Detenido'}
+              {status?.cdpDaemonRunning ? `ON · :${status.cdpPort ?? 9222}` : 'OFF · Detenido'}
             </div>
           </div>
           <div className="rounded-lg border border-white/10 bg-black/30 p-2">
             <div className="text-[10px] text-slate-400">Conector MCP</div>
-            <div className="font-semibold text-white">{status?.mcpRegistered ? '✅ Registrado' : 'Pendiente'}</div>
+            <div className="font-semibold text-white">{status?.mcpRegistered ? 'OK · Registrado' : 'Pendiente'}</div>
           </div>
           <div className="rounded-lg border border-white/10 bg-black/30 p-2">
             <div className="text-[10px] text-slate-400">Skill Global</div>
-            <div className="font-semibold text-white">{status?.skillInstalled ? '✅ /blood-browser' : 'Pendiente'}</div>
+            <div className="font-semibold text-white">{status?.skillInstalled ? 'OK · /blood-browser' : 'Pendiente'}</div>
           </div>
         </div>
 
@@ -221,14 +220,16 @@ export function AndromedaBloodBrowserTab(): React.JSX.Element {
             onChange={(e) => setAction(e.target.value as typeof action)}
             className="rounded-md border border-white/15 bg-[#0f131c] px-2 py-1.5 text-xs text-white"
           >
-            <option value="markdown">📝 Markdown limpio (JS)</option>
-            <option value="html">🌐 HTML renderizado</option>
-            <option value="links">🔗 Links JSON</option>
-            <option value="tables">📊 Tablas JSON</option>
-            <option value="extract">🎯 Extract JSON (--spec)</option>
-            <option value="eval">⚡ Eval JS (--script)</option>
-            <option value="screenshot">📸 Screenshot PNG</option>
-            <option value="pdf">📄 Exportar PDF</option>
+            <option value="markdown">Markdown limpio (JS)</option>
+            <option value="html">HTML renderizado</option>
+            <option value="text">Texto plano</option>
+            <option value="metadata">Metadata JSON</option>
+            <option value="links">Links JSON</option>
+            <option value="tables">Tablas JSON</option>
+            <option value="extract">Extract JSON (--spec)</option>
+            <option value="eval">Eval JS (--script)</option>
+            <option value="screenshot">Screenshot PNG</option>
+            <option value="pdf">Exportar PDF</option>
           </select>
           <Button type="button" size="sm" disabled={busy || !url.trim()} onClick={() => void runAction()}>
             {busy ? 'Ejecutando...' : 'Ejecutar'}
@@ -261,11 +262,11 @@ export function AndromedaBloodBrowserTab(): React.JSX.Element {
         {result ? (
           <div className="mt-2 rounded-lg border border-white/10 bg-black/50 p-3">
             <div className="mb-2 flex flex-wrap items-center gap-2 text-[10px] text-slate-400">
-              <span>{result.ok ? '✅ OK' : '❌ Error'}</span>
+              <span>{result.ok ? 'OK' : 'ERR'}</span>
               {result.engine ? <span>Motor: <strong className="text-slate-200">{result.engine}</strong></span> : null}
               {result.latencyMs !== undefined ? <span>Latencia: <strong className="text-emerald-300">{result.latencyMs} ms</strong></span> : null}
               {result.sizeKb !== undefined ? <span>Tamaño: <strong className="text-sky-300">{result.sizeKb} KB</strong></span> : null}
-              {result.tempCleaned ? <span className="text-emerald-300">🧹 Temporal eliminado</span> : null}
+              {result.tempCleaned ? <span className="text-emerald-300">Temporal eliminado</span> : null}
             </div>
             {result.error ? (
               <div className="text-rose-300">{result.error}</div>
@@ -299,7 +300,7 @@ export function AndromedaBloodBrowserTab(): React.JSX.Element {
             size="xs"
             variant="outline"
             onClick={() => {
-              void fetch(`${BRIDGE_URL}/blood-browser/proxy`, {
+              void bridgeFetch(`/blood-browser/proxy`, {
                 method: 'POST',
                 headers: { 'Content-Type': 'application/json' },
                 body: JSON.stringify({ proxyUrl: proxyUrl.trim() })

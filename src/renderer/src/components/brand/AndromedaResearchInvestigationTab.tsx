@@ -5,8 +5,6 @@ import { Button } from '@/components/ui/button'
 import { bridgeFetch } from '@/lib/andromeda-bridge'
 import { AndromedaPreflightHelper } from '@/components/brand/AndromedaSlashBar'
 
-const BRIDGE_URL = 'http://127.0.0.1:4849'
-
 type Preset = { id: string; label: string; description: string; defaultTopic: string; sources: string[] }
 type RegionOpt = { id: string; label: string; codes: string }
 type LangOpt = { code: string; name: string; flag: string }
@@ -97,8 +95,8 @@ export function AndromedaResearchInvestigationTab(): React.JSX.Element {
   const loadMeta = useCallback(async () => {
     try {
       const [pr, lr] = await Promise.all([
-        fetch(`${BRIDGE_URL}/research-lab/presets`),
-        fetch(`${BRIDGE_URL}/research-lab/labs`)
+        bridgeFetch(`/research-lab/presets`),
+        bridgeFetch(`/research-lab/labs`)
       ])
       const pd = (await pr.json()) as {
         presets?: Preset[]
@@ -133,7 +131,7 @@ export function AndromedaResearchInvestigationTab(): React.JSX.Element {
     if (!jobId) return
     const timer = window.setInterval(async () => {
       try {
-        const r = await fetch(`${BRIDGE_URL}/research-lab/status/${encodeURIComponent(jobId)}`)
+        const r = await bridgeFetch(`/research-lab/status/${encodeURIComponent(jobId)}`)
         const d = (await r.json()) as JobSnap
         setJob(d)
         if (d.status === 'completed' || d.status === 'failed') {
@@ -155,7 +153,8 @@ export function AndromedaResearchInvestigationTab(): React.JSX.Element {
     if (!topic.trim()) return
     setDeployMsg('')
     setJob({ status: 'running', phase: 'Iniciando investigación científica global...', progress: 5, logs: [] })
-    const r = await fetch(`${BRIDGE_URL}/research-lab/start`, {
+    try {
+      const r = await bridgeFetch(`/research-lab/start`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({
@@ -171,65 +170,105 @@ export function AndromedaResearchInvestigationTab(): React.JSX.Element {
         useBrowser
       })
     })
-    const d = (await r.json()) as { ok?: boolean; jobId?: string; error?: string }
-    if (d.ok && d.jobId) {
-      setJobId(d.jobId)
-    } else {
-      setJob({ status: 'failed', error: d.error ?? 'Error iniciando laboratorio' })
+      const d = (await r.json().catch(() => ({}))) as { ok?: boolean; jobId?: string; error?: string }
+      if (r.ok && d.ok && d.jobId) {
+        setJobId(d.jobId)
+      } else {
+        setJob({ status: 'failed', error: d.error ?? `HTTP ${r.status}` })
+      }
+    } catch (err) {
+      setJob({ status: 'failed', error: err instanceof Error ? err.message : String(err) })
     }
   }
 
   const evolveLab = async (targetLabId: string, focus?: string): Promise<void> => {
     setDeployMsg('')
     setJob({ status: 'running', phase: 'Evolucionando laboratorio científico...', progress: 5, logs: [] })
-    const r = await fetch(`${BRIDGE_URL}/research-lab/evolve`, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({
-        labId: targetLabId,
-        focusPrompt: focus ?? evolveFocus.trim(),
-        targetLanguage,
-        includeBaidu,
-        useBrowser
+    try {
+      const r = await bridgeFetch(`/research-lab/evolve`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          labId: targetLabId,
+          focusPrompt: focus ?? evolveFocus.trim(),
+          targetLanguage,
+          includeBaidu,
+          useBrowser
+        })
       })
-    })
-    const d = (await r.json()) as { ok?: boolean; jobId?: string; error?: string }
-    if (d.ok && d.jobId) {
-      setJobId(d.jobId)
-      setEvolveFocus('')
-    } else {
-      setJob({ status: 'failed', error: d.error ?? 'Error evolucionando' })
+      const d = (await r.json().catch(() => ({}))) as { ok?: boolean; jobId?: string; error?: string }
+      if (r.ok && d.ok && d.jobId) {
+        setJobId(d.jobId)
+        setEvolveFocus('')
+      } else {
+        setJob({ status: 'failed', error: d.error ?? `HTTP ${r.status}` })
+      }
+    } catch (err) {
+      setJob({ status: 'failed', error: err instanceof Error ? err.message : String(err) })
     }
   }
 
   const deployTeam = async (targetLabId: string): Promise<void> => {
     setDeployMsg('Desplegando equipo científico e inyectando skills...')
-    const r = await fetch(`${BRIDGE_URL}/research-lab/deploy`, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ labId: targetLabId })
-    })
-    const d = (await r.json()) as { ok?: boolean; botsCreated?: number; skillsInjected?: number; error?: string }
-    if (d.ok) {
-      setDeployMsg(`✅ Equipo desplegado: ${d.botsCreated} investigadores creados y ${d.skillsInjected} skills científicas inyectadas.`)
-      await fetch(`${BRIDGE_URL}/research-lab/auto-refresh`, {
+    try {
+      const r = await bridgeFetch(`/research-lab/deploy`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ labId: targetLabId, intervalHours: refreshHours })
+        body: JSON.stringify({ labId: targetLabId })
       })
+      const d = (await r.json().catch(() => ({}))) as { ok?: boolean; botsCreated?: number; skillsInjected?: number; error?: string }
+      if (r.ok && d.ok) {
+        setDeployMsg(`OK: Equipo desplegado: ${d.botsCreated} investigadores creados y ${d.skillsInjected} skills científicas inyectadas.`)
+        await bridgeFetch(`/research-lab/auto-refresh`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ labId: targetLabId, intervalHours: refreshHours })
+        })
+        void loadMeta()
+      } else {
+        setDeployMsg(`Error: ${d.error ?? `HTTP ${r.status}`}`)
+      }
+    } catch (err) {
+      setDeployMsg(`Error: ${err instanceof Error ? err.message : String(err)}`)
+    }
+  }
+
+  const cancelResearchJob = async (): Promise<void> => {
+    if (!jobId) return
+    try {
+      await bridgeFetch(`/research-lab/cancel`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ jobId })
+      })
+      setJobId('')
+      setJob((prev) => (prev ? { ...prev, status: 'cancelled', phase: 'Cancelado' } : null))
+    } catch (err) {
+      setDeployMsg(String(err))
+    }
+  }
+
+  const deleteLab = async (labId: string): Promise<void> => {
+    try {
+      await bridgeFetch(`/research-lab/delete`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ labId })
+      })
+      setDeployMsg(`Laboratorio eliminado: ${labId}`)
       void loadMeta()
-    } else {
-      setDeployMsg(`⚠️ ${d.error ?? 'Error desplegando'}`)
+    } catch (err) {
+      setDeployMsg(String(err))
     }
   }
 
   const res = job?.result
 
   return (
-    <div className="space-y-3 text-xs text-slate-200">
-      <div className="rounded-xl border border-cyan-500/30 bg-gradient-to-br from-[#071521] via-[#0a1020] to-[#090d16] p-4">
-        <div className="mb-1.5 flex flex-wrap items-center justify-between gap-2">
-          <div className="flex items-center gap-2">
+    <div className="min-w-0 space-y-3 overflow-x-hidden text-xs text-slate-200">
+      <div className="min-w-0 overflow-hidden rounded-xl border border-cyan-500/30 bg-gradient-to-br from-[#071521] via-[#0a1020] to-[#090d16] p-4">
+        <div className="mb-1.5 flex min-w-0 flex-wrap items-center justify-between gap-2">
+          <div className="flex min-w-0 flex-wrap items-center gap-2">
             <Microscope className="size-4 text-cyan-300" />
             <span className="text-sm font-bold text-white">Research &amp; Investigation — Ciencia Global Multi-País</span>
             <span className="rounded-full border border-cyan-400/30 bg-cyan-500/10 px-2 py-0.5 text-[10px] font-semibold text-cyan-200">
@@ -327,7 +366,7 @@ export function AndromedaResearchInvestigationTab(): React.JSX.Element {
               className={`rounded-full border px-2.5 py-0.5 transition ${
                 selectedRegions.includes(r.id)
                   ? 'border-emerald-400/60 bg-emerald-500/20 text-emerald-200'
-                  : 'border-white/15 bg-white/5 text-slate-400'
+                  : 'border-white/15 bg-slate-800/70 text-slate-300 hover:bg-slate-700/70'
               }`}
             >
               {r.label}
@@ -336,7 +375,7 @@ export function AndromedaResearchInvestigationTab(): React.JSX.Element {
         </div>
 
         {/* Search Languages */}
-        <div className="mb-2 flex flex-wrap items-center gap-1.5 text-[10px]">
+        <div className="mb-2 flex min-w-0 flex-wrap items-center gap-1.5 text-[10px]">
           <span className="mr-1 font-semibold text-slate-400">Idiomas búsqueda:</span>
           {ALL_LANGS.map((lg) => (
             <button
@@ -346,7 +385,7 @@ export function AndromedaResearchInvestigationTab(): React.JSX.Element {
               className={`rounded border px-2 py-0.5 uppercase transition ${
                 searchLangs.includes(lg)
                   ? 'border-sky-400/60 bg-sky-500/20 text-sky-200'
-                  : 'border-white/15 bg-white/5 text-slate-400'
+                  : 'border-white/15 bg-slate-800/70 text-slate-300 hover:bg-slate-700/70'
               }`}
             >
               {lg === 'zh' ? 'ZH/Baidu' : lg}
@@ -408,9 +447,16 @@ export function AndromedaResearchInvestigationTab(): React.JSX.Element {
         <div className="rounded-xl border border-white/10 bg-[#090d16] p-3">
           <div className="mb-1 flex items-center justify-between text-[11px]">
             <span className="font-semibold text-white">{job.phase || job.status}</span>
-            <span className="text-cyan-300">
-              {job.progress ?? 0}% {job.status === 'running' ? `· ETA ~${job.etaSeconds ?? 0}s` : ''}
-            </span>
+            <div className="flex items-center gap-2">
+              <span className="text-cyan-300">
+                {job.progress ?? 0}% {job.status === 'running' ? `· ETA ~${job.etaSeconds ?? 0}s` : ''}
+              </span>
+              {job.status === 'running' && jobId ? (
+                <Button type="button" size="xs" variant="outline" onClick={() => void cancelResearchJob()}>
+                  Cancelar
+                </Button>
+              ) : null}
+            </div>
           </div>
           <div className="mb-2 h-1.5 w-full overflow-hidden rounded-full bg-white/10">
             <div className="h-full bg-gradient-to-r from-cyan-400 to-emerald-400 transition-all" style={{ width: `${job.progress ?? 0}%` }} />
@@ -491,7 +537,7 @@ export function AndromedaResearchInvestigationTab(): React.JSX.Element {
           <div className="mb-2 font-semibold text-white">Laboratorios Guardados ({labs.length})</div>
           <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
             {labs.slice(0, 6).map((l) => (
-              <div key={l.labId} className="flex items-center justify-between gap-2 rounded-lg border border-white/10 bg-black/30 p-2">
+              <div key={l.labId} className="flex min-w-0 items-center justify-between gap-2 overflow-hidden rounded-lg border border-white/10 bg-black/30 p-2">
                 <div className="min-w-0">
                   <div className="truncate font-semibold text-cyan-200">{l.labName} (v{l.iteration})</div>
                   <div className="truncate text-[10px] text-slate-400">{l.papersCount} citas · {l.teamSize} bots · {l.deployed ? '✅ Desplegado' : 'Borrador'}</div>
@@ -502,6 +548,9 @@ export function AndromedaResearchInvestigationTab(): React.JSX.Element {
                   </Button>
                   <Button type="button" size="xs" variant="outline" onClick={() => void deployTeam(l.labId)}>
                     Desplegar
+                  </Button>
+                  <Button type="button" size="xs" variant="outline" title="Eliminar laboratorio" onClick={() => void deleteLab(l.labId)}>
+                    <Trash2 className="size-3 text-rose-300" />
                   </Button>
                 </div>
               </div>

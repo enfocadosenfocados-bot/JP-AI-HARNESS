@@ -14,8 +14,7 @@ import {
   Upload
 } from 'lucide-react'
 import { Button } from '@/components/ui/button'
-
-const BRIDGE_URL = 'http://127.0.0.1:4849'
+import { bridgeFetch } from '@/lib/andromeda-bridge'
 
 type ConnectorItem = {
   slug: string
@@ -92,10 +91,10 @@ export function AndromedaMcpConnectorsHub(): React.JSX.Element {
     setLoading(true)
     try {
       const [cRes, kRes, cfgRes, lRes] = await Promise.all([
-        fetch(`${BRIDGE_URL}/connectors`).then((r) => r.json()) as Promise<{ connectors?: ConnectorItem[] }>,
-        fetch(`${BRIDGE_URL}/api-keys`).then((r) => r.json()) as Promise<{ keys?: ApiKeyItem[] }>,
-        fetch(`${BRIDGE_URL}/mcp/config`).then((r) => r.json()) as Promise<McpConfigInfo>,
-        fetch(`${BRIDGE_URL}/connectors/logs`).then((r) => r.json()) as Promise<{ logs?: typeof logs }>
+        bridgeFetch(`/connectors`).then((r) => r.json()) as Promise<{ connectors?: ConnectorItem[] }>,
+        bridgeFetch(`/api-keys`).then((r) => r.json()) as Promise<{ keys?: ApiKeyItem[] }>,
+        bridgeFetch(`/mcp/config`).then((r) => r.json()) as Promise<McpConfigInfo>,
+        bridgeFetch(`/connectors/logs`).then((r) => r.json()) as Promise<{ logs?: typeof logs }>
       ])
       setConnectors(cRes.connectors || [])
       setApiKeys(kRes.keys || [])
@@ -120,52 +119,58 @@ export function AndromedaMcpConnectorsHub(): React.JSX.Element {
 
   const handleAddMcp = async (): Promise<void> => {
     if (!mcpName.trim()) return
-    const payload =
-      mcpKind === 'mcp-http'
-        ? { name: mcpName, kind: 'mcp-http', url: mcpUrl }
-        : {
-            name: mcpName,
-            kind: 'mcp-stdio',
-            command: mcpCmd,
-            args: mcpArgs.split(/\s+/).filter(Boolean)
-          }
-    const r = (await (
-      await fetch(`${BRIDGE_URL}/connectors/register`, {
+    try {
+      const payload =
+        mcpKind === 'mcp-http'
+          ? { name: mcpName, kind: 'mcp-http', url: mcpUrl }
+          : {
+              name: mcpName,
+              kind: 'mcp-stdio',
+              command: mcpCmd,
+              args: mcpArgs.split(/\s+/).filter(Boolean)
+            }
+      const resp = await bridgeFetch(`/connectors/register`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify(payload)
       })
-    ).json()) as { ok?: boolean; error?: string }
-    setMsg(r.ok ? `✅ Servidor MCP "${mcpName}" registrado.` : `⚠️ ${r.error}`)
-    if (r.ok) {
-      setMcpName('')
-      setMcpUrl('')
-      setMcpCmd('')
-      setMcpArgs('')
-      await loadAll()
+      const r = (await resp.json().catch(() => ({}))) as { ok?: boolean; error?: string }
+      setMsg(resp.ok && r.ok ? `OK: Servidor MCP "${mcpName}" registrado.` : `Error: ${r.error || `HTTP ${resp.status}`}`)
+      if (resp.ok && r.ok) {
+        setMcpName('')
+        setMcpUrl('')
+        setMcpCmd('')
+        setMcpArgs('')
+        await loadAll()
+      }
+    } catch (err) {
+      setMsg(`Error: ${err instanceof Error ? err.message : String(err)}`)
     }
   }
 
   const handleImportClaude = async (): Promise<void> => {
     if (!claudeJson.trim()) return
-    const r = (await (
-      await fetch(`${BRIDGE_URL}/connectors/import-claude`, {
+    try {
+      const resp = await bridgeFetch(`/connectors/import-claude`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ json: claudeJson })
       })
-    ).json()) as { ok?: boolean; importedCount?: number; error?: string }
-    setMsg(r.ok ? `✅ Importados ${r.importedCount} servidor(es) MCP.` : `⚠️ ${r.error}`)
-    if (r.ok) {
-      setClaudeJson('')
-      await loadAll()
+      const r = (await resp.json().catch(() => ({}))) as { ok?: boolean; importedCount?: number; error?: string }
+      setMsg(resp.ok && r.ok ? `OK: Importados ${r.importedCount} servidor(es) MCP.` : `Error: ${r.error || `HTTP ${resp.status}`}`)
+      if (resp.ok && r.ok) {
+        setClaudeJson('')
+        await loadAll()
+      }
+    } catch (err) {
+      setMsg(`Error: ${err instanceof Error ? err.message : String(err)}`)
     }
   }
 
   const handleAddApi = async (): Promise<void> => {
     if (!apiName.trim() || !apiBaseUrl.trim()) return
-    const r = (await (
-      await fetch(`${BRIDGE_URL}/connectors/register`, {
+    try {
+      const resp = await bridgeFetch(`/connectors/register`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
@@ -178,13 +183,16 @@ export function AndromedaMcpConnectorsHub(): React.JSX.Element {
           endpoints: [{ name: apiEpName || 'call', method: apiEpMethod, path: apiEpPath || '/' }]
         })
       })
-    ).json()) as { ok?: boolean; error?: string }
-    setMsg(r.ok ? `✅ API "${apiName}" registrada.` : `⚠️ ${r.error}`)
-    if (r.ok) {
-      setApiName('')
-      setApiBaseUrl('')
-      setApiToken('')
-      await loadAll()
+      const r = (await resp.json().catch(() => ({}))) as { ok?: boolean; error?: string }
+      setMsg(resp.ok && r.ok ? `OK: API "${apiName}" registrada.` : `Error: ${r.error || `HTTP ${resp.status}`}`)
+      if (resp.ok && r.ok) {
+        setApiName('')
+        setApiBaseUrl('')
+        setApiToken('')
+        await loadAll()
+      }
+    } catch (err) {
+      setMsg(`Error: ${err instanceof Error ? err.message : String(err)}`)
     }
   }
 
@@ -192,7 +200,7 @@ export function AndromedaMcpConnectorsHub(): React.JSX.Element {
     setBusySlug(slug)
     try {
       const r = (await (
-        await fetch(`${BRIDGE_URL}/connectors/test`, {
+        await bridgeFetch(`/connectors/test`, {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify({ slug })
@@ -200,23 +208,29 @@ export function AndromedaMcpConnectorsHub(): React.JSX.Element {
       ).json()) as { ok?: boolean; toolsCount?: number; latencyMs?: number; error?: string }
       setMsg(
         r.ok
-          ? `✅ ${slug}: ONLINE · ${r.toolsCount ?? 0} tool(s) descubiertas (${r.latencyMs ?? 0} ms)`
-          : `⚠️ ${slug}: ${r.error || 'Error de conexión'}`
+          ? `OK: ${slug}: ONLINE · ${r.toolsCount ?? 0} tool(s) descubiertas (${r.latencyMs ?? 0} ms)`
+          : `Error: ${slug}: ${r.error || 'Error de conexión'}`
       )
       await loadAll()
+    } catch (err) {
+      setMsg(`Error: ${slug}: ${err instanceof Error ? err.message : String(err)}`)
     } finally {
       setBusySlug(null)
     }
   }
 
   const handleDelete = async (slug: string): Promise<void> => {
-    await fetch(`${BRIDGE_URL}/connectors/delete`, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ slug })
-    })
-    setMsg(`🗑 Eliminado conector ${slug}.`)
-    await loadAll()
+    try {
+      await bridgeFetch(`/connectors/delete`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ slug })
+      })
+      setMsg(`Eliminado conector ${slug}.`)
+      await loadAll()
+    } catch (err) {
+      setMsg(`Error: ${err instanceof Error ? err.message : String(err)}`)
+    }
   }
 
   const handleRunTool = async (): Promise<void> => {
@@ -231,7 +245,7 @@ export function AndromedaMcpConnectorsHub(): React.JSX.Element {
     setBusySlug(`run:${runSlug}`)
     try {
       const r = await (
-        await fetch(`${BRIDGE_URL}/connectors/call`, {
+        await bridgeFetch(`/connectors/call`, {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify({ slug: runSlug, tool: runTool, arguments: parsed })
@@ -239,36 +253,45 @@ export function AndromedaMcpConnectorsHub(): React.JSX.Element {
       ).json()
       setRunResult(JSON.stringify(r, null, 2))
       await loadAll()
+    } catch (err) {
+      setRunResult(`Error: ${err instanceof Error ? err.message : String(err)}`)
     } finally {
       setBusySlug(null)
     }
   }
 
   const handleCreateKey = async (): Promise<void> => {
-    const r = (await (
-      await fetch(`${BRIDGE_URL}/api-keys/create`, {
+    try {
+      const resp = await bridgeFetch(`/api-keys/create`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ label: newKeyLabel || 'External Client' })
       })
-    ).json()) as { ok?: boolean; apiKey?: string; error?: string }
-    if (r.ok && r.apiKey) {
-      setFreshSecret(r.apiKey)
-      setMsg('✅ API Key creada. Cópiala ahora; se guarda hasheada (SHA-256).')
-      await loadAll()
-    } else {
-      setMsg(`⚠️ ${r.error || 'Error creando API Key'}`)
+      const r = (await resp.json().catch(() => ({}))) as { ok?: boolean; apiKey?: string; error?: string }
+      if (resp.ok && r.ok && r.apiKey) {
+        setFreshSecret(r.apiKey)
+        setMsg('OK: API Key creada. Cópiala ahora; se guarda hasheada (SHA-256).')
+        await loadAll()
+      } else {
+        setMsg(`Error: ${r.error || `HTTP ${resp.status}`}`)
+      }
+    } catch (err) {
+      setMsg(`Error: ${err instanceof Error ? err.message : String(err)}`)
     }
   }
 
   const handleRevokeKey = async (keyId: string): Promise<void> => {
-    await fetch(`${BRIDGE_URL}/api-keys/revoke`, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ keyId })
-    })
-    setMsg(`🔒 API Key ${keyId} revocada.`)
-    await loadAll()
+    try {
+      await bridgeFetch(`/api-keys/revoke`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ keyId })
+      })
+      setMsg(`API Key ${keyId} revocada.`)
+      await loadAll()
+    } catch (err) {
+      setMsg(`Error: ${err instanceof Error ? err.message : String(err)}`)
+    }
   }
 
   const mcpList = connectors.filter((c) => c.kind.startsWith('mcp'))
@@ -526,7 +549,28 @@ export function AndromedaMcpConnectorsHub(): React.JSX.Element {
                     <Button type="button" size="xs" variant="outline" onClick={() => void handleRevokeKey(k.keyId)} className="border-rose-500/30 text-rose-200">
                       Revocar
                     </Button>
-                  ) : null}
+                  ) : (
+                    <Button
+                      type="button"
+                      size="xs"
+                      variant="outline"
+                      onClick={async () => {
+                        try {
+                          await bridgeFetch(`/api-keys/delete`, {
+                            method: 'POST',
+                            headers: { 'Content-Type': 'application/json' },
+                            body: JSON.stringify({ keyId: k.keyId })
+                          })
+                          await loadAll()
+                        } catch (e) {
+                          setMsg(`Error eliminando key: ${String(e)}`)
+                        }
+                      }}
+                      className="border-slate-600 text-slate-300"
+                    >
+                      Eliminar
+                    </Button>
+                  )}
                 </div>
               ))}
             </div>
@@ -551,7 +595,7 @@ export function AndromedaMcpConnectorsHub(): React.JSX.Element {
                 </div>
               ))}
               <div className="rounded-lg border border-white/10 bg-[#0b1220] p-3 text-[11px] text-slate-300">
-                <div className="mb-1 font-bold text-emerald-300">Endpoints Activos ({configInfo.toolsCount ?? 8} MCP Tools)</div>
+                <div className="mb-1 font-bold text-emerald-300">Endpoints Activos ({configInfo.toolsCount ?? 13} MCP Tools)</div>
                 <div className="space-y-1 font-mono text-[10px]">
                   <div>MCP HTTP: <span className="text-cyan-300">{configInfo.mcpUrl}</span></div>
                   <div>OpenAI Base: <span className="text-cyan-300">{configInfo.openAiBaseUrl}</span></div>

@@ -739,7 +739,7 @@ export function AndromedaAppFactoryTab({
         body: JSON.stringify({ sourceName: importSource, rawText: importText })
       }).then((r) => r.json())
       if (res.ok) {
-        const imported: WinnerApp[] = ((res.items as Array<Record<string, unknown>>) || []).map((row, idx) => ({
+        const imported: WinnerApp[] = ((res.apps as Array<Record<string, unknown>>) || (res.items as Array<Record<string, unknown>>) || []).map((row, idx) => ({
           rank: idx + 1,
           countryCode: String(row.country || row.countryCode || 'US').toUpperCase().slice(0, 2),
           country: String(row.country || 'US'),
@@ -1032,14 +1032,15 @@ export function AndromedaAppFactoryTab({
       }).then((r) => r.json())
 
       const extractedEndpoints =
-        (batch.results as Array<{ ok?: boolean; url?: string; endpoints?: Array<Record<string, unknown>> }> | undefined)
-          ?.flatMap((r) =>
-            (r.endpoints && r.endpoints.length > 0
-              ? r.endpoints
+        (batch.results as Array<{ ok?: boolean; url?: string; endpoints?: Array<Record<string, unknown>>; result?: { endpoints?: Array<Record<string, unknown>> } }> | undefined)
+          ?.flatMap((r) => {
+            const nested = r.result?.endpoints && r.result.endpoints.length > 0 ? r.result.endpoints : r.endpoints
+            return (nested && nested.length > 0
+              ? nested
               : r.ok
                 ? [{ method: 'GET', url: r.url, path: '/' }]
                 : []) as Array<{ method?: string; url?: string; path?: string; status?: number }>
-          ) || urls.map((u) => ({ method: 'GET', url: u, path: '/' }))
+          }) || urls.map((u) => ({ method: 'GET', url: u, path: '/' }))
 
       const synth = await bridgeFetch('/reverse-api/synthesize', {
         method: 'POST',
@@ -1055,7 +1056,7 @@ export function AndromedaAppFactoryTab({
         setSynthResult({
           ok: true,
           capturedCount: Number(batch.processedCount || urls.length),
-          redactedCount: Number(synth.secretsRedacted || batch.secretsRedactedByDefault ? extractedEndpoints.length : 0),
+          redactedCount: (synth.secretsRedacted || batch.secretsRedactedByDefault) ? extractedEndpoints.filter((ep) => JSON.stringify(ep).includes('[REDACTED')).length : 0,
           endpoints: (synth.redactedEndpoints as SynthResult['endpoints']) || extractedEndpoints.slice(0, 10),
           code: String(synth.clientCode || synth.code || JSON.stringify(synth, null, 2)),
           language: synthLang
@@ -1666,6 +1667,11 @@ export function AndromedaAppFactoryTab({
                   </button>
                 </div>
               </div>
+              {(qaPanel.runResult as { note?: string } | undefined)?.note || qaPanel.note ? (
+                <div className="mb-2 rounded border border-amber-400/30 bg-amber-500/10 px-2.5 py-1.5 text-[10.5px] text-amber-200">
+                  {String((qaPanel.runResult as { note?: string } | undefined)?.note || qaPanel.note)}
+                </div>
+              ) : null}
               <div className="grid grid-cols-1 gap-1.5 sm:grid-cols-2">
                 {(qaPanel.steps || []).map((st, idx) => (
                   <div key={idx} className="rounded border border-white/10 bg-slate-900/70 px-2.5 py-1.5 text-[10.5px] text-slate-200">

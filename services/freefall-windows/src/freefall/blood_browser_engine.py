@@ -17,7 +17,9 @@ import threading
 import time
 from pathlib import Path
 from typing import Any
-from urllib.parse import urlparse
+import ipaddress
+import socket
+from urllib.parse import urljoin, urlparse
 
 import httpx
 
@@ -113,6 +115,19 @@ def find_blood_browser() -> str | None:
     return None
 
 
+def _is_blocked_ip(ip_obj: ipaddress.IPv4Address | ipaddress.IPv6Address) -> bool:
+    if isinstance(ip_obj, ipaddress.IPv6Address) and ip_obj.ipv4_mapped is not None:
+        ip_obj = ip_obj.ipv4_mapped
+    return (
+        ip_obj.is_private
+        or ip_obj.is_loopback
+        or ip_obj.is_link_local
+        or ip_obj.is_multicast
+        or ip_obj.is_reserved
+        or ip_obj.is_unspecified
+    )
+
+
 def _normalize_url(raw_url: str) -> str:
     u = (raw_url or "").strip()
     if not u:
@@ -122,8 +137,41 @@ def _normalize_url(raw_url: str) -> str:
             raise ValueError(f"Esquema URL no permitido: {u[:32]}")
         u = "https://" + u
     parsed = urlparse(u)
-    if parsed.scheme not in ("http", "https") or not parsed.netloc:
+    if parsed.scheme not in ("http", "https") or not parsed.hostname:
         raise ValueError(f"URL inválida: {u[:64]}")
+    if parsed.username or parsed.password:
+        raise ValueError("Credenciales embebidas en URL no permitidas.")
+    host = parsed.hostname.strip().lower().rstrip(".")
+    if (
+        host in ("localhost", "0.0.0.0", "::1", "metadata.google.internal", "169.254.169.254")
+        or host.endswith((".local", ".internal", ".localhost"))
+    ):
+        raise ValueError(f"URL bloqueada por protección SSRF: {host}")
+    try:
+        ip_lit = ipaddress.ip_address(host)
+        if _is_blocked_ip(ip_lit):
+            raise ValueError(f"IP privada/interna bloqueada (SSRF): {host}")
+    except ValueError as exc:
+        if "SSRF" in str(exc):
+            raise
+        try:
+            infos = socket.getaddrinfo(
+                host,
+                parsed.port or (443 if parsed.scheme == "https" else 80),
+                type=socket.SOCK_STREAM,
+            )
+        except socket.gaierror as gexc:
+            raise ValueError(f"No se pudo resolver el host '{host}': {gexc}") from gexc
+        if not infos:
+            raise ValueError(f"DNS vacío para host '{host}'")
+        for info in infos:
+            raw_ip = info[4][0]
+            try:
+                resolved = ipaddress.ip_address(raw_ip)
+            except ValueError:
+                continue
+            if _is_blocked_ip(resolved):
+                raise ValueError(f"Host '{host}' resuelve a IP privada/interna bloqueada (SSRF): {raw_ip}")
     return u
 
 
@@ -252,13 +300,27 @@ def _httpx_fallback(action: str, url: str, timeout: int = 18, proxy_url: str = "
         headers = {
             "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 Chrome/126.0 Safari/537.36"
         }
-        client_kw: dict[str, Any] = {"timeout": float(timeout), "follow_redirects": True, "headers": headers}
+        client_kw: dict[str, Any] = {"timeout": float(timeout), "follow_redirects": False, "headers": headers}
         if proxy_url:
             client_kw["proxy"] = proxy_url
+        cur_url = _normalize_url(url)
         with httpx.Client(**client_kw) as c:
-            r = c.get(url)
+            r = None
+            for _ in range(6):
+                r = c.get(cur_url)
+                if r.status_code in (301, 302, 303, 307, 308):
+                    loc = (r.headers.get("location") or "").strip()
+                    if not loc:
+                        break
+                    cur_url = _normalize_url(urljoin(cur_url, loc))
+                    continue
+                break
+            assert r is not None
+            if r.status_code in (301, 302, 303, 307, 308):
+                raise ValueError("Demasiadas redirecciones HTTP.")
             r.raise_for_status()
             html = r.text
+            url = cur_url
         if action == "html":
             return {"ok": True, "engine": "httpx-fallback", "action": action, "url": url, "output": html[:40000]}
         from bs4 import BeautifulSoup  # type: ignore
@@ -293,7 +355,7 @@ def run_blood_action(
     try:
         safe_url = _normalize_url(url)
     except ValueError as exc:
-        return {"ok": False, "error": str(exc)}
+        return {"ok": False, "statusCode": 400, "error": str(exc)}
 
     raw_proxy = proxy_url if proxy_url is not None else get_blood_proxy_config().get("proxyUrl", "")
     try:

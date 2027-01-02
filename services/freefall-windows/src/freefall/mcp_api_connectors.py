@@ -14,6 +14,9 @@ from __future__ import annotations
 
 import base64
 import hashlib
+import ipaddress
+import socket
+from urllib.parse import urljoin, urlparse
 import json
 import os
 import re
@@ -46,6 +49,87 @@ def _slugify(val: str) -> str:
 
 def _hash_key(raw: str) -> str:
     return hashlib.sha256(raw.encode("utf-8")).hexdigest()
+
+
+def _is_blocked_ip(ip_obj: ipaddress.IPv4Address | ipaddress.IPv6Address) -> bool:
+    if isinstance(ip_obj, ipaddress.IPv6Address) and ip_obj.ipv4_mapped is not None:
+        ip_obj = ip_obj.ipv4_mapped
+    return (
+        ip_obj.is_private
+        or ip_obj.is_loopback
+        or ip_obj.is_link_local
+        or ip_obj.is_multicast
+        or ip_obj.is_reserved
+        or ip_obj.is_unspecified
+    )
+
+
+def _validate_outbound_url(raw_url: str, *, allow_self_mcp: bool = False) -> str:
+    u = (raw_url or "").strip()
+    if not u:
+        raise ValueError("URL vacía.")
+    parsed = urlparse(u)
+    if parsed.scheme not in ("http", "https") or not parsed.hostname:
+        raise ValueError("Solo se permiten URLs http:// o https:// válidas.")
+    if parsed.username or parsed.password:
+        raise ValueError("Credenciales embebidas en URL no permitidas.")
+    host = parsed.hostname.strip().lower().rstrip(".")
+    if allow_self_mcp and host in ("127.0.0.1", "localhost") and (parsed.port or 80) == 4849 and parsed.path == "/mcp":
+        return u
+    if (
+        host in ("localhost", "0.0.0.0", "::1", "metadata.google.internal", "169.254.169.254")
+        or host.endswith((".local", ".internal", ".localhost"))
+    ):
+        raise ValueError(f"Host bloqueado por protección SSRF: {host}")
+    try:
+        ip_lit = ipaddress.ip_address(host)
+        if _is_blocked_ip(ip_lit):
+            raise ValueError(f"IP privada/interna bloqueada por SSRF: {host}")
+    except ValueError as exc:
+        if "SSRF" in str(exc):
+            raise
+        try:
+            infos = socket.getaddrinfo(
+                host,
+                parsed.port or (443 if parsed.scheme == "https" else 80),
+                type=socket.SOCK_STREAM,
+            )
+        except socket.gaierror as gexc:
+            raise ValueError(f"No se pudo resolver host '{host}': {gexc}") from gexc
+        for info in infos:
+            try:
+                resolved = ipaddress.ip_address(info[4][0])
+            except ValueError:
+                continue
+            if _is_blocked_ip(resolved):
+                raise ValueError(f"Host '{host}' resuelve a IP privada/interna bloqueada (SSRF): {info[4][0]}")
+    return u
+
+
+def _safe_httpx_request(
+    method: str,
+    url: str,
+    *,
+    allow_self_mcp: bool = False,
+    timeout: float = 15.0,
+    **kwargs: Any,
+) -> httpx.Response:
+    cur = _validate_outbound_url(url, allow_self_mcp=allow_self_mcp)
+    with httpx.Client(timeout=timeout, follow_redirects=False) as client:
+        for _ in range(6):
+            r = client.request(method, cur, **kwargs)
+            if r.status_code in (301, 302, 303, 307, 308):
+                loc = (r.headers.get("location") or "").strip()
+                if not loc:
+                    return r
+                cur = _validate_outbound_url(urljoin(cur, loc), allow_self_mcp=False)
+                if r.status_code == 303 and method.upper() not in ("GET", "HEAD"):
+                    method = "GET"
+                    kwargs.pop("json", None)
+                    kwargs.pop("data", None)
+                continue
+            return r
+    raise ValueError("Demasiadas redirecciones HTTP.")
 
 
 def _conn() -> sqlite3.Connection:
@@ -332,6 +416,21 @@ def register_connector(payload: dict[str, Any]) -> dict[str, Any]:
             "endpoints": payload.get("endpoints") if isinstance(payload.get("endpoints"), list) else [],
         }
 
+    if kind == "mcp-http":
+        raw_u = str(cfg.get("url") or "").strip()
+        if raw_u:
+            try:
+                cfg["url"] = _validate_outbound_url(raw_u, allow_self_mcp=(slug == "andromeda-self-mcp"))
+            except ValueError as exc:
+                return {"ok": False, "statusCode": 400, "error": str(exc)}
+    elif kind == "rest-api":
+        raw_b = str(cfg.get("baseUrl") or "").strip()
+        if raw_b:
+            try:
+                cfg["baseUrl"] = _validate_outbound_url(raw_b).rstrip("/")
+            except ValueError as exc:
+                return {"ok": False, "statusCode": 400, "error": str(exc)}
+
     tools = []
     if kind == "rest-api" and isinstance(cfg.get("endpoints"), list):
         tools = [
@@ -492,17 +591,26 @@ def _stdio_rpc_session(cfg: dict[str, Any], requests_list: list[dict[str, Any]],
     return responses
 
 
-def _http_rpc_call(cfg: dict[str, Any], payload: dict[str, Any], timeout: float = 20.0) -> dict[str, Any]:
+def _http_rpc_call(
+    cfg: dict[str, Any],
+    payload: dict[str, Any],
+    timeout: float = 20.0,
+    *,
+    allow_self_mcp: bool = False,
+) -> dict[str, Any]:
     url = str(cfg.get("url") or "").strip()
     if not url:
         raise ValueError("Falta 'url' en conector mcp-http.")
     headers = {"Content-Type": "application/json", "Accept": "application/json"}
     for k, v in (cfg.get("headers") or {}).items():
         headers[str(k)] = str(v)
-    with httpx.Client(timeout=timeout) as client:
-        r = client.post(url, headers=headers, json=payload)
-        r.raise_for_status()
-        return r.json() if r.content else {}
+    if allow_self_mcp and not headers.get("Authorization"):
+        p = urlparse(url)
+        if (p.hostname or "").lower() in ("127.0.0.1", "localhost") and (p.port or 80) == 4849 and p.path == "/mcp":
+            return handle_mcp_jsonrpc(payload)
+    r = _safe_httpx_request("POST", url, allow_self_mcp=allow_self_mcp, timeout=timeout, headers=headers, json=payload)
+    r.raise_for_status()
+    return r.json() if r.content else {}
 
 
 def _build_rest_headers(cfg: dict[str, Any]) -> dict[str, str]:
@@ -557,6 +665,7 @@ def test_and_discover_connector(slug: str) -> dict[str, Any]:
             server_info = (init_r.get("result") or {}).get("serverInfo") or {}
             tools = list((list_r.get("result") or {}).get("tools") or [])
         elif kind == "mcp-http":
+            is_self = raw["slug"] == "andromeda-self-mcp"
             init_r = _http_rpc_call(
                 cfg,
                 {
@@ -569,8 +678,13 @@ def test_and_discover_connector(slug: str) -> dict[str, Any]:
                         "clientInfo": {"name": "andromeda-os", "version": APP_VERSION},
                     },
                 },
+                allow_self_mcp=is_self,
             )
-            list_r = _http_rpc_call(cfg, {"jsonrpc": "2.0", "id": 2, "method": "tools/list", "params": {}})
+            list_r = _http_rpc_call(
+                cfg,
+                {"jsonrpc": "2.0", "id": 2, "method": "tools/list", "params": {}},
+                allow_self_mcp=is_self,
+            )
             server_info = (init_r.get("result") or {}).get("serverInfo") or {}
             tools = list((list_r.get("result") or {}).get("tools") or [])
         else:
@@ -578,8 +692,7 @@ def test_and_discover_connector(slug: str) -> dict[str, Any]:
             if not base_url:
                 raise ValueError("Falta 'baseUrl' en conector rest-api.")
             headers = _build_rest_headers(cfg)
-            with httpx.Client(timeout=12.0) as client:
-                r = client.get(base_url, headers=headers)
+            r = _safe_httpx_request("GET", base_url, timeout=12.0, headers=headers)
             server_info = {"httpStatus": r.status_code, "baseUrl": base_url}
             tools = [
                 {"name": str(ep.get("name")), "description": f"{ep.get('method', 'GET')} {ep.get('path', '/')}"}
@@ -666,6 +779,7 @@ def call_connector_tool(slug: str, tool_name: str, arguments: dict[str, Any] | N
                     "params": {"name": tool_name, "arguments": args},
                 },
                 timeout=35.0,
+                allow_self_mcp=(raw["slug"] == "andromeda-self-mcp"),
             )
             if call_r.get("error"):
                 raise RuntimeError(str(call_r["error"]))
@@ -689,11 +803,10 @@ def call_connector_tool(slug: str, tool_name: str, arguments: dict[str, Any] | N
                 path = path.replace("{" + m + "}", str(remaining.pop(m)))
         url = base_url + (path if path.startswith("/") else "/" + path)
         headers = _build_rest_headers(cfg)
-        with httpx.Client(timeout=20.0) as client:
-            if method in ("GET", "DELETE"):
-                r = client.request(method, url, headers=headers, params=remaining or None)
-            else:
-                r = client.request(method, url, headers=headers, json=remaining or {})
+        if method in ("GET", "DELETE"):
+            r = _safe_httpx_request(method, url, timeout=20.0, headers=headers, params=remaining or None)
+        else:
+            r = _safe_httpx_request(method, url, timeout=20.0, headers=headers, json=remaining or {})
         ms = int((time.monotonic() - t0) * 1000)
         try:
             data: Any = r.json()
@@ -782,12 +895,26 @@ def revoke_api_key(key_id: str) -> dict[str, Any]:
     return {"ok": True, "keyId": key_id, "revoked": cur.rowcount > 0}
 
 
+def delete_api_key(key_id: str) -> dict[str, Any]:
+    _ensure_seeded()
+    with _LOCK:
+        with _conn() as conn:
+            cur = conn.execute("DELETE FROM api_keys WHERE key_id=?", (str(key_id).strip(),))
+            conn.commit()
+    return {"ok": True, "keyId": key_id, "deleted": cur.rowcount > 0}
+
+
 def verify_bearer_token(auth_header: str) -> dict[str, Any]:
-    """Validate Authorization: Bearer ANDR-API-... header if provided."""
+    """Validate Authorization: Bearer ANDR-API-... header (fail-closed when empty)."""
     _ensure_seeded()
     hdr = (auth_header or "").strip()
     if not hdr:
-        return {"ok": True, "mode": "localhost-open"}
+        with _LOCK:
+            with _conn() as conn:
+                active = int(conn.execute("SELECT COUNT(*) FROM api_keys WHERE revoked=0").fetchone()[0])
+        if active > 0:
+            return {"ok": False, "error": "API Key requerida (usa Authorization: Bearer <ANDR-API-...>)."}
+        return {"ok": False, "error": "No hay API Key configurada. Crea una en MCP & APIs y envíala en Authorization: Bearer <ANDR-API-...>."}
     if not hdr.lower().startswith("bearer "):
         return {"ok": False, "error": "Formato Authorization inválido (usa Bearer <ANDR-API-...>)."}
     token = hdr[7:].strip()

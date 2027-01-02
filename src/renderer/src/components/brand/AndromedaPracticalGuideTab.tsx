@@ -273,7 +273,7 @@ export function AndromedaPracticalGuideTab({
 
       {loading ? (
         <div className="rounded-xl border border-border/50 bg-background/40 p-6 text-center text-xs text-muted-foreground">
-          Loading ANDROMEDA OS Practical Guide ({lang.toUpperCase()})...
+          {lang === 'es' ? `Cargando Guía Práctica de ANDROMEDA OS (${lang.toUpperCase()})...` : `Loading ANDROMEDA OS Practical Guide (${lang.toUpperCase()})...`}
         </div>
       ) : error ? (
         <div className="rounded-xl border border-rose-500/40 bg-rose-500/10 p-4 text-xs text-rose-300">

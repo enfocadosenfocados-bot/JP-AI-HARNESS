@@ -36,9 +36,11 @@ export function AndromedaWorktreesCard({
     setMsg('')
     try {
       const r = await bridgeFetch(`/worktrees/list?repoPath=${encodeURIComponent(pathVal.trim())}`)
-      const d = (await r.json()) as { ok?: boolean; worktrees?: WorktreeItem[]; error?: string }
-      if (!d.ok) setMsg(d.error || 'Repo inválido')
+      const d = (await r.json().catch(() => ({}))) as { ok?: boolean; worktrees?: WorktreeItem[]; error?: string }
+      if (!r.ok || !d.ok) setMsg(d.error || `Repo inválido (HTTP ${r.status})`)
       else setItems(d.worktrees || [])
+    } catch (err) {
+      setMsg(`Error: ${err instanceof Error ? err.message : String(err)}`)
     } finally {
       setBusy(false)
     }
@@ -58,23 +60,29 @@ export function AndromedaWorktreesCard({
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ repoPath: repoPath.trim(), roles })
       })
-      const d = (await r.json()) as { ok?: boolean; created?: Array<unknown>; error?: string }
-      if (!d.ok) setMsg(d.error || 'No se pudieron crear worktrees')
+      const d = (await r.json().catch(() => ({}))) as { ok?: boolean; created?: Array<unknown>; error?: string }
+      if (!r.ok || !d.ok) setMsg(d.error || `No se pudieron crear worktrees (HTTP ${r.status})`)
       else setMsg(`Creados ${d.created?.length || 0} worktrees aislados`)
       await refresh(repoPath)
+    } catch (err) {
+      setMsg(`Error: ${err instanceof Error ? err.message : String(err)}`)
     } finally {
       setBusy(false)
     }
   }
 
   const viewDiff = async (wtPath: string): Promise<void> => {
-    const r = await bridgeFetch('/worktrees/diff', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ worktreePath: wtPath })
-    })
-    const d = (await r.json()) as { ok?: boolean; statusShort?: string; diff?: string; error?: string }
-    setDiffText(d.ok ? [d.statusShort, d.diff].filter(Boolean).join('\n\n') || '(Sin cambios)' : d.error || 'Error')
+    try {
+      const r = await bridgeFetch('/worktrees/diff', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ worktreePath: wtPath })
+      })
+      const d = (await r.json().catch(() => ({}))) as { ok?: boolean; statusShort?: string; diff?: string; error?: string }
+      setDiffText(r.ok && d.ok ? [d.statusShort, d.diff].filter(Boolean).join('\n\n') || '(Sin cambios)' : d.error || `Error HTTP ${r.status}`)
+    } catch (err) {
+      setDiffText(`Error: ${err instanceof Error ? err.message : String(err)}`)
+    }
   }
 
   const mergeOne = async (branch: string): Promise<void> => {
@@ -85,10 +93,12 @@ export function AndromedaWorktreesCard({
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ repoPath: repoPath.trim(), branch, removeAfter: true })
       })
-      const d = (await r.json()) as { ok?: boolean; conflict?: boolean; error?: string }
-      if (!d.ok) setMsg(d.conflict ? `Conflicto abortado limpiamente: ${d.error}` : d.error || 'Error en merge')
-      else setMsg(`Rama ${branch} mergeada y limpiada ✓`)
+      const d = (await r.json().catch(() => ({}))) as { ok?: boolean; conflict?: boolean; error?: string }
+      if (!r.ok || !d.ok) setMsg(d.conflict ? `Conflicto abortado limpiamente: ${d.error}` : d.error || `Error en merge (HTTP ${r.status})`)
+      else setMsg(`Rama ${branch} mergeada y limpiada OK`)
       await refresh(repoPath)
+    } catch (err) {
+      setMsg(`Error: ${err instanceof Error ? err.message : String(err)}`)
     } finally {
       setBusy(false)
     }
@@ -97,12 +107,20 @@ export function AndromedaWorktreesCard({
   const removeOne = async (wt: WorktreeItem): Promise<void> => {
     setBusy(true)
     try {
-      await bridgeFetch('/worktrees/remove', {
+      const r = await bridgeFetch('/worktrees/remove', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ repoPath: repoPath.trim(), worktreePath: wt.path, branch: wt.branch, deleteBranch: true })
       })
+      const d = (await r.json().catch(() => ({}))) as { ok?: boolean; error?: string }
+      if (!r.ok || d.ok === false) {
+        setMsg(`Error: ${d.error || `HTTP ${r.status}`}`)
+        return
+      }
+      setMsg(`Worktree ${wt.branch} eliminado.`)
       await refresh(repoPath)
+    } catch (err) {
+      setMsg(`Error: ${err instanceof Error ? err.message : String(err)}`)
     } finally {
       setBusy(false)
     }

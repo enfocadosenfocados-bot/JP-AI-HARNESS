@@ -152,25 +152,43 @@ export function AndromedaMassiveSwarmCard({ bridgeFetch, defaultRepoPath = '' }:
   }
 
   const stopRun = async (rid: string): Promise<void> => {
-    await bridgeFetch('/swarm/massive/stop', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ runId: rid })
-    })
-    await loadDetail(rid)
+    try {
+      const r = await bridgeFetch('/swarm/massive/stop', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ runId: rid })
+      })
+      const d = (await r.json().catch(() => ({}))) as { ok?: boolean; error?: string }
+      if (!r.ok || d.ok === false) {
+        setMsg(`Error: ${d.error || `HTTP ${r.status}`}`)
+        return
+      }
+      await loadDetail(rid)
+    } catch (err) {
+      setMsg(`Error: ${err instanceof Error ? err.message : String(err)}`)
+    }
   }
 
   const deleteRun = async (rid: string): Promise<void> => {
-    await bridgeFetch('/swarm/massive/delete', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ runId: rid })
-    })
-    if (activeId === rid) {
-      setActiveId('')
-      setDetail(null)
+    try {
+      const r = await bridgeFetch('/swarm/massive/delete', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ runId: rid })
+      })
+      const d = (await r.json().catch(() => ({}))) as { ok?: boolean; error?: string }
+      if (!r.ok || d.ok === false) {
+        setMsg(`Error: ${d.error || `HTTP ${r.status}`}`)
+        return
+      }
+      if (activeId === rid) {
+        setActiveId('')
+        setDetail(null)
+      }
+      await loadRuns()
+    } catch (err) {
+      setMsg(`Error: ${err instanceof Error ? err.message : String(err)}`)
     }
-    await loadRuns()
   }
 
   const cur = detail?.run

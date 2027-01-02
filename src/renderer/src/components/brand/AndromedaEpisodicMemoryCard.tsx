@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react'
-import { Brain, Download, Loader2, Search } from 'lucide-react'
+import { Brain, Download, Loader2, Search, Trash2 } from 'lucide-react'
 
 interface EpisodeItem {
   episodeId: string
@@ -36,14 +36,18 @@ export function AndromedaEpisodicMemoryCard({ bridgeFetch }: AndromedaEpisodicMe
         avgReward?: number
         items?: EpisodeItem[]
       }
-      if (d.ok) {
+      if (r.ok && d.ok) {
         setItems(d.items || [])
         setStats({
           total: d.total || 0,
           verifiedCount: d.verifiedCount || 0,
           avgReward: d.avgReward || 0
         })
+      } else {
+        setMsg(`Error cargando episodios (HTTP ${r.status})`)
       }
+    } catch (err) {
+      setMsg(`Error: ${err instanceof Error ? err.message : String(err)}`)
     } finally {
       setBusy(false)
     }
@@ -77,6 +81,30 @@ export function AndromedaEpisodicMemoryCard({ bridgeFetch }: AndromedaEpisodicMe
       a.remove()
       URL.revokeObjectURL(url)
       setMsg(`Exportadas ${d.count || 0} trayectorias (${fmt})`)
+    } catch (err) {
+      setMsg(`Error: ${err instanceof Error ? err.message : String(err)}`)
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  const deleteEpisode = async (episodeId: string): Promise<void> => {
+    setBusy(true)
+    try {
+      const r = await bridgeFetch('/memory/episodes/delete', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ episodeId })
+      })
+      const d = (await r.json().catch(() => ({}))) as { ok?: boolean; error?: string }
+      if (!r.ok || d.ok === false) {
+        setMsg(`Error: ${d.error || `HTTP ${r.status}`}`)
+        return
+      }
+      setMsg('Episodio eliminado.')
+      await loadEpisodes(query)
+    } catch (err) {
+      setMsg(`Error: ${err instanceof Error ? err.message : String(err)}`)
     } finally {
       setBusy(false)
     }
@@ -142,9 +170,20 @@ export function AndromedaEpisodicMemoryCard({ bridgeFetch }: AndromedaEpisodicMe
             <div key={ep.episodeId} className="rounded border border-white/5 bg-[#060a14] p-2 text-[11px]">
               <div className="flex items-center justify-between gap-2">
                 <span className="truncate font-semibold text-slate-100">{ep.goal}</span>
-                <span className="shrink-0 rounded bg-cyan-500/20 px-1.5 py-0.5 text-[10px] text-cyan-200">
-                  {ep.module} · {ep.reward}
-                </span>
+                <div className="flex shrink-0 items-center gap-1.5">
+                  <span className="rounded bg-cyan-500/20 px-1.5 py-0.5 text-[10px] text-cyan-200">
+                    {ep.module} · {ep.reward}
+                  </span>
+                  <button
+                    type="button"
+                    disabled={busy}
+                    title="Eliminar episodio"
+                    onClick={() => void deleteEpisode(ep.episodeId)}
+                    className="rounded p-0.5 text-slate-400 hover:bg-rose-500/20 hover:text-rose-300 disabled:opacity-50"
+                  >
+                    <Trash2 className="size-3" />
+                  </button>
+                </div>
               </div>
               {ep.lessons ? <div className="mt-0.5 text-[10px] text-emerald-200/90">↳ {ep.lessons}</div> : null}
             </div>

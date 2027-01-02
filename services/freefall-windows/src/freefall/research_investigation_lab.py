@@ -1039,6 +1039,40 @@ def get_research_lab_job(job_id: str) -> dict[str, Any]:
         return {k: v for k, v in job.items() if not k.startswith("_")}
 
 
+def cancel_research_job(job_id: str) -> dict[str, Any]:
+    jid = (job_id or "").strip()
+    with _JOBS_LOCK:
+        job = _JOBS.get(jid)
+        if not job:
+            return {"ok": False, "statusCode": 404, "error": "Job no encontrado"}
+        if job.get("status") == "running":
+            job["status"] = "cancelled"
+            job["phase"] = "Cancelado por el usuario"
+            job["progress"] = 100
+        return {"ok": True, "jobId": jid, "status": job.get("status")}
+
+
+def delete_research_lab(lab_id: str) -> dict[str, Any]:
+    lid = re.sub(r"[^a-zA-Z0-9_\-]", "", (lab_id or "").strip())
+    if not lid:
+        return {"ok": False, "statusCode": 400, "error": "labId requerido"}
+    removed = False
+    ldir = RESEARCH_LABS_DIR / lid
+    if ldir.exists() and ldir.resolve().parent == RESEARCH_LABS_DIR.resolve():
+        shutil.rmtree(ldir, ignore_errors=True)
+        removed = True
+    try:
+        delete_research_refresh_schedule(lid)
+    except Exception:
+        pass
+    with _JOBS_LOCK:
+        for k, v in list(_JOBS.items()):
+            if v.get("labId") == lid or k == lid:
+                _JOBS.pop(k, None)
+                removed = True
+    return {"ok": True, "labId": lid, "deleted": removed}
+
+
 def list_research_labs() -> dict[str, Any]:
     labs: list[dict[str, Any]] = []
     if RESEARCH_LABS_DIR.exists():

@@ -291,7 +291,7 @@ def clipy_youtube_timestamp_qa(url: str, question: str) -> dict[str, Any]:
                     {
                         "role": "system",
                         "content": (
-                            "Eres Clipy Video Q&A en JP AI HARNESS. Respondes preguntas sobre videos citando "
+                            "Eres Video Q&A en ANDROMEDA OS. Respondes preguntas sobre videos citando "
                             "SIEMPRE el minuto exacto `[MM:SS]` de cada dato o explicación según la transcripción."
                         ),
                     },
@@ -354,20 +354,52 @@ _SENSITIVE_KEY_RE = re.compile(
 
 def _is_safe_synth_url(url: str) -> tuple[bool, str]:
     import ipaddress
+    import socket
+
+    def _blocked_ip(ip_obj: Any) -> bool:
+        if isinstance(ip_obj, ipaddress.IPv6Address) and ip_obj.ipv4_mapped is not None:
+            ip_obj = ip_obj.ipv4_mapped
+        return (
+            ip_obj.is_private
+            or ip_obj.is_loopback
+            or ip_obj.is_link_local
+            or ip_obj.is_multicast
+            or ip_obj.is_reserved
+            or ip_obj.is_unspecified
+        )
 
     try:
         parsed = urllib.parse.urlsplit((url or "").strip())
         if parsed.scheme not in ("http", "https") or not parsed.hostname:
             return False, "URL must start with http:// or https://"
-        host = parsed.hostname.lower()
-        if host in ("169.254.169.254", "metadata.google.internal", "localhost", "127.0.0.1", "0.0.0.0"):
+        if parsed.username or parsed.password:
+            return False, "URL credentials are not allowed."
+        host = parsed.hostname.lower().rstrip(".")
+        if (
+            host in ("169.254.169.254", "metadata.google.internal", "localhost", "127.0.0.1", "0.0.0.0", "::1")
+            or host.endswith((".local", ".internal", ".localhost"))
+        ):
             return False, f"Blocked host (SSRF protection): {host}"
         try:
             ip = ipaddress.ip_address(host)
-            if ip.is_private or ip.is_loopback or ip.is_link_local or ip.is_multicast:
+            if _blocked_ip(ip):
                 return False, f"Blocked private/link-local IP (SSRF protection): {host}"
         except ValueError:
-            pass
+            try:
+                infos = socket.getaddrinfo(
+                    host,
+                    parsed.port or (443 if parsed.scheme == "https" else 80),
+                    type=socket.SOCK_STREAM,
+                )
+            except socket.gaierror as gexc:
+                return False, f"DNS resolution failed for {host}: {gexc}"
+            for info in infos:
+                try:
+                    resolved = ipaddress.ip_address(info[4][0])
+                except ValueError:
+                    continue
+                if _blocked_ip(resolved):
+                    return False, f"Blocked DNS-resolved private IP (SSRF protection): {host} -> {info[4][0]}"
         return True, ""
     except Exception as exc:
         return False, str(exc)
@@ -462,11 +494,12 @@ def synthesize_typed_client(
             "",
         ]
         for idx, ep in enumerate(safe_eps, 1):
-            method = str(ep.get("method") or "GET").upper()
+            raw_m = re.sub(r"[^A-Z]", "", str(ep.get("method") or "GET").upper())
+            method = raw_m if raw_m in ("GET", "POST", "PUT", "PATCH", "DELETE", "HEAD", "OPTIONS") else "GET"
             url = str(ep.get("url") or "/")
             fn = re.sub(r"[^a-z0-9_]", "_", str(ep.get("name") or f"endpoint_{idx}").lower()).strip("_") or f"endpoint_{idx}"
             lines.append(f"    def {fn}(self) -> dict[str, Any]:")
-            lines.append(f"        req = urllib.request.Request('{url}', method='{method}')")
+            lines.append(f"        req = urllib.request.Request({json.dumps(url)}, method={json.dumps(method)})")
             lines.append("        with urllib.request.urlopen(req, timeout=15) as r:")
             lines.append("            return json.loads(r.read().decode('utf-8'))")
             lines.append("")
@@ -482,11 +515,12 @@ def synthesize_typed_client(
             f"export const {clean_name}Client = {{",
         ]
         for idx, ep in enumerate(safe_eps, 1):
-            method = str(ep.get("method") or "GET").upper()
+            raw_m = re.sub(r"[^A-Z]", "", str(ep.get("method") or "GET").upper())
+            method = raw_m if raw_m in ("GET", "POST", "PUT", "PATCH", "DELETE", "HEAD", "OPTIONS") else "GET"
             url = str(ep.get("url") or "/")
             fn = re.sub(r"[^a-zA-Z0-9_]", "_", str(ep.get("name") or f"endpoint_{idx}")).strip("_") or f"endpoint_{idx}"
             lines.append(f"  async {fn}(): Promise<unknown> {{")
-            lines.append(f"    const res = await fetch('{url}', {{ method: '{method}' }});")
+            lines.append(f"    const res = await fetch({json.dumps(url)}, {{ method: {json.dumps(method)} }});")
             lines.append("    if (!res.ok) throw new Error(`HTTP ${res.status}`);")
             lines.append("    return res.json();")
             lines.append("  },")
