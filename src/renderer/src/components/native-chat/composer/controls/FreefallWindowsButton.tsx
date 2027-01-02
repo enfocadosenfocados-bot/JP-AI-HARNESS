@@ -43,6 +43,7 @@ import {
 } from 'lucide-react'
 import { createPortal } from 'react-dom'
 import { AndromedaLogo } from '@/components/brand/AndromedaBrand'
+import { AndromedaModelPicker, type UnifiedModelItem } from '@/components/brand/AndromedaModelPicker'
 import { AndromedaOpenModelOllamaTab } from '@/components/brand/AndromedaOpenModelOllamaTab'
 import { useTranslation } from 'react-i18next'
 import { AndromedaMcpConnectorsHub } from '@/components/brand/AndromedaMcpConnectorsHub'
@@ -173,8 +174,8 @@ export function FreefallWindowsButton({
   const [hitl, setHitl] = useState<HitlState>({ paused: false })
 
   // Tab 2: Multi-LLM Council + Global Model Catalog (incl. FreeLLMAPI + Ollama)
-  const [modelCatalog, setModelCatalog] = useState<Array<{ id: string; label: string; provider: string; available: boolean }>>([
-    { id: 'auto', label: '🤖 Automático (Smart Fallback)', provider: 'auto', available: true }
+  const [modelCatalog, setModelCatalog] = useState<UnifiedModelItem[]>([
+    { id: 'auto', label: 'Auto (Mejor disponible)', shortLabel: 'Auto', provider: 'auto', group: 'auto', available: true, connected: true, installed: true }
   ])
   const [globalModel, setGlobalModel] = useState<string>('auto')
   const [councilPreset, setCouncilPreset] = useState<string>('monetizacion')
@@ -571,12 +572,12 @@ export function FreefallWindowsButton({
 
   useEffect(() => {
     if (!open) return
-    const loadCatalog = async (): Promise<void> => {
+    const loadCatalog = async (forceRefresh = false): Promise<void> => {
       try {
-        const mc = (await (await bridgeFetch(`/models/catalog`)).json()) as {
+        const mc = (await (await bridgeFetch(forceRefresh ? `/models/catalog?refresh=1` : `/models/catalog`)).json()) as {
           ok?: boolean
           selectedModel?: string
-          models?: Array<{ id: string; label: string; provider: string; available: boolean }>
+          models?: UnifiedModelItem[]
         }
         if (mc.ok && mc.models && mc.models.length > 0) setModelCatalog(mc.models)
         if (mc.selectedModel) setGlobalModel((prev) => (prev === 'auto' ? mc.selectedModel || prev : prev))
@@ -1151,10 +1152,10 @@ export function FreefallWindowsButton({
                   </span>
                 </div>
                 <div className="flex items-center gap-2">
-                  <select
+                  <AndromedaModelPicker
+                    models={modelCatalog}
                     value={globalModel}
-                    onChange={(e) => {
-                      const next = e.target.value
+                    onSelect={(next) => {
                       setGlobalModel(next)
                       void bridgeFetch(`/openmodels/select`, {
                         method: 'POST',
@@ -1163,16 +1164,19 @@ export function FreefallWindowsButton({
                       }).catch(() => {})
                       window.dispatchEvent(new CustomEvent('andromeda:select-model', { detail: next }))
                     }}
-                    title="Modelo LLM Global para la Suite Autónoma de Poder (FreeLLMAPI, Groq, Cerebras, DeepSeek, OpenRouter, Ollama)"
-                    className="max-w-[330px] rounded-md border border-cyan-500/35 bg-[#090d16] px-2 py-1 text-[11px] text-cyan-200 outline-none focus:border-emerald-400"
-                  >
-                    {modelCatalog.map((m) => (
-                      <option key={m.id} value={m.id}>
-                        {m.label}
-                        {m.available ? '' : ' (configurar key)'}
-                      </option>
-                    ))}
-                  </select>
+                    onRefresh={async () => {
+                      try {
+                        const mc = (await (await bridgeFetch(`/models/catalog?refresh=1`)).json()) as {
+                          ok?: boolean
+                          models?: UnifiedModelItem[]
+                        }
+                        if (mc.ok && mc.models && mc.models.length > 0) setModelCatalog(mc.models)
+                      } catch {
+                        // ignore transient error
+                      }
+                    }}
+                    onInstallInOpenModel={() => setTab('openmodel-ollama')}
+                  />
                   <button
                     type="button"
                     onClick={() => setOpen(false)}

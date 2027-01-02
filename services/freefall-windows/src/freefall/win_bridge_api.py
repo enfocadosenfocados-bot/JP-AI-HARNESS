@@ -1128,8 +1128,8 @@ class FreefallWinHandler(BaseHTTPRequestHandler):
         if self.path == "/guide/state":
             self._send_json(200, {"ok": True, "state": load_guide_state()})
             return
-        if self.path == "/models/catalog":
-            self._send_json(200, get_models_catalog())
+        if self.path.split("?", 1)[0] == "/models/catalog":
+            self._send_json(200, get_models_catalog(force_refresh=("refresh=1" in self.path)))
             return
         if self.path == "/openmodels/status":
             self._send_json(200, get_openmodels_status())

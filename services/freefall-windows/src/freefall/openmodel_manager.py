@@ -440,13 +440,15 @@ def select_default_model(model_id: str) -> dict[str, Any]:
     except Exception:
         pass
     try:
-        from freefall.model_router_catalog import get_model_catalog
+        from freefall.model_router_catalog import get_models_catalog
 
-        for cm in (get_model_catalog().get("models") or []):
+        for cm in (get_models_catalog().get("models") or []):
             if cm.get("id"):
                 allowed.add(str(cm["id"]))
     except Exception:
         pass
+    if clean.startswith(("codex/", "claude/", "opencode/", "antigravity/", "openai/", "anthropic/", "gemini/", "deepseek/", "openrouter/", "groq/", "cerebras/", "github/", "mistral/", "freellmapi/", "ollama/", "vllm/")):
+        allowed.add(clean)
     if clean not in allowed:
         return {
             "ok": False,
@@ -729,6 +731,21 @@ def delete_ollama_model(model_name: str) -> dict[str, Any]:
 def test_openmodel(model_id: str) -> dict[str, Any]:
     mid = (model_id or "").strip() or "freellmapi/auto-free"
     t0 = time.monotonic()
+    if mid.startswith(("codex/", "claude/", "opencode/", "antigravity/", "openai/", "anthropic/", "gemini/")):
+        from freefall.model_router_catalog import call_llm_with_model
+
+        used, reply = call_llm_with_model(
+            "Responde de forma ultra breve.",
+            "Responde exactamente OK",
+            model_id=mid,
+            temperature=0.0,
+            timeout=65.0,
+            use_cache=False,
+        )
+        latency_ms = int((time.monotonic() - t0) * 1000)
+        if reply and used != "fallback":
+            return {"ok": True, "model": mid, "providerUsed": used, "reply": reply, "latencyMs": latency_ms}
+        return {"ok": False, "model": mid, "error": f"No se obtuvo respuesta de {mid}", "latencyMs": latency_ms}
     if mid.startswith("ollama/") or any(
         m.get("ollamaName") == mid for m in CURATED_OPEN_MODELS if m.get("ollamaName")
     ):
