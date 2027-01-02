@@ -1,4 +1,5 @@
 import React, { useLayoutEffect, useMemo, useRef, useState } from 'react'
+import { ArrowLeft, SlidersHorizontal } from 'lucide-react'
 import { WorktreeSidebarDropIndicator } from '@/components/sidebar/worktree-list/drag/WorktreeSidebarDropIndicator'
 import { selectActiveBotGroupRoomId } from '@/lib/bot-group-catalog'
 import { useTranslate } from '@/i18n/use-translate'
@@ -115,7 +116,20 @@ export function SidebarBotsSectionContent({
       return false
     }
   })
+  const [focusedGroupId, setFocusedGroupId] = useState<string | null>(null)
+  const focusedGroup = useMemo(
+    () => (focusedGroupId ? (groups.find((g) => g.id === focusedGroupId) ?? null) : null),
+    [groups, focusedGroupId]
+  )
+  const backToGroupsList = (): void => {
+    setFocusedGroupId(null)
+    setGroupsOnly(true)
+    try {
+      window.localStorage.setItem('jp_bots_groups_only', '1')
+    } catch {}
+  }
   const toggleGroupsOnly = (): void => {
+    setFocusedGroupId(null)
     setGroupsOnly((prev) => {
       const next = !prev
       try {
@@ -260,6 +274,33 @@ export function SidebarBotsSectionContent({
       appStoreActions.toggleCollapsedGroup(group.BOTS_GROUP_KEY)
     }
   }
+  const visibleEntries = useMemo(() => {
+    if (searchOpen) {
+      return entries
+    }
+    if (focusedGroup) {
+      const memberBotIds = new Set(focusedGroup.members.map((m) => m.botId))
+      const groupEntry =
+        entries.find((e) => e.kind === 'group' && e.group.id === focusedGroup.id) ??
+        savedEntries.find((e) => e.kind === 'group' && e.group.id === focusedGroup.id) ??
+        null
+      const primaryMembers = entries.filter((e) => e.kind === 'bot' && memberBotIds.has(e.bot.id))
+      const seenIds = new Set(primaryMembers.map((e) => (e.kind === 'bot' ? e.bot.id : '')))
+      const fallbackMembers = savedEntries.filter(
+        (e) => e.kind === 'bot' && memberBotIds.has(e.bot.id) && !seenIds.has(e.bot.id)
+      )
+      return groupEntry ? [groupEntry, ...primaryMembers, ...fallbackMembers] : [...primaryMembers, ...fallbackMembers]
+    }
+    if (groupsOnly && groups.length > 0) {
+      return entries.filter((e) => e.kind === 'group')
+    }
+    return entries
+  }, [entries, savedEntries, focusedGroup, groupsOnly, searchOpen, groups.length])
+  const focusedMemberCount = useMemo(() => {
+    if (!focusedGroup) return 0
+    return visibleEntries.filter((e) => e.kind === 'bot').length
+  }, [focusedGroup, visibleEntries])
+
   const collapseLabel = collapsed
     ? t('bots.section.expand', 'Expand Bots')
     : t('bots.section.collapse', 'Collapse Bots')
@@ -309,26 +350,48 @@ export function SidebarBotsSectionContent({
       ) : null}
       {!tabScoped && !collapsed && (bots.length > 0 || groups.length > 0) ? (
         <div className="flex items-center justify-between gap-1 px-2 pb-1 text-[10px]">
-          <button
-            type="button"
-            onClick={toggleGroupsOnly}
-            aria-label="Minimizar o maximizar bots individuales"
-            className="truncate rounded px-1.5 py-0.5 text-muted-foreground transition hover:bg-white/10 hover:text-foreground"
-            title="Ocultar bots individuales para dejar solo los grupos y ahorrar espacio"
-          >
-            {groupsOnly
-              ? `▸ Mostrar bots (${bots.length})`
-              : `▾ Solo grupos (${groups.length})`}
-          </button>
-          <button
-            type="button"
-            onClick={() => setBulkManagerOpen(true)}
-            aria-label="Gestionar o eliminar bots y grupos"
-            className="shrink-0 rounded px-1.5 py-0.5 text-emerald-400 transition hover:bg-emerald-500/15"
-            title="Eliminar múltiples bots o añadir/quitar bots de grupos"
-          >
-            ⚙️ Gestionar
-          </button>
+          {focusedGroup ? (
+            <button
+              type="button"
+              data-back-to-groups="true"
+              onClick={backToGroupsList}
+              aria-label="Volver a todos los grupos"
+              className="inline-flex min-w-0 items-center gap-1 truncate rounded bg-emerald-500/10 px-1.5 py-0.5 font-medium text-emerald-600 transition hover:bg-emerald-500/20 dark:text-emerald-300"
+              title="Volver a la lista de grupos"
+            >
+              <ArrowLeft className="size-3 shrink-0" />
+              <span className="truncate">Grupos ({groups.length})</span>
+            </button>
+          ) : (
+            <button
+              type="button"
+              onClick={toggleGroupsOnly}
+              aria-label="Minimizar o maximizar bots individuales"
+              className="truncate rounded px-1.5 py-0.5 text-muted-foreground transition hover:bg-white/10 hover:text-foreground"
+              title="Ocultar bots individuales para dejar solo los grupos y ahorrar espacio"
+            >
+              {groupsOnly
+                ? `▸ Mostrar bots (${bots.length})`
+                : `▾ Solo grupos (${groups.length})`}
+            </button>
+          )}
+          <div className="flex shrink-0 items-center gap-1.5">
+            {focusedGroup ? (
+              <span className="text-[9.5px] font-medium text-muted-foreground">
+                {focusedMemberCount} bots
+              </span>
+            ) : null}
+            <button
+              type="button"
+              onClick={() => setBulkManagerOpen(true)}
+              aria-label="Gestionar o eliminar bots y grupos"
+              className="inline-flex shrink-0 items-center gap-1 rounded px-1.5 py-0.5 text-emerald-500 transition hover:bg-emerald-500/15"
+              title="Eliminar múltiples bots o añadir/quitar bots de grupos"
+            >
+              <SlidersHorizontal className="size-3 shrink-0" />
+              Gestionar
+            </button>
+          </div>
         </div>
       ) : null}
       {!collapsed && offlineStripDown ? <BotWindowOfflineStrip down={offlineStripDown} /> : null}
@@ -371,18 +434,14 @@ export function SidebarBotsSectionContent({
                 {entries.length > 0 ? (
                   <BotSidebarVirtualRows
                     getPendingEntry={recoveryEnabled ? BotEntry.WithFallback.getPending : undefined}
-                    entries={
-                      groupsOnly && !searchOpen && groups.length > 0
-                        ? entries.filter((e) => e.kind === 'group')
-                        : entries
-                    }
+                    entries={visibleEntries}
                     draggingId={drag.state.draggingGroupId}
                     revealId={revealId}
                     previewId={keyboardPreview?.botEntryKey}
                     renderEntry={(entry, index, fallback, previewRef) => {
                       const rowRef = focusRequest?.refFor(entry.id) ?? previewRef
                       const entryDrag: BotSidebarEntryDrag | undefined =
-                        draggable || (windowDrag && entry.kind === 'bot')
+                        !focusedGroup && (draggable || (windowDrag && entry.kind === 'bot'))
                           ? {
                               index,
                               dragging: drag.state.draggingGroupId === entry.id,
@@ -404,10 +463,13 @@ export function SidebarBotsSectionContent({
                               home={entry.home}
                               members={botGroupMemberBots(entry.group, tabScoped ? allBots : bots)}
                               isActive={!keyboardPreview && activeGroupId === entry.group.id}
-                              onOpen={onOpenBot}
+                              onOpen={() => {
+                                setFocusedGroupId(entry.group.id)
+                                onOpenBot()
+                              }}
                               onManageMembers={() => setEditingGroup(entry.group)}
                               onDelete={() => void deleteGroup(entry.group)}
-                              dragHandle={draggable}
+                              dragHandle={draggable && !focusedGroup}
                               {...rename}
                               selection={selectionForEntry(entry)}
                             />
