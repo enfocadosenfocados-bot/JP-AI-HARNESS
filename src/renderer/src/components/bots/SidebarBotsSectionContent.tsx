@@ -463,9 +463,15 @@ export function SidebarBotsSectionContent({
                               home={entry.home}
                               members={botGroupMemberBots(entry.group, tabScoped ? allBots : bots)}
                               isActive={!keyboardPreview && activeGroupId === entry.group.id}
-                              onOpen={() => {
+                              onOpen={onOpenBot}
+                              isExpanded={focusedGroup?.id === entry.group.id}
+                              onToggleExpand={() => {
+                                if (focusedGroup?.id === entry.group.id) {
+                                  backToGroupsList()
+                                  return false
+                                }
                                 setFocusedGroupId(entry.group.id)
-                                onOpenBot()
+                                return true
                               }}
                               onManageMembers={() => setEditingGroup(entry.group)}
                               onDelete={() => void deleteGroup(entry.group)}

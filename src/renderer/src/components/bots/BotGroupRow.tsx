@@ -1,6 +1,6 @@
 import React, { useState } from 'react'
 import { callBotRpc } from '@/lib/bot-hosts'
-import { Trash2, Users } from 'lucide-react'
+import { ChevronDown, ChevronRight, Trash2, Users } from 'lucide-react'
 import { toast } from 'sonner'
 import { ContextMenuItem, ContextMenuSeparator } from '@/components/ui/context-menu'
 import { createAgentStatusEpochSelector } from '@/lib/agent-status/evidence/agent-status-epoch-selector'
@@ -43,6 +43,8 @@ export function BotGroupRow({
   members,
   isActive,
   onOpen,
+  isExpanded,
+  onToggleExpand,
   onManageMembers,
   onDelete,
   dragHandle = false,
@@ -56,6 +58,8 @@ export function BotGroupRow({
   members: readonly Bot[]
   isActive: boolean
   onOpen: () => void
+  isExpanded?: boolean
+  onToggleExpand?: () => boolean
   onManageMembers: () => void
   onDelete: () => void
   dragHandle?: boolean
@@ -91,6 +95,16 @@ export function BotGroupRow({
         />
       }
       name={group.name}
+      nameMark={
+        isExpanded !== undefined ? (
+          isExpanded ? (
+            <ChevronDown className="size-3.5 shrink-0 text-emerald-500" />
+          ) : (
+            <ChevronRight className="size-3.5 shrink-0 text-muted-foreground" />
+          )
+        ) : null
+      }
+      expanded={isExpanded}
       windowBadge={
         windowMarkerKey ? <WindowMarkerBadge windowKey={windowMarkerKey} variant="icon" /> : null
       }
@@ -108,9 +122,12 @@ export function BotGroupRow({
           void focusWindowByKey(windowMarkerKey).catch(() => {})
           return
         }
-        void openBotGroup(group)
-          .then(onOpen)
-          .catch((error: unknown) => toast.error(botErrorText(error)))
+        const shouldOpenRoom = onToggleExpand ? onToggleExpand() : true
+        if (shouldOpenRoom) {
+          void openBotGroup(group)
+            .then(onOpen)
+            .catch((error: unknown) => toast.error(botErrorText(error)))
+        }
       }}
       onRename={async (name) => {
         try {
