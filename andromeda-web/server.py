@@ -293,11 +293,11 @@ SEED_MARKETPLACE_ITEMS = [
 ]
 
 DEFAULT_CONFIG = {
-    "latest_version": "2.1.8",
-    "release_notes": "ANDROMEDA OS v2.1.8: Live Mission Control (GET /activity/live + async skill refresh with real-time progress, ETA & logs), instant 0ms sidebar bot-group accordion toggle & group-filtered Bulk Manager, Direct Cloud 24/7 URL+Token connect with latency test, -80% idle VPS CPU optimization, and full AppSec/UI/PWA audit hardening (anti-SSRF on Blood Browser & MCP, fail-closed MCP/OpenAI 401, Cyber Lab offensive policy gate, Mobile PWA fixes, local QR, bridgeFetch across 45 endpoints & unified dark scope).",
-    "win_url": f"{GITHUB_RELEASES}/latest/download/ANDROMEDA-OS-Setup-2.1.8.exe",
-    "linux_url": f"{GITHUB_RELEASES}/latest/download/ANDROMEDA-OS-2.1.8.AppImage",
-    "mac_url": f"{GITHUB_RELEASES}/latest/download/ANDROMEDA-OS-2.1.8.dmg",
+    "latest_version": "2.1.9",
+    "release_notes": "ANDROMEDA OS v2.1.9: Unified searchable model picker & multi-CLI/API dispatcher inside Suite Autónoma (51 models: Codex GPT-6.3/6.2/6.1, Claude Code, OpenCode Free, Ollama & ALL Uncensored/Abliterated models, Antigravity, vLLM, FreeLLMAPI & direct OpenAI/Anthropic/Gemini/DeepSeek/OpenRouter APIs), real CLI inference, zero emoji tofu & openmodels/select catalog fix.",
+    "win_url": f"{GITHUB_RELEASES}/latest/download/ANDROMEDA-OS-Setup-2.1.9.exe",
+    "linux_url": f"{GITHUB_RELEASES}/latest/download/ANDROMEDA-OS-2.1.9.AppImage",
+    "mac_url": f"{GITHUB_RELEASES}/latest/download/ANDROMEDA-OS-2.1.9.dmg",
     "stripe_secret_key": os.environ.get("STRIPE_SECRET_KEY", ""),
     "stripe_webhook_secret": os.environ.get("STRIPE_WEBHOOK_SECRET", ""),
     "stripe_price_pro": os.environ.get("STRIPE_PRICE_PRO", ""),
@@ -872,7 +872,7 @@ def _send_marketplace_email(
     plan_tag: str = "MARKETPLACE",
 ) -> dict[str, Any]:
     """Send a Marketplace transactional email via Resend/SMTP and persist to email_outbox."""
-    version = (cfg.get("latest_version") or "2.1.8").strip()
+    version = (cfg.get("latest_version") or "2.1.9").strip()
     from_addr = (cfg.get("smtp_from") or "ANDROMEDA OS <no-reply@andromeda-os.com>").strip()
     full_html = f"""<!doctype html>
 <html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"></head>
@@ -1571,7 +1571,7 @@ def render_landing_html(nonce: str, lang: str = "en") -> str:
             "f2_q": "2. En macOS dice que no se puede verificar el desarrollador.",
             "f2_a": "Haz clic derecho en <strong>ANDROMEDA OS</strong> dentro de Aplicaciones → <strong>Abrir</strong> → <strong>Abrir</strong>. Si persiste, usa <em>Ajustes del Sistema → Privacidad y seguridad → Abrir de todos modos</em>.",
             "f3_q": "3. En Linux el .AppImage no abre al hacer doble clic.",
-            "f3_a": "Ejecuta <code>chmod +x ANDROMEDA-OS-2.1.8.AppImage &amp;&amp; ./ANDROMEDA-OS-2.1.8.AppImage</code>. Si falta FUSE, instala <code>libfuse2t64</code> (Ubuntu 24.04) o ejecuta con <code>--appimage-extract-and-run</code>.",
+            "f3_a": "Ejecuta <code>chmod +x ANDROMEDA-OS-2.1.9.AppImage &amp;&amp; ./ANDROMEDA-OS-2.1.9.AppImage</code>. Si falta FUSE, instala <code>libfuse2t64</code> (Ubuntu 24.04) o ejecuta con <code>--appimage-extract-and-run</code>.",
             "f4_q": "4. No me llegó el correo con mi licencia ANDR-... o el Magic Link.",
             "f4_a": "Revisa carpetas de Spam, Promociones o Correo no deseado. También puedes ir a <a href=\"/portal\" style=\"color:#38bdf8\">andromeda-os.com/portal</a>, ingresar tu correo de compra y pedir un enlace mágico nuevo al instante.",
             "f5_q": '5. Dice "Device seat limit reached" al activar mi licencia.',
@@ -1649,7 +1649,7 @@ def render_landing_html(nonce: str, lang: str = "en") -> str:
             "f2_q": "2. macOS says the developer cannot be verified.",
             "f2_a": "Right-click <strong>ANDROMEDA OS</strong> inside Applications → <strong>Open</strong> → <strong>Open</strong>. If it persists, go to <em>System Settings → Privacy &amp; Security → Open Anyway</em>.",
             "f3_q": "3. On Linux, the .AppImage does not open on double-click.",
-            "f3_a": "Run <code>chmod +x ANDROMEDA-OS-2.1.8.AppImage &amp;&amp; ./ANDROMEDA-OS-2.1.8.AppImage</code>. If FUSE is missing, install <code>libfuse2t64</code> (Ubuntu 24.04) or launch with <code>--appimage-extract-and-run</code>.",
+            "f3_a": "Run <code>chmod +x ANDROMEDA-OS-2.1.9.AppImage &amp;&amp; ./ANDROMEDA-OS-2.1.9.AppImage</code>. If FUSE is missing, install <code>libfuse2t64</code> (Ubuntu 24.04) or launch with <code>--appimage-extract-and-run</code>.",
             "f4_q": "4. I did not receive the email with my ANDR-... license or Magic Link.",
             "f4_a": "Check Spam, Promotions, or Junk folders. You can also visit <a href=\"/portal\" style=\"color:#38bdf8\">andromeda-os.com/portal</a>, enter your purchase email, and request a fresh Magic Link instantly.",
             "f5_q": '5. It says "Device seat limit reached" when activating my license.',
@@ -3113,7 +3113,7 @@ async function loadAll() {{
     document.getElementById('kMrr').textContent = '$' + d.totalMrrUsd;
     document.getElementById('kClients').textContent = String(d.activeClients);
     document.getElementById('kCloud').textContent = String(d.instances.length);
-    document.getElementById('kVer').textContent = 'v' + (d.config.latest_version || '2.1.8');
+    document.getElementById('kVer').textContent = 'v' + (d.config.latest_version || '2.1.9');
 
     const tb = document.getElementById('tenantsBody');
     tb.replaceChildren();
@@ -3732,7 +3732,7 @@ class AndromedaWebHandler(BaseHTTPRequestHandler):
             self._send_json(404, {"ok": False, "error": "Not found"})
             return
         if path in ("/marketplace", "/marketplace/"):
-            ver_now = get_config().get("latest_version", "2.1.8")
+            ver_now = get_config().get("latest_version", "2.1.9")
             base_pub = _public_base_url(self.headers.get("Host", ""))
             cat_items = mp_engine.list_public_catalog(sort="featured", db_path=DB_PATH)
             hdr_html = _header(active="marketplace", lang=lang, current_path="/marketplace")
@@ -3754,7 +3754,7 @@ class AndromedaWebHandler(BaseHTTPRequestHandler):
             return
         if path.startswith("/marketplace/"):
             slug = urllib.parse.unquote(path[len("/marketplace/"):]).strip("/")
-            ver_now = get_config().get("latest_version", "2.1.8")
+            ver_now = get_config().get("latest_version", "2.1.9")
             base_pub = _public_base_url(self.headers.get("Host", ""))
             hdr_html = _header(active="marketplace", lang=lang, current_path=f"/marketplace/{slug}")
             asset = mp_engine.get_public_asset(slug, db_path=DB_PATH)
@@ -3795,7 +3795,7 @@ class AndromedaWebHandler(BaseHTTPRequestHandler):
             return
         if path.startswith("/dev/"):
             handle = urllib.parse.unquote(path[len("/dev/"):]).strip("/")
-            ver_now = get_config().get("latest_version", "2.1.8")
+            ver_now = get_config().get("latest_version", "2.1.9")
             base_pub = _public_base_url(self.headers.get("Host", ""))
             hdr_html = _header(active="marketplace", lang=lang, current_path=f"/dev/{handle}")
             dev = mp_engine.get_developer_by_handle(handle, db_path=DB_PATH)
@@ -3828,7 +3828,7 @@ class AndromedaWebHandler(BaseHTTPRequestHandler):
             )
             return
         if path in ("/creator", "/creator/"):
-            ver_now = get_config().get("latest_version", "2.1.8")
+            ver_now = get_config().get("latest_version", "2.1.9")
             base_pub = _public_base_url(self.headers.get("Host", ""))
             tok_q = (qs.get("token") or [""])[0].strip()
             hdr_html = _header(active="marketplace", lang=lang, current_path="/creator")
@@ -3864,7 +3864,7 @@ class AndromedaWebHandler(BaseHTTPRequestHandler):
             self._send_html(200, render_portal_html(nonce, lang=lang, token_param=tok_q), nonce, set_lang_cookie=set_lang_cookie)
             return
         if path in ENTERPRISE_PAGE_SLUGS:
-            ver_now = get_config().get("latest_version", "2.1.8")
+            ver_now = get_config().get("latest_version", "2.1.9")
             hdr_html = _header(active="", lang=lang, current_path=path)
             self._send_html(
                 200,
