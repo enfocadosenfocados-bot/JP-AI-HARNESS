@@ -101,14 +101,14 @@ PLANS_EN = [
         "name": "Community (Open Core)",
         "priceUsd": 0,
         "annualUsd": 0,
-        "tagline": "Local BYOK / Ollama Harness + Rust Engine + Plugins & Skills (/ & @) + 51 AI Tools",
+        "tagline": "Local BYOK / Ollama Harness + Rust Engine + Plugins & Skills (/ & @) + 55 AI Tools",
         "cta": "Download Free",
         "features": [
             "Lightweight native installer (.exe / .dmg / .AppImage)",
             "Rust engine + lean-ctx token saver (60–95% fewer tokens)",
             "Plugins & Skills by category invocable with / and @",
             "Local Ollama models ($0) or your own API keys",
-            "51 Guide tools + MCP Connectors · 1 Super Company",
+            "55 Guide tools + MCP Connectors · 1 Super Company",
         ],
     },
     {
@@ -1520,7 +1520,7 @@ def render_landing_html(nonce: str, lang: str = "en") -> str:
         copy = {
             "title": "ANDROMEDA OS — Motor Autónomo de Empresas con IA",
             "hero_aria": "Presentación principal",
-            "hero_pill": f"v{ver} · MOTOR RUST · 51 HERRAMIENTAS IA · CLOUD 24/7 + MÓVIL PWA POR VOZ",
+            "hero_pill": f"v{ver} · MOTOR RUST · 55 HERRAMIENTAS IA · CLOUD 24/7 + MÓVIL PWA POR VOZ",
             "hero_h1": "Construye, entrena y opera empresas autónomas con equipos de IA",
             "hero_p": "ANDROMEDA OS une escritorio nativo ligero, Super Empresas multilingües con auto-aprendizaje programado, Research Lab para cualquier disciplina, Cyber Lab autorizado con Ollama Uncensored, Hub de Plugins &amp; Skills (<code>/</code> y <code>@</code>), Cloud 24/7 aislado y control por voz desde tu celular.",
             "hero_dl": f"⬇ Descargar App v{ver} Gratis",
@@ -1598,7 +1598,7 @@ def render_landing_html(nonce: str, lang: str = "en") -> str:
         copy = {
             "title": "ANDROMEDA OS — Autonomous AI Company & Research Operating System",
             "hero_aria": "Hero overview",
-            "hero_pill": f"v{ver} · RUST ENGINE · 51 AI TOOLS · CLOUD 24/7 + VOICE MOBILE PWA",
+            "hero_pill": f"v{ver} · RUST ENGINE · 55 AI TOOLS · CLOUD 24/7 + VOICE MOBILE PWA",
             "hero_h1": "Build, train, and operate autonomous companies with AI agent teams",
             "hero_p": "ANDROMEDA OS combines a lightweight native desktop app, multilingual Super Companies with scheduled auto-learning, an any-discipline Research Lab, an authorized Cybersecurity Lab with local Ollama Uncensored, a Plugins &amp; Skills Hub (<code>/</code> &amp; <code>@</code>), isolated 24/7 Cloud, and HTTPS Voice control from your phone.",
             "hero_dl": f"⬇ Download v{ver} Free",
@@ -1742,7 +1742,7 @@ def render_landing_html(nonce: str, lang: str = "en") -> str:
 
   <div class="metrics">
     <div class="metric"><b>60–95%</b><span>{copy['m1']}</span></div>
-    <div class="metric"><b>51+ MCP</b><span>{copy['m2']}</span></div>
+    <div class="metric"><b>55+ MCP</b><span>{copy['m2']}</span></div>
     <div class="metric"><b>AES-256</b><span>{copy['m3']}</span></div>
     <div class="metric"><b>24/7 PWA</b><span>{copy['m4']}</span></div>
   </div>
@@ -1816,7 +1816,7 @@ def render_landing_html(nonce: str, lang: str = "en") -> str:
       </div>
       <div class="card">
         <span class="badge">{'COBERTURA GLOBAL' if es else 'GLOBAL COVERAGE'}</span>
-        <div style="font-family:'Space Grotesk',sans-serif;font-size:34px;font-weight:700;color:#fbbf24;line-height:1.1">4+ / 51</div>
+        <div style="font-family:'Space Grotesk',sans-serif;font-size:34px;font-weight:700;color:#fbbf24;line-height:1.1">4+ / 55</div>
         <strong style="font-size:14px">{'Idiomas y 55 herramientas IA' if es else 'Languages &amp; 55 AI tools'}</strong>
         <p style="color:#94a3b8;font-size:12.5px;margin:0">{'PubMed, arXiv, OpenAlex, Europe PMC y Baidu traducidos a SKILL.md.' if es else 'PubMed, arXiv, OpenAlex, Europe PMC &amp; Baidu synthesized to SKILL.md.'}</p>
       </div>

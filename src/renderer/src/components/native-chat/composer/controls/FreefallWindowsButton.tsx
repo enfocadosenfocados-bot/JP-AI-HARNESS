@@ -7,6 +7,7 @@ import {
   Building2,
   Camera,
   Check,
+  CheckCircle2,
   Clock,
   Compass,
   Cpu,
@@ -333,6 +334,7 @@ export function FreefallWindowsButton({
       groupName?: string
       botCount?: number
       bots?: Array<{ name: string; nickname: string; displayName: string; slug: string; prompt: string; skills: string[]; avatar: string }>
+      deployedBots?: Array<{ id?: string; folder?: string; name?: string; skills?: string[] }>
       promptText?: string
       skills?: Array<{ slug: string; topic: string; sourcesCount: number }>
       sourcesCount?: number
@@ -341,6 +343,35 @@ export function FreefallWindowsButton({
   } | null>(null)
   const [scDeploying, setScDeploying] = useState(false)
   const [scDeployLog, setScDeployLog] = useState('')
+  const [scRecentJobs, setScRecentJobs] = useState<
+    Array<{
+      jobId?: string
+      status?: string
+      goal?: string
+      companyName?: string
+      progress?: number
+      phase?: string
+      elapsedSeconds?: number
+      etaSeconds?: number
+      engineUsed?: string
+      logs?: string[]
+      error?: string | null
+      createdAt?: string
+      result?: {
+        groupName?: string
+        botCount?: number
+        bots?: Array<{ name: string; nickname: string; displayName: string; slug: string; prompt: string; skills: string[]; avatar: string }>
+        deployedBots?: Array<{ id?: string; folder?: string; name?: string; skills?: string[] }>
+        promptText?: string
+        skills?: Array<{ slug: string; topic: string; sourcesCount: number }>
+        sourcesCount?: number
+        cleanup?: { removed_files?: number; freed_mb?: number; engine?: string }
+      } | null
+    }>
+  >([])
+  const [scRefreshingId, setScRefreshingId] = useState<string | null>(null)
+  const [scDeletingId, setScDeletingId] = useState<string | null>(null)
+  const [scScheduleMsg, setScScheduleMsg] = useState('')
   const [scSchedules, setScSchedules] = useState<
     Array<{ id: string; groupName: string; goal: string; intervalHours: number; lastRunAt?: string; runsCount?: number }>
   >([])
@@ -670,17 +701,72 @@ export function FreefallWindowsButton({
             setScJob(d.job)
             if (d.job.status === 'completed' || d.job.status === 'failed') {
               setScJobId(null)
-              const sch = (await (await bridgeFetch(`/super-company/schedules`)).json()) as { schedules?: typeof scSchedules }
-              setScSchedules(sch.schedules ?? [])
+              const [schRes, jobsRes] = await Promise.all([
+                bridgeFetch(`/super-company/schedules`).then((r) => r.json()).catch(() => ({})),
+                bridgeFetch(`/super-company/jobs`).then((r) => r.json()).catch(() => ({}))
+              ])
+              setScSchedules((schRes as { schedules?: typeof scSchedules }).schedules ?? [])
+              setScRecentJobs((jobsRes as { jobs?: typeof scRecentJobs }).jobs ?? [])
             }
+          } else {
+            setScJobId(null)
           }
         }
       } catch {
-        // ignore
+        // ignore transient poll error
       }
     }, 1200)
     return () => window.clearInterval(timer)
   }, [open, scJobId])
+
+  const attachSuperCompanyJob = async (payload: { jobId: string; companyName?: string; goal?: string }): Promise<void> => {
+    if (!payload.jobId) return
+    if (payload.companyName) setScCompany(payload.companyName)
+    if (payload.goal) setScGoal(payload.goal)
+    setScDeployLog('')
+    setScJobId(payload.jobId)
+    setScJob({
+      status: 'running',
+      progress: 8,
+      phase: detectedUiLang === 'en' ? 'Connecting to Super Company pipeline...' : 'Conectando con pipeline de Super Empresa...',
+      elapsedSeconds: 0,
+      etaSeconds: 55,
+      logs: [
+        detectedUiLang === 'en'
+          ? `Attached live Super Company job ${payload.jobId} (${payload.companyName || 'Studio'})`
+          : `Job Super Empresa ${payload.jobId} conectado en vivo (${payload.companyName || 'Studio'})`
+      ]
+    })
+    setTab('super-company')
+    try {
+      const [statusRes, schRes, jobsRes] = await Promise.all([
+        bridgeFetch(`/super-company/status/${payload.jobId}`).then((r) => r.json()).catch(() => null),
+        bridgeFetch(`/super-company/schedules`).then((r) => r.json()).catch(() => ({})),
+        bridgeFetch(`/super-company/jobs`).then((r) => r.json()).catch(() => ({}))
+      ])
+      if (statusRes && (statusRes as { ok?: boolean; job?: typeof scJob }).ok && (statusRes as { job?: typeof scJob }).job) {
+        const j = (statusRes as { job: NonNullable<typeof scJob> }).job
+        setScJob(j)
+        if (j.status === 'completed' || j.status === 'failed') setScJobId(null)
+      }
+      setScSchedules((schRes as { schedules?: typeof scSchedules }).schedules ?? [])
+      setScRecentJobs((jobsRes as { jobs?: typeof scRecentJobs }).jobs ?? [])
+    } catch {
+      // polling effect will retry
+    }
+  }
+
+  useEffect(() => {
+    const handler = (ev: Event): void => {
+      const detail = (ev as CustomEvent<{ jobId?: string; companyName?: string; goal?: string }>).detail
+      if (detail?.jobId) {
+        setOpen(true)
+        void attachSuperCompanyJob({ jobId: detail.jobId, companyName: detail.companyName, goal: detail.goal })
+      }
+    }
+    window.addEventListener('andromeda:attach-super-company-job', handler)
+    return () => window.removeEventListener('andromeda:attach-super-company-job', handler)
+  }, [detectedUiLang])
 
   useEffect(() => {
     if (!open || !saSessionId) return
@@ -788,8 +874,22 @@ export function FreefallWindowsButton({
         setGwStatus(gw)
         setHubCatalog(hub)
       } else if (next === 'super-company') {
-        const sch = (await (await bridgeFetch(`/super-company/schedules`)).json()) as { schedules?: typeof scSchedules }
-        setScSchedules(sch.schedules ?? [])
+        const [schRes, jobsRes] = await Promise.all([
+          bridgeFetch(`/super-company/schedules`).then((r) => r.json()).catch(() => ({})),
+          bridgeFetch(`/super-company/jobs`).then((r) => r.json()).catch(() => ({}))
+        ])
+        setScSchedules((schRes as { schedules?: typeof scSchedules }).schedules ?? [])
+        const jobsList = ((jobsRes as { jobs?: typeof scRecentJobs }).jobs ?? [])
+        setScRecentJobs(jobsList)
+        const running = jobsList.find((j) => j.status === 'running' && j.jobId)
+        if (!scJobId && running?.jobId) {
+          setScJobId(running.jobId)
+          setScJob(running)
+          if (running.companyName) setScCompany(running.companyName)
+          if (running.goal) setScGoal(running.goal)
+        } else if (!scJob && jobsList[0]) {
+          setScJob(jobsList[0])
+        }
       } else if (next === 'setup-auto') {
         const cat = (await (await bridgeFetch(`/setup/catalog`)).json()) as { platforms?: typeof saCatalog }
         setSaCatalog(cat.platforms ?? [])
@@ -1020,7 +1120,7 @@ export function FreefallWindowsButton({
               </div>
 
               {/* Body */}
-              <div className="flex flex-1 flex-col gap-3 overflow-y-auto px-5 py-4 text-xs">
+              <div className="flex min-w-0 flex-1 flex-col gap-3 overflow-x-hidden overflow-y-auto px-5 py-4 text-xs">
                 {hitl.paused ? (
                   <div className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-amber-400/50 bg-amber-500/15 px-4 py-3 text-amber-200">
                     <div className="flex items-center gap-2">
@@ -2807,10 +2907,13 @@ export function FreefallWindowsButton({
                       <div className="mb-1 flex items-center justify-between">
                         <span className="flex items-center gap-1.5 font-semibold text-white">
                           <Rocket className="size-4 text-emerald-400" />
-                          🚀 Creador Super Empresa (Rust + Investigación + Skills + Auto-Mejora)
+                          {detectedUiLang === 'en'
+                            ? 'Super Company Builder (Rust + Research + Skills + Auto-Refresh)'
+                            : 'Creador Super Empresa (Rust + Investigación + Skills + Auto-Mejora)'}
                         </span>
-                        <span className="rounded bg-emerald-500/15 px-2 py-0.5 text-[10px] font-semibold text-emerald-300">
-                          🦀 {scJob?.engineUsed ?? 'jp-rust-engine'} · Auto-Limpieza RAM/Disco
+                        <span className="inline-flex items-center gap-1 rounded bg-emerald-500/15 px-2 py-0.5 text-[10px] font-semibold text-emerald-300">
+                          <Cpu className="size-3" />
+                          {scJob?.engineUsed ?? 'jp-rust-engine'} · {detectedUiLang === 'en' ? 'RAM/Disk Auto-Clean' : 'Auto-Limpieza RAM/Disco'}
                         </span>
                       </div>
                       <p className="mb-2 text-[11px] text-slate-400">
@@ -2915,7 +3018,7 @@ export function FreefallWindowsButton({
                                 phase: 'Iniciando investigación profunda en Rust...',
                                 elapsedSeconds: 0,
                                 etaSeconds: d.etaSeconds ?? 55,
-                                logs: ['🚀 Job Super Empresa lanzado...']
+                                logs: ['Job Super Empresa lanzado...']
                               })
                             }
                           }}
@@ -2931,8 +3034,9 @@ export function FreefallWindowsButton({
                         <div className="mt-2 rounded-lg border border-sky-500/30 bg-[#0f131c] p-2.5">
                           <div className="mb-1 flex flex-wrap items-center justify-between gap-2 text-[11px]">
                             <span className="font-semibold text-sky-200">{scJob.phase ?? 'Procesando...'}</span>
-                            <span className="font-mono text-emerald-300">
-                              {scJob.progress ?? 0}% · ⏱️ Transcurrido: {scJob.elapsedSeconds ?? 0}s · ⏳ Falta aprox: {scJob.etaSeconds ?? 0}s
+                            <span className="inline-flex items-center gap-1 font-mono text-emerald-300">
+                              <Clock className="size-3" />
+                              {scJob.progress ?? 0}% · {detectedUiLang === 'en' ? 'Elapsed' : 'Transcurrido'}: {scJob.elapsedSeconds ?? 0}s · ETA: {scJob.etaSeconds ?? 0}s
                             </span>
                           </div>
                           <div className="mb-2 h-2.5 w-full overflow-hidden rounded-full bg-white/10">
@@ -2949,10 +3053,17 @@ export function FreefallWindowsButton({
 
                           {scJob.status === 'completed' && scJob.result ? (
                             <div className="mt-2 flex flex-wrap items-center justify-between gap-2 rounded border border-emerald-500/40 bg-emerald-500/10 p-2">
-                              <div className="text-[11px] text-emerald-200">
-                                ✅ <strong>{scJob.result.groupName}</strong> lista: {scJob.result.botCount} bots élite ·{' '}
-                                {scJob.result.skills?.length ?? 0} skills aprendidas · 🧹{' '}
-                                {scJob.result.cleanup?.removed_files ?? 0} temporales borrados.
+                              <div className="flex flex-wrap items-center gap-1.5 text-[11px] text-emerald-200">
+                                <CheckCircle2 className="size-3.5 shrink-0 text-emerald-400" />
+                                <strong>{scJob.result.groupName}</strong>
+                                <span>
+                                  {detectedUiLang === 'en' ? 'ready:' : 'lista:'} {scJob.result.botCount} bots ·{' '}
+                                  {(scJob.result.deployedBots?.length ?? 0) > 0
+                                    ? `${scJob.result.deployedBots?.length} ${detectedUiLang === 'en' ? 'auto-deployed on disk' : 'auto-desplegados en disco'} · `
+                                    : ''}
+                                  {scJob.result.skills?.length ?? 0} skills ·{' '}
+                                  {scJob.result.cleanup?.removed_files ?? 0} {detectedUiLang === 'en' ? 'temp files cleaned.' : 'temporales borrados.'}
+                                </span>
                               </div>
                               <div className="flex gap-2">
                                 <Button
@@ -3023,8 +3134,8 @@ export function FreefallWindowsButton({
                                   }}
                                   className="bg-emerald-500 font-semibold text-black hover:bg-emerald-400"
                                 >
-                                  {scDeploying ? <Loader2 className="mr-1 size-3 animate-spin" /> : null}
-                                  ✨ Desplegar en Bots y Grupos (1 Clic)
+                                  {scDeploying ? <Loader2 className="mr-1 size-3 animate-spin" /> : <Sparkles className="mr-1 size-3" />}
+                                  {detectedUiLang === 'en' ? 'Sync to Bots & Groups (1 Click)' : 'Desplegar en Bots y Grupos (1 Clic)'}
                                 </Button>
                                 <Button
                                   type="button"
@@ -3036,7 +3147,8 @@ export function FreefallWindowsButton({
                                     void onTabSelect('setup-auto')
                                   }}
                                 >
-                                  ⚙️ Pasar a Setup Auto
+                                  <Settings2 className="mr-1 size-3" />
+                                  {detectedUiLang === 'en' ? 'Send to Setup Auto' : 'Pasar a Setup Auto'}
                                 </Button>
                               </div>
                             </div>
@@ -3050,39 +3162,171 @@ export function FreefallWindowsButton({
                       ) : null}
                     </div>
 
+                    {/* Super Empresas Recientes (Live + Guardadas en disco) */}
+                    {scRecentJobs.length > 0 ? (
+                      <div className="rounded-lg border border-white/10 bg-[#090d16] p-3">
+                        <div className="mb-2 flex items-center justify-between">
+                          <span className="inline-flex items-center gap-1.5 font-semibold text-white">
+                            <Rocket className="size-3.5 text-cyan-300" />
+                            {detectedUiLang === 'en' ? 'Recent Super Companies' : 'Super Empresas Recientes'}
+                          </span>
+                          <span className="text-[10px] text-slate-400">{scRecentJobs.length}</span>
+                        </div>
+                        <div className="flex flex-wrap gap-1.5">
+                          {scRecentJobs.slice(0, 8).map((rj) => {
+                            const label = rj.result?.groupName || rj.companyName || rj.jobId || 'Studio'
+                            const isRunning = rj.status === 'running'
+                            const isSelected = scJob?.result?.groupName === label && !isRunning
+                            return (
+                              <button
+                                key={rj.jobId || label}
+                                type="button"
+                                onClick={() => {
+                                  if (rj.jobId && isRunning) {
+                                    void attachSuperCompanyJob({ jobId: rj.jobId, companyName: label, goal: rj.goal })
+                                  } else {
+                                    setScJob(rj)
+                                    setScJobId(null)
+                                    if (rj.goal) setScGoal(rj.goal)
+                                    setScCompany(label)
+                                  }
+                                }}
+                                className={`inline-flex items-center gap-1.5 rounded-md border px-2 py-1 text-[10.5px] font-medium transition ${
+                                  isRunning
+                                    ? 'border-sky-400/60 bg-sky-500/20 text-sky-200'
+                                    : isSelected
+                                      ? 'border-emerald-400/60 bg-emerald-500/20 text-emerald-200'
+                                      : 'border-white/10 bg-[#0f131c] text-slate-300 hover:border-white/25 hover:text-white'
+                                }`}
+                              >
+                                {isRunning ? <Loader2 className="size-3 animate-spin" /> : <CheckCircle2 className="size-3 text-emerald-400" />}
+                                <span>{label}</span>
+                                <span className="text-[9.5px] opacity-75">
+                                  {isRunning ? `${rj.progress ?? 0}%` : `${rj.result?.botCount ?? 0} bots`}
+                                </span>
+                              </button>
+                            )
+                          })}
+                        </div>
+                      </div>
+                    ) : null}
+
                     {/* Auto-Mejora Periódica */}
                     <div className="rounded-lg border border-white/10 bg-[#090d16] p-3">
-                      <div className="mb-1 flex items-center justify-between">
-                        <span className="font-semibold text-white">🔄 Auto-Mejora Periódica de Skills (Super Empresas)</span>
-                        <span className="text-[10px] text-slate-400">{scSchedules.length} empresa(s) programada(s)</span>
+                      <div className="mb-1.5 flex flex-wrap items-center justify-between gap-2">
+                        <span className="inline-flex items-center gap-1.5 font-semibold text-white">
+                          <RefreshCw className="size-3.5 text-emerald-400" />
+                          {detectedUiLang === 'en'
+                            ? 'Scheduled Skills Auto-Refresh (Super Companies)'
+                            : 'Auto-Mejora Periódica de Skills (Super Empresas)'}
+                        </span>
+                        <span className="text-[10px] text-slate-400">
+                          {scSchedules.length}{' '}
+                          {detectedUiLang === 'en' ? 'scheduled company(ies)' : 'empresa(s) programada(s)'}
+                        </span>
                       </div>
+                      {scScheduleMsg ? (
+                        <div className="mb-2 rounded border border-cyan-500/30 bg-cyan-950/40 px-2.5 py-1 text-[10.5px] text-cyan-200">
+                          {scScheduleMsg}
+                        </div>
+                      ) : null}
                       {scSchedules.length === 0 ? (
                         <p className="text-[11px] text-slate-400">
-                          Cuando crees una Super Empresa con auto-mejora activada, aparecerá aquí para actualizar sus skills automáticamente.
+                          {detectedUiLang === 'en'
+                            ? 'When you create a Super Company with auto-refresh enabled, it appears here so its skills update automatically.'
+                            : 'Cuando crees una Super Empresa con auto-mejora activada, aparecerá aquí para actualizar sus skills automáticamente.'}
                         </p>
                       ) : (
                         <div className="space-y-1.5">
                           {scSchedules.map((s) => (
                             <div key={s.id} className="flex flex-wrap items-center justify-between gap-2 rounded border border-white/10 bg-[#0f131c] px-2.5 py-1.5 text-[11px]">
-                              <div>
-                                <strong className="text-emerald-300">{s.groupName}</strong> · cada {s.intervalHours}h · ciclos: {s.runsCount ?? 1}
+                              <div className="min-w-0 flex-1 break-words">
+                                <strong className="text-emerald-300">{s.groupName}</strong> ·{' '}
+                                {detectedUiLang === 'en' ? `every ${s.intervalHours}h · cycles:` : `cada ${s.intervalHours}h · ciclos:`}{' '}
+                                {s.runsCount ?? 1}
                               </div>
-                              <Button
-                                type="button"
-                                size="xs"
-                                variant="outline"
-                                onClick={async () => {
-                                  await bridgeFetch(`/super-company/refresh-now`, {
-                                    method: 'POST',
-                                    headers: { 'Content-Type': 'application/json' },
-                                    body: JSON.stringify({ scheduleId: s.id })
-                                  })
-                                  const sch = (await (await bridgeFetch(`/super-company/schedules`)).json()) as { schedules?: typeof scSchedules }
-                                  setScSchedules(sch.schedules ?? [])
-                                }}
-                              >
-                                🔄 Refrescar Skills Ahora
-                              </Button>
+                              <div className="flex shrink-0 items-center gap-1.5">
+                                <Button
+                                  type="button"
+                                  size="xs"
+                                  variant="outline"
+                                  className="border-white/20 bg-slate-800 text-slate-100 hover:bg-slate-700 hover:text-white"
+                                  disabled={scRefreshingId === s.id || scDeletingId === s.id}
+                                  onClick={async () => {
+                                    setScRefreshingId(s.id)
+                                    setScScheduleMsg(
+                                      detectedUiLang === 'en'
+                                        ? `Refreshing skills for ${s.groupName}...`
+                                        : `Refrescando skills de ${s.groupName}...`
+                                    )
+                                    try {
+                                      const r = await bridgeFetch(`/super-company/refresh-now`, {
+                                        method: 'POST',
+                                        headers: { 'Content-Type': 'application/json' },
+                                        body: JSON.stringify({ scheduleId: s.id })
+                                      })
+                                      const d = (await r.json()) as { ok?: boolean; error?: string; refreshedSkills?: unknown[] }
+                                      const sch = (await (await bridgeFetch(`/super-company/schedules`)).json()) as { schedules?: typeof scSchedules }
+                                      setScSchedules(sch.schedules ?? [])
+                                      setScScheduleMsg(
+                                        d.ok
+                                          ? detectedUiLang === 'en'
+                                            ? `Updated ${d.refreshedSkills?.length ?? 0} skill(s) for ${s.groupName}.`
+                                            : `Se actualizaron ${d.refreshedSkills?.length ?? 0} skill(s) de ${s.groupName}.`
+                                          : d.error || (detectedUiLang === 'en' ? 'Refresh failed.' : 'Error al refrescar.')
+                                      )
+                                    } catch (err) {
+                                      setScScheduleMsg(String(err))
+                                    } finally {
+                                      setScRefreshingId(null)
+                                    }
+                                  }}
+                                >
+                                  <RefreshCw className={`mr-1 size-3 ${scRefreshingId === s.id ? 'animate-spin' : ''}`} />
+                                  {detectedUiLang === 'en' ? 'Refresh Skills Now' : 'Refrescar Skills Ahora'}
+                                </Button>
+                                <Button
+                                  type="button"
+                                  size="xs"
+                                  variant="destructive"
+                                  disabled={scDeletingId === s.id || scRefreshingId === s.id}
+                                  title={detectedUiLang === 'en' ? 'Delete schedule' : 'Eliminar programación'}
+                                  aria-label={detectedUiLang === 'en' ? `Delete ${s.groupName}` : `Eliminar ${s.groupName}`}
+                                  className="border-rose-500/60 bg-rose-600 text-white hover:bg-rose-500 hover:text-white"
+                                  onClick={async () => {
+                                    setScDeletingId(s.id)
+                                    try {
+                                      const r = await bridgeFetch(`/super-company/schedules/delete`, {
+                                        method: 'POST',
+                                        headers: { 'Content-Type': 'application/json' },
+                                        body: JSON.stringify({ scheduleId: s.id })
+                                      })
+                                      const d = (await r.json()) as { ok?: boolean; error?: string }
+                                      if (d.ok) {
+                                        setScSchedules((prev) => prev.filter((item) => item.id !== s.id))
+                                        setScScheduleMsg(
+                                          detectedUiLang === 'en'
+                                            ? `Deleted schedule "${s.groupName}".`
+                                            : `Programación "${s.groupName}" eliminada.`
+                                        )
+                                      } else {
+                                        setScScheduleMsg(d.error || (detectedUiLang === 'en' ? 'Could not delete.' : 'No se pudo eliminar.'))
+                                      }
+                                    } catch (err) {
+                                      setScScheduleMsg(String(err))
+                                    } finally {
+                                      setScDeletingId(null)
+                                    }
+                                  }}
+                                >
+                                  {scDeletingId === s.id ? (
+                                    <Loader2 className="mr-1 size-3 animate-spin" />
+                                  ) : (
+                                    <Trash2 className="mr-1 size-3" />
+                                  )}
+                                  {detectedUiLang === 'en' ? 'Delete' : 'Eliminar'}
+                                </Button>
+                              </div>
                             </div>
                           ))}
                         </div>
@@ -3893,7 +4137,10 @@ export function FreefallWindowsButton({
                   <AndromedaMarketplaceTab onOpenTab={(t) => void onTabSelect(t as TabId)} />
                 ) : null}
                 {tab === 'app-factory' ? (
-                  <AndromedaAppFactoryTab onOpenTab={(t) => void onTabSelect(t as TabId)} />
+                  <AndromedaAppFactoryTab
+                    onOpenTab={(t) => void onTabSelect(t as TabId)}
+                    onLaunchSuperCompanyJob={(info) => void attachSuperCompanyJob(info)}
+                  />
                 ) : null}
               </div>
             </div>

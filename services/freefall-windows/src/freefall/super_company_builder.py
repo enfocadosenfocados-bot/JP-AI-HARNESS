@@ -9,7 +9,7 @@ from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any
 
-from freefall.bot_factory import architect_company_from_goal
+from freefall.bot_factory import architect_company_from_goal, save_bot_group_manifest, write_bot_files
 from freefall.skill_learner import (
     AGENTS_SKILLS_DIR,
     REPO_ROOT,
@@ -162,6 +162,7 @@ def _run_super_company_pipeline(
     search_languages: list[str] | None = None,
     include_baidu: bool = True,
     use_browser: bool = True,
+    auto_deploy_bots: bool = True,
 ) -> None:
     t_lang = _norm_lang(target_language)
     s_langs = list(dict.fromkeys(_norm_lang(x) for x in (search_languages or ["es", "en", "zh", "fr", "de"])))
@@ -312,6 +313,49 @@ def _run_super_company_pipeline(
         final_prompt_text = "\n\n".join(enriched_blocks)
         final_group = str(arch.get("groupName") or company_name or "SUPER-EMPRESA").strip()
 
+        deployed_bots: list[dict[str, Any]] = []
+        if auto_deploy_bots and enriched_bots:
+            _update_job(
+                job_id,
+                phase="Phase 4.5/6 · Deploying bots & skills on disk" if t_lang == "en" else "Fase 4.5/6 · Desplegando bots y skills en disco",
+                progress=84,
+            )
+            for b in enriched_bots:
+                try:
+                    wres = write_bot_files(
+                        folder=str(b.get("slug") or b.get("name") or "agent"),
+                        name=str(b.get("name") or "Agent"),
+                        nickname=str(b.get("nickname") or ""),
+                        prompt=str(b.get("prompt") or ""),
+                        skills=list(b.get("skills") or []),
+                        avatar=str(b.get("avatar") or "mascot:M1"),
+                    )
+                    if wres.get("ok"):
+                        deployed_bots.append({
+                            "id": wres.get("id", ""),
+                            "folder": wres.get("folder", ""),
+                            "name": wres.get("name", ""),
+                            "botDir": wres.get("botDir", ""),
+                            "skills": wres.get("skills", []),
+                        })
+                except Exception as dep_exc:
+                    _append_log(job_id, f"Warn deploying bot {b.get('name')}: {dep_exc}")
+            if deployed_bots:
+                try:
+                    save_bot_group_manifest(
+                        group_name=final_group,
+                        members=deployed_bots,
+                        orchestrator_note=goal[:500],
+                    )
+                except Exception as man_exc:
+                    _append_log(job_id, f"Warn saving group manifest: {man_exc}")
+                _append_log(
+                    job_id,
+                    f"Deployed {len(deployed_bots)} bots + group manifest on disk for `{final_group}`."
+                    if t_lang == "en"
+                    else f"{len(deployed_bots)} bots + manifiesto de grupo desplegados en disco para `{final_group}`.",
+                )
+
         _update_job(
             job_id,
             phase="Phase 5/6 · Final Rust temp cleanup" if t_lang == "en" else "Fase 5/6 · Auto-limpieza de temporales en Rust",
@@ -375,6 +419,8 @@ def _run_super_company_pipeline(
             "translatedQueries": translated_queries_by_pillar,
             "cleanup": total_cleanup,
             "botCount": len(enriched_bots),
+            "bots": enriched_bots,
+            "deployedBots": deployed_bots,
             "schedule": schedule_info,
         }
         blueprint_path.write_text(json.dumps(blueprint, indent=2, ensure_ascii=False), encoding="utf-8")
@@ -394,6 +440,7 @@ def _run_super_company_pipeline(
                 "useBrowser": use_browser,
                 "botCount": len(enriched_bots),
                 "bots": enriched_bots,
+                "deployedBots": deployed_bots,
                 "promptText": final_prompt_text,
                 "skills": skills_summary,
                 "sourcesCount": len(all_sources),
@@ -426,6 +473,7 @@ def start_super_company_job(
     search_languages: list[str] | None = None,
     include_baidu: bool = True,
     use_browser: bool = True,
+    auto_deploy_bots: bool = True,
 ) -> dict[str, Any]:
     clean_goal = (goal or "").strip()
     if not clean_goal:
@@ -479,6 +527,7 @@ def start_super_company_job(
             s_langs,
             bool(include_baidu),
             bool(use_browser),
+            bool(auto_deploy_bots),
         ),
         daemon=True,
     )
@@ -486,19 +535,116 @@ def start_super_company_job(
     return {"ok": True, "jobId": job_id, "targetLanguage": t_lang, "searchLanguages": s_langs, "etaSeconds": int(base_est)}
 
 
+def _blueprint_to_job_snapshot(bp: dict[str, Any], path: Path) -> dict[str, Any]:
+    jid = str(bp.get("jobId") or path.stem)
+    group = str(bp.get("groupName") or path.stem)
+    bots = bp.get("bots") if isinstance(bp.get("bots"), list) else []
+    deployed = bp.get("deployedBots") if isinstance(bp.get("deployedBots"), list) else []
+    skills = bp.get("skills") if isinstance(bp.get("skills"), list) else []
+    t_lang = _norm_lang(bp.get("targetLanguage"))
+    return {
+        "jobId": jid,
+        "status": "completed",
+        "goal": str(bp.get("goal") or ""),
+        "companyName": group,
+        "targetLanguage": t_lang,
+        "searchLanguages": bp.get("searchLanguages") or ["es", "en", "zh", "fr", "de"],
+        "progress": 100,
+        "phase": "Completed (saved blueprint)" if t_lang == "en" else "Completada (guardada en disco)",
+        "elapsedSeconds": 0,
+        "etaSeconds": 0,
+        "engineUsed": str(bp.get("engineUsed") or "jp-rust-engine"),
+        "logs": [f"Blueprint loaded: {group} ({bp.get('botCount', len(bots))} bots, {len(skills)} skills)"],
+        "error": None,
+        "createdAt": str(bp.get("createdAt") or ""),
+        "result": {
+            "ok": True,
+            "groupName": group,
+            "targetLanguage": t_lang,
+            "botCount": int(bp.get("botCount") or len(bots)),
+            "bots": bots,
+            "deployedBots": deployed,
+            "skills": skills,
+            "sourcesCount": int(bp.get("sourcesCount") or 0),
+            "cleanup": bp.get("cleanup") or {"removed_files": 0, "freed_mb": 0.0},
+            "engineUsed": str(bp.get("engineUsed") or "jp-rust-engine"),
+            "schedule": bp.get("schedule"),
+            "blueprintPath": str(path),
+        },
+        "persisted": True,
+    }
+
+
+def list_super_company_jobs(limit: int = 12) -> list[dict[str, Any]]:
+    items: list[dict[str, Any]] = []
+    seen_ids: set[str] = set()
+    seen_groups: set[str] = set()
+    with _JOBS_LOCK:
+        live_rows = list(_JOBS.values())
+    for job in live_rows:
+        snap = {k: v for k, v in job.items() if not k.startswith("_")}
+        if snap.get("status") == "running":
+            elapsed = max(0.1, time.monotonic() - job["_startedMono"])
+            pct = max(1, min(99, int(snap.get("progress") or 5)))
+            est_total = max(job.get("_baseEstSec", 60.0), elapsed / (pct / 100.0))
+            snap["elapsedSeconds"] = int(round(elapsed))
+            snap["etaSeconds"] = max(2, int(round(est_total - elapsed)))
+        jid = str(snap.get("jobId") or "")
+        grp = str((snap.get("result") or {}).get("groupName") or snap.get("companyName") or "").lower().strip()
+        if jid:
+            seen_ids.add(jid)
+        if grp:
+            seen_groups.add(grp)
+        items.append(snap)
+
+    if SUPER_DIR.exists():
+        for fp in sorted(SUPER_DIR.glob("*.json"), key=lambda p: p.stat().st_mtime, reverse=True):
+            if fp.name == "refresh_schedules.json":
+                continue
+            try:
+                bp = json.loads(fp.read_text(encoding="utf-8"))
+                if not isinstance(bp, dict):
+                    continue
+                jid = str(bp.get("jobId") or fp.stem)
+                grp = str(bp.get("groupName") or fp.stem).lower().strip()
+                if jid in seen_ids or (grp and grp in seen_groups):
+                    continue
+                seen_ids.add(jid)
+                if grp:
+                    seen_groups.add(grp)
+                items.append(_blueprint_to_job_snapshot(bp, fp))
+            except Exception:
+                continue
+
+    running = sorted([x for x in items if x.get("status") == "running"], key=lambda x: str(x.get("createdAt") or ""), reverse=True)
+    others = sorted([x for x in items if x.get("status") != "running"], key=lambda x: str(x.get("createdAt") or ""), reverse=True)
+    return (running + others)[: max(1, min(50, int(limit or 12)))]
+
+
 def get_super_company_job(job_id: str) -> dict[str, Any]:
     with _JOBS_LOCK:
         job = _JOBS.get(job_id)
-        if not job:
-            return {"ok": False, "error": f"Job not found: {job_id}"}
-        snap = {k: v for k, v in job.items() if not k.startswith("_")}
-        if snap["status"] == "running":
-            elapsed = max(0.1, time.monotonic() - job["_startedMono"])
-            pct = max(1, min(99, int(snap["progress"])))
-            est_total = max(job["_baseEstSec"], elapsed / (pct / 100.0))
-            snap["elapsedSeconds"] = int(round(elapsed))
-            snap["etaSeconds"] = max(2, int(round(est_total - elapsed)))
-        return {"ok": True, "job": snap}
+        if job:
+            snap = {k: v for k, v in job.items() if not k.startswith("_")}
+            if snap["status"] == "running":
+                elapsed = max(0.1, time.monotonic() - job["_startedMono"])
+                pct = max(1, min(99, int(snap["progress"])))
+                est_total = max(job["_baseEstSec"], elapsed / (pct / 100.0))
+                snap["elapsedSeconds"] = int(round(elapsed))
+                snap["etaSeconds"] = max(2, int(round(est_total - elapsed)))
+            return {"ok": True, "job": snap}
+
+    if SUPER_DIR.exists():
+        for fp in SUPER_DIR.glob("*.json"):
+            if fp.name == "refresh_schedules.json":
+                continue
+            try:
+                bp = json.loads(fp.read_text(encoding="utf-8"))
+                if isinstance(bp, dict) and (str(bp.get("jobId") or "") == job_id or fp.stem == job_id):
+                    return {"ok": True, "job": _blueprint_to_job_snapshot(bp, fp)}
+            except Exception:
+                continue
+    return {"ok": False, "error": f"Job not found: {job_id}"}
 
 
 def register_company_refresh_schedule(

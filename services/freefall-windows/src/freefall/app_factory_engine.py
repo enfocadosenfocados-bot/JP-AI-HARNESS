@@ -1290,43 +1290,66 @@ def launch_app_super_company(
         f"Monthly revenue target: ${app['monthlyGoalUsd']:,.0f}. Build Product, ASO, Motion Ads, Sales, Support & ROI Finance teams."
     )
 
-    # 1. Start Super Company autonomous pipeline
+    company_name = f"{app['name']} Studio"
+
+    # 1. Start Super Company autonomous pipeline with auto bot deployment on disk
     company_job: dict[str, Any] = {}
     try:
         from freefall.super_company_builder import start_super_company_job
 
         company_job = start_super_company_job(
             goal=goal_text,
-            company_name=f"{app['name']} Studio",
+            company_name=company_name,
             bot_count=max(4, min(10, int(bot_count or 6))),
             refresh_hours=max(24, int(auto_refresh_hours or 168)),
             target_language=lang,
+            auto_deploy_bots=True,
         )
     except Exception as exc:
         company_job = {"ok": False, "error": str(exc)}
 
-    # 2. Register Business Outcome inside Andromeda Outcome Engine
+    # 2. Reuse existing active Outcome for this app_slug or create a new one
     outcome_res: dict[str, Any] = {}
+    outcome_reused = False
     try:
-        from freefall.outcome_engine import create_outcome
+        from freefall.outcome_engine import create_outcome, list_outcomes
 
-        outcome_res = create_outcome(
-            app_slug=app["slug"],
-            company_slug=_slugify(f"{app['name']} Studio"),
-            title=f"{app['name']} — ${app['monthlyGoalUsd']:,.0f}/mo MRR",
-            metric_name="MRR (USD)",
-            target_value=float(app["monthlyGoalUsd"] or 5000.0),
-            current_value=0.0,
-            unit="USD",
-            horizon_days=90,
-        )
+        existing_list = (list_outcomes(app_slug=app["slug"]).get("outcomes") or [])
+        active_existing = next((o for o in existing_list if str(o.get("status") or "active") == "active"), None)
+        if active_existing:
+            outcome_res = {"ok": True, "outcome": active_existing, "reused": True}
+            outcome_reused = True
+        else:
+            outcome_res = create_outcome(
+                app_slug=app["slug"],
+                company_slug=_slugify(company_name),
+                title=f"{app['name']} — ${app['monthlyGoalUsd']:,.0f}/mo MRR",
+                metric_name="MRR (USD)",
+                target_value=float(app["monthlyGoalUsd"] or 5000.0),
+                current_value=0.0,
+                unit="USD",
+                horizon_days=90,
+            )
     except Exception as exc:
         outcome_res = {"ok": False, "error": str(exc)}
 
+    job_id = str(company_job.get("jobId") or "") if isinstance(company_job, dict) else ""
+    msg = (
+        f"Super Empresa '{company_name}' lanzada (job {job_id}) + objetivo ${app['monthlyGoalUsd']:,.0f}/mes "
+        f"({'reutilizado' if outcome_reused else 'creado'})."
+        if lang == "es"
+        else f"Launched Super Company '{company_name}' (job {job_id}) + ${app['monthlyGoalUsd']:,.0f}/mo target "
+        f"({'reused' if outcome_reused else 'created'})."
+    )
     return {
-        "ok": True,
+        "ok": bool(company_job.get("ok")),
         "appSlug": app["slug"],
+        "jobId": job_id,
+        "companyName": company_name,
+        "goal": goal_text,
+        "outcomeReused": outcome_reused,
         "superCompany": company_job,
         "outcome": outcome_res.get("outcome") if isinstance(outcome_res, dict) else None,
-        "message": f"Launched Super Company + Outcome Engine target (${app['monthlyGoalUsd']:,.0f}/mo) for {app['name']}.",
+        "message": msg,
+        "error": company_job.get("error") if not company_job.get("ok") else None,
     }

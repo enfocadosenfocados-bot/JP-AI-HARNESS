@@ -322,7 +322,7 @@ def render_trust_strip(lang: str = "en") -> str:
     is_es = lang == "es"
     items = (
         [
-            "51 Herramientas IA · 9 Comandos Slash",
+            "55 Herramientas IA · 9 Comandos Slash",
             "Enjambre 6 Etapas (0 trabajo duplicado)",
             "App Nativa Win / macOS / Linux",
             "Vault AES-256 & Cloud 24/7 Aislado",
@@ -330,7 +330,7 @@ def render_trust_strip(lang: str = "en") -> str:
         ]
         if is_es
         else [
-            "51 AI Tools · 9 Slash Workflows",
+            "55 AI Tools · 9 Slash Workflows",
             "6-Stage Massive Swarm (0 Duplicate Work)",
             "Native Win / macOS / Linux App",
             "AES-256 Vault & Isolated 24/7 Cloud",
@@ -384,7 +384,7 @@ def render_enterprise_footer(lang: str = "en", ver: str = "2.1.6") -> str:
             "c_comp": "Empresa",
             "c_res": "Recursos",
             "c_leg": "Legal",
-            "m_mod": "Módulos (51 Tools)",
+            "m_mod": "Módulos (55 Tools)",
             "m_ben": "Benchmarks",
             "m_pri": "Planes y Precios",
             "m_hub": "Plugins & Skills Hub",
@@ -416,7 +416,7 @@ def render_enterprise_footer(lang: str = "en", ver: str = "2.1.6") -> str:
             "c_comp": "Company",
             "c_res": "Resources",
             "c_leg": "Legal",
-            "m_mod": "Modules (51 Tools)",
+            "m_mod": "Modules (55 Tools)",
             "m_ben": "Benchmarks",
             "m_pri": "Pricing",
             "m_hub": "Plugins & Skills Hub",

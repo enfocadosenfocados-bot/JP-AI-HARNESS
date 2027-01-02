@@ -226,6 +226,7 @@ from freefall.super_company_builder import (
     delete_company_refresh_schedule,
     get_super_company_job,
     list_company_refresh_schedules,
+    list_super_company_jobs,
     register_company_refresh_schedule,
     run_company_refresh_now,
     start_super_company_job,
@@ -870,7 +871,10 @@ class FreefallWinHandler(BaseHTTPRequestHandler):
         self.send_header("Content-Type", "application/json; charset=utf-8")
         self.send_header("Content-Length", str(len(raw)))
         self.end_headers()
-        self.wfile.write(raw)
+        try:
+            self.wfile.write(raw)
+        except (BrokenPipeError, ConnectionResetError, OSError):
+            return
 
     def _begin_sse(self) -> None:
         self.send_response(200)
@@ -1033,6 +1037,11 @@ class FreefallWinHandler(BaseHTTPRequestHandler):
         if self.path.startswith("/super-company/status/"):
             job_id = self.path.split("/super-company/status/", 1)[1].split("?", 1)[0]
             self._send_json(200, get_super_company_job(job_id))
+            return
+        if self.path == "/super-company/jobs" or self.path.startswith("/super-company/jobs?"):
+            jobs = list_super_company_jobs(limit=15)
+            active = next((j for j in jobs if j.get("status") == "running"), None)
+            self._send_json(200, {"ok": True, "jobs": jobs, "activeJob": active, "latestJob": jobs[0] if jobs else None})
             return
         if self.path == "/super-company/schedules":
             self._send_json(200, {"ok": True, "schedules": list_company_refresh_schedules()})
@@ -1655,6 +1664,7 @@ class FreefallWinHandler(BaseHTTPRequestHandler):
                     search_languages=body.get("searchLanguages"),
                     include_baidu=bool(body.get("includeBaidu", True)),
                     use_browser=bool(body.get("useBrowser", True)),
+                    auto_deploy_bots=bool(body.get("autoDeployBots", True)),
                 ),
             )
             return
@@ -2518,7 +2528,7 @@ class FreefallWinHandler(BaseHTTPRequestHandler):
                 app_slug=str(body.get("appSlug") or body.get("slug") or ""),
                 hook=str(body.get("hook") or ""),
                 language=body.get("language") or None,
-                render_mp4=bool(body.get("renderMp4", False)),
+                render_mp4=bool(body.get("renderMp4") or body.get("renderVideo") or False),
             )
             return self._send_json(200 if res.get("ok") else 400, res)
         if self.path == "/outcome-engine/outcomes":
