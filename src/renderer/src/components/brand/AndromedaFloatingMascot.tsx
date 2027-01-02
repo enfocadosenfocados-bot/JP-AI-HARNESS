@@ -691,7 +691,7 @@ export function AndromedaFloatingMascot(): React.JSX.Element | null {
           className="group relative flex size-16 items-center justify-center rounded-full border-2 border-cyan-300/80 bg-gradient-to-br from-[#0f172a] via-[#1e1b4b] to-[#083344] shadow-[0_0_24px_rgba(34,211,238,0.55)] transition duration-200 hover:scale-105 hover:border-emerald-300"
         >
           <AndromedaMascotSvg size={52} />
-          <span className="absolute right-0.5 top-0.5 size-3.5 animate-pulse rounded-full border-2 border-[#070b14] bg-emerald-400" />
+          <span className="absolute right-0.5 top-0.5 size-3.5 rounded-full border-2 border-[#070b14] bg-emerald-400 shadow-[0_0_8px_rgba(52,211,153,0.9)]" />
           <span className="pointer-events-none absolute -bottom-2 left-1/2 -translate-x-1/2 rounded-full border border-cyan-300/70 bg-[#070b14] px-2 py-0.5 text-[9px] font-bold tracking-wide text-cyan-200 shadow">
             Andromeda
           </span>

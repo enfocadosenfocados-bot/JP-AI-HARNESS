@@ -1,12 +1,39 @@
-import React from 'react'
-import { BookOpen, Building2, Compass, Cpu, Globe, KeyRound, Microscope, Plug, Rocket, Settings2, ShieldAlert, ShieldCheck, Smartphone, Store } from 'lucide-react'
+import React, { useEffect, useState } from 'react'
+import {
+  BookOpen,
+  Building2,
+  Cloud,
+  Compass,
+  Cpu,
+  Globe,
+  KeyRound,
+  Laptop,
+  Microscope,
+  Plug,
+  Rocket,
+  Settings2,
+  ShieldAlert,
+  ShieldCheck,
+  Smartphone,
+  Store
+} from 'lucide-react'
 import { ANDROMEDA_LANGUAGES, type AndromedaLang, useAndromedaI18n } from '@/i18n/andromeda-i18n'
+import { getBridgeConfig } from '@/lib/andromeda-bridge'
 import { FreefallWindowsButton } from '../native-chat/composer/controls/FreefallWindowsButton'
 import { AndromedaLogo } from './AndromedaBrand'
+import { AndromedaActivityMonitor } from './AndromedaActivityMonitor'
 
 export function AndromedaTopBar(): React.JSX.Element {
   const { lang, tA, setGlobalLanguage } = useAndromedaI18n()
   const isEs = lang === 'es'
+  const [bridgeMode, setBridgeMode] = useState<'local' | 'cloud'>(() => getBridgeConfig().mode)
+
+  useEffect(() => {
+    const onChanged = (): void => setBridgeMode(getBridgeConfig().mode)
+    window.addEventListener('andromeda:bridge-changed', onChanged)
+    return () => window.removeEventListener('andromeda:bridge-changed', onChanged)
+  }, [])
+
   const openTab = (tabId: string, sub?: string): void => {
     window.dispatchEvent(
       new CustomEvent('andromeda:open-tab', {
@@ -27,7 +54,7 @@ export function AndromedaTopBar(): React.JSX.Element {
         </span>
       </div>
 
-      <nav className="flex min-w-0 flex-1 items-center justify-start gap-1 overflow-x-auto whitespace-nowrap pl-2">
+      <nav className="flex min-w-0 flex-1 items-center justify-start gap-1 overflow-x-auto whitespace-nowrap pl-1">
         <button
           type="button"
           onClick={() => openTab('guide')}
@@ -35,7 +62,8 @@ export function AndromedaTopBar(): React.JSX.Element {
           title={tA('nav.guide')}
         >
           <Compass className="size-3 shrink-0 text-cyan-300" />
-          <span>{tA('nav.guide')}</span>
+          <span className="hidden 2xl:inline">{tA('nav.guide')}</span>
+          <span className="2xl:hidden">{isEs ? 'Guía' : 'Guide'}</span>
         </button>
         <button
           type="button"
@@ -44,7 +72,7 @@ export function AndromedaTopBar(): React.JSX.Element {
           title={tA('nav.practicalGuide')}
         >
           <BookOpen className="size-3 shrink-0" />
-          <span>{tA('nav.practicalGuide')}</span>
+          <span className="hidden 2xl:inline">{tA('nav.practicalGuide')}</span>
         </button>
         <button
           type="button"
@@ -62,7 +90,8 @@ export function AndromedaTopBar(): React.JSX.Element {
           title={tA('nav.appFactory')}
         >
           <Smartphone className="size-3 shrink-0 text-violet-300" />
-          <span>{tA('nav.appFactory')}</span>
+          <span className="hidden 2xl:inline">{tA('nav.appFactory')}</span>
+          <span className="hidden lg:inline 2xl:hidden">Apps</span>
         </button>
         <button
           type="button"
@@ -71,7 +100,7 @@ export function AndromedaTopBar(): React.JSX.Element {
           title={tA('nav.openmodel')}
         >
           <Cpu className="size-3 shrink-0 text-teal-300" />
-          <span className="hidden xl:inline">{tA('nav.openmodel')}</span>
+          <span className="hidden 2xl:inline">{tA('nav.openmodel')}</span>
         </button>
         <button
           type="button"
@@ -80,7 +109,7 @@ export function AndromedaTopBar(): React.JSX.Element {
           title={tA('nav.mcp')}
         >
           <Plug className="size-3 shrink-0 text-indigo-300" />
-          <span className="hidden xl:inline">{tA('nav.mcp')}</span>
+          <span className="hidden 2xl:inline">{tA('nav.mcp')}</span>
         </button>
         <button
           type="button"
@@ -89,7 +118,7 @@ export function AndromedaTopBar(): React.JSX.Element {
           title={tA('nav.superCompany')}
         >
           <Rocket className="size-3 shrink-0 text-emerald-300" />
-          <span className="hidden xl:inline">{tA('nav.superCompany')}</span>
+          <span className="hidden 2xl:inline">{tA('nav.superCompany')}</span>
         </button>
         <button
           type="button"
@@ -143,8 +172,40 @@ export function AndromedaTopBar(): React.JSX.Element {
           title={tA('nav.plan')}
         >
           <KeyRound className="size-3 shrink-0" />
-          <span className="hidden lg:inline">{tA('nav.plan')}</span>
+          <span className="hidden 2xl:inline">{tA('nav.plan')}</span>
         </button>
+
+        {/* Live Mission Control Pill */}
+        <AndromedaActivityMonitor />
+
+        {/* Local / Cloud 24/7 Switcher Pill */}
+        <button
+          type="button"
+          data-bridge-mode-pill="true"
+          onClick={() => openTab('enterprise', 'license')}
+          className={`inline-flex shrink-0 items-center gap-1 whitespace-nowrap rounded-md border px-1.5 py-0.5 text-[10.5px] font-semibold transition ${
+            bridgeMode === 'cloud'
+              ? 'border-emerald-400/55 bg-emerald-500/20 text-emerald-200 hover:bg-emerald-500/30'
+              : 'border-white/15 bg-slate-800/80 text-slate-200 hover:bg-slate-700'
+          }`}
+          title={
+            bridgeMode === 'cloud'
+              ? isEs
+                ? 'Conectado a Cloud 24/7 — clic para gestionar'
+                : 'Connected to Cloud 24/7 — click to manage'
+              : isEs
+                ? 'Modo Local — clic para conectar Cloud 24/7'
+                : 'Local mode — click to connect Cloud 24/7'
+          }
+        >
+          {bridgeMode === 'cloud' ? (
+            <Cloud className="size-3 shrink-0 text-emerald-300" />
+          ) : (
+            <Laptop className="size-3 shrink-0 text-slate-300" />
+          )}
+          <span className="hidden sm:inline">{bridgeMode === 'cloud' ? 'Cloud' : 'Local'}</span>
+        </button>
+
         <button
           type="button"
           onClick={() => openTab('enterprise', 'license')}
@@ -152,7 +213,7 @@ export function AndromedaTopBar(): React.JSX.Element {
           title={isEs ? 'App Móvil PWA y Código QR' : 'Mobile PWA & QR Code'}
         >
           <Smartphone className="size-3 shrink-0" />
-          <span className="hidden lg:inline">{isEs ? 'Móvil QR' : 'Mobile QR'}</span>
+          <span className="hidden 2xl:inline">{isEs ? 'Móvil QR' : 'Mobile QR'}</span>
         </button>
         <label
           className="inline-flex shrink-0 items-center gap-1 whitespace-nowrap rounded-md border border-sky-400/40 bg-sky-500/15 px-1.5 py-0.5 text-[10.5px] text-sky-100 transition hover:bg-sky-500/25"

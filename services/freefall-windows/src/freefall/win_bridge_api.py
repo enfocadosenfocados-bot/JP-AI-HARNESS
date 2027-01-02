@@ -234,14 +234,18 @@ from freefall.teach_task_engine import (
     start_teach_session,
     stop_and_compile_teach_session,
 )
+from freefall.activity_monitor import get_live_activity
 from freefall.super_company_builder import (
     SUPER_REFRESH_DAEMON,
     delete_company_refresh_schedule,
+    get_refresh_job,
     get_super_company_job,
     list_company_refresh_schedules,
+    list_refresh_jobs,
     list_super_company_jobs,
     register_company_refresh_schedule,
     run_company_refresh_now,
+    start_company_refresh_job,
     start_super_company_job,
 )
 from freefall.setup_automator import (
@@ -1066,6 +1070,25 @@ class FreefallWinHandler(BaseHTTPRequestHandler):
             jobs = list_super_company_jobs(limit=15)
             active = next((j for j in jobs if j.get("status") == "running"), None)
             self._send_json(200, {"ok": True, "jobs": jobs, "activeJob": active, "latestJob": jobs[0] if jobs else None})
+            return
+        if self.path.split("?", 1)[0] == "/activity/live":
+            self._send_json(200, get_live_activity())
+            return
+        if self.path.split("?", 1)[0] == "/super-company/refresh-jobs":
+            jobs = list_refresh_jobs(limit=12)
+            active = next((j for j in jobs if j.get("status") == "running"), None)
+            self._send_json(200, {"ok": True, "jobs": jobs, "activeJob": active})
+            return
+        if self.path.startswith("/super-company/refresh-status"):
+            clean_p = self.path.split("?", 1)[0]
+            if clean_p.startswith("/super-company/refresh-status/"):
+                rf_id = clean_p.split("/super-company/refresh-status/", 1)[1]
+            else:
+                from urllib.parse import parse_qs, urlparse
+                qs = parse_qs(urlparse(self.path).query)
+                rf_id = (qs.get("jobId") or [""])[0]
+            res = get_refresh_job(rf_id)
+            self._send_json(200 if res.get("ok") else 404, res)
             return
         if self.path == "/super-company/schedules":
             self._send_json(200, {"ok": True, "schedules": list_company_refresh_schedules()})
@@ -1911,6 +1934,10 @@ class FreefallWinHandler(BaseHTTPRequestHandler):
             return
         if self.path == "/super-company/schedules/delete":
             self._send_json(200, delete_company_refresh_schedule(str(body.get("scheduleId", ""))))
+            return
+        if self.path == "/super-company/refresh-start":
+            _rfs = start_company_refresh_job(str(body.get("scheduleId", "")))
+            self._send_json(200 if _rfs.get("ok") else int(_rfs.get("statusCode") or 404), _rfs)
             return
         if self.path == "/super-company/refresh-now":
             self._send_json(200, run_company_refresh_now(str(body.get("scheduleId", ""))))

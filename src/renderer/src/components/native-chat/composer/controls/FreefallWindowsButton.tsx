@@ -380,8 +380,34 @@ export function FreefallWindowsButton({
   const [scDeletingId, setScDeletingId] = useState<string | null>(null)
   const [scScheduleMsg, setScScheduleMsg] = useState('')
   const [scSchedules, setScSchedules] = useState<
-    Array<{ id: string; groupName: string; goal: string; intervalHours: number; lastRunAt?: string; runsCount?: number }>
+    Array<{
+      id: string
+      groupName: string
+      goal: string
+      intervalHours: number
+      lastRunAt?: string
+      nextRunAt?: string
+      runsCount?: number
+      lastStatus?: string
+      lastRefreshedSkills?: Array<{ skillSlug?: string; sources?: number; targetLanguage?: string }>
+    }>
   >([])
+  const [scRefreshJobId, setScRefreshJobId] = useState<string | null>(null)
+  const [scRefreshJob, setScRefreshJob] = useState<{
+    jobId?: string
+    scheduleId?: string
+    groupName?: string
+    status?: string
+    progress?: number
+    phase?: string
+    currentPillar?: number
+    totalPillars?: number
+    elapsedSeconds?: number
+    etaSeconds?: number
+    logs?: string[]
+    refreshedSkills?: Array<{ skillSlug?: string; sources?: number; targetLanguage?: string }>
+    errors?: string[]
+  } | null>(null)
 
   // Tab 16: Automatización Setup (Navegador guiado + HITL con auto-detección)
   const [saGoal, setSaGoal] = useState('')
@@ -757,6 +783,42 @@ export function FreefallWindowsButton({
     return () => window.clearInterval(timer)
   }, [open, scJobId])
 
+  useEffect(() => {
+    if (!open || !scRefreshJobId) return
+    const timer = window.setInterval(async () => {
+      try {
+        const res = await bridgeFetch(`/super-company/refresh-status?jobId=${encodeURIComponent(scRefreshJobId)}`)
+        if (res.ok) {
+          const d = (await res.json()) as { ok?: boolean; job?: typeof scRefreshJob }
+          if (d.ok && d.job) {
+            setScRefreshJob(d.job)
+            if (d.job.status === 'completed' || d.job.status === 'error') {
+              setScRefreshJobId(null)
+              setScRefreshingId(null)
+              window.dispatchEvent(new Event('andromeda:activity-refresh'))
+              const sch = (await (await bridgeFetch(`/super-company/schedules`)).json()) as { schedules?: typeof scSchedules }
+              setScSchedules(sch.schedules ?? [])
+              const cnt = d.job.refreshedSkills?.length ?? 0
+              setScScheduleMsg(
+                d.job.status === 'completed'
+                  ? detectedUiLang === 'en'
+                    ? `Updated ${cnt} skill(s) for ${d.job.groupName || ''}.`
+                    : `Se actualizaron ${cnt} skill(s) de ${d.job.groupName || ''}.`
+                  : d.job.phase || (detectedUiLang === 'en' ? 'Refresh failed.' : 'Error al refrescar.')
+              )
+            }
+          } else {
+            setScRefreshJobId(null)
+            setScRefreshingId(null)
+          }
+        }
+      } catch {
+        // transient poll error
+      }
+    }, 1500)
+    return () => window.clearInterval(timer)
+  }, [open, scRefreshJobId, detectedUiLang])
+
   const attachSuperCompanyJob = async (payload: { jobId: string; companyName?: string; goal?: string }): Promise<void> => {
     if (!payload.jobId) return
     if (payload.companyName) setScCompany(payload.companyName)
@@ -912,11 +974,18 @@ export function FreefallWindowsButton({
         setGwStatus(gw)
         setHubCatalog(hub)
       } else if (next === 'super-company') {
-        const [schRes, jobsRes] = await Promise.all([
+        const [schRes, jobsRes, rfRes] = await Promise.all([
           bridgeFetch(`/super-company/schedules`).then((r) => r.json()).catch(() => ({})),
-          bridgeFetch(`/super-company/jobs`).then((r) => r.json()).catch(() => ({}))
+          bridgeFetch(`/super-company/jobs`).then((r) => r.json()).catch(() => ({})),
+          bridgeFetch(`/super-company/refresh-jobs`).then((r) => r.json()).catch(() => ({}))
         ])
         setScSchedules((schRes as { schedules?: typeof scSchedules }).schedules ?? [])
+        const activeRf = (rfRes as { activeJob?: NonNullable<typeof scRefreshJob> | null }).activeJob
+        if (activeRf?.jobId && !scRefreshJobId) {
+          setScRefreshJobId(activeRf.jobId)
+          setScRefreshingId(activeRf.scheduleId || null)
+          setScRefreshJob(activeRf)
+        }
         const jobsList = ((jobsRes as { jobs?: typeof scRecentJobs }).jobs ?? [])
         setScRecentJobs(jobsList)
         const running = jobsList.find((j) => j.status === 'running' && j.jobId)
@@ -3361,17 +3430,85 @@ export function FreefallWindowsButton({
                     <div className="rounded-lg border border-white/10 bg-[#090d16] p-3">
                       <div className="mb-1.5 flex flex-wrap items-center justify-between gap-2">
                         <span className="inline-flex items-center gap-1.5 font-semibold text-white">
-                          <RefreshCw className="size-3.5 text-emerald-400" />
+                          <RefreshCw className={`size-3.5 text-emerald-400 ${scRefreshJob?.status === 'running' ? 'animate-spin' : ''}`} />
                           {detectedUiLang === 'en'
                             ? 'Scheduled Skills Auto-Refresh (Super Companies)'
                             : 'Auto-Mejora Periódica de Skills (Super Empresas)'}
                         </span>
-                        <span className="text-[10px] text-slate-400">
-                          {scSchedules.length}{' '}
-                          {detectedUiLang === 'en' ? 'scheduled company(ies)' : 'empresa(s) programada(s)'}
-                        </span>
+                        <div className="flex items-center gap-2">
+                          <button
+                            type="button"
+                            onClick={() => window.dispatchEvent(new Event('andromeda:open-activity-monitor'))}
+                            className="rounded border border-cyan-400/35 bg-cyan-500/10 px-2 py-0.5 text-[10px] font-semibold text-cyan-200 hover:bg-cyan-500/20"
+                          >
+                            {detectedUiLang === 'en' ? 'Open Mission Control' : 'Abrir Centro de Control'}
+                          </button>
+                          <span className="text-[10px] text-slate-400">
+                            {scSchedules.length}{' '}
+                            {detectedUiLang === 'en' ? 'scheduled company(ies)' : 'empresa(s) programada(s)'}
+                          </span>
+                        </div>
                       </div>
-                      {scScheduleMsg ? (
+                      {scRefreshJob ? (
+                        <div
+                          className={`mb-2 rounded-lg border p-2.5 text-[10.5px] ${
+                            scRefreshJob.status === 'running'
+                              ? 'border-emerald-400/50 bg-emerald-950/35 text-emerald-100'
+                              : scRefreshJob.status === 'error'
+                                ? 'border-rose-500/45 bg-rose-950/35 text-rose-100'
+                                : 'border-cyan-500/40 bg-cyan-950/35 text-cyan-100'
+                          }`}
+                        >
+                          <div className="mb-1 flex flex-wrap items-center justify-between gap-2">
+                            <span className="font-semibold">
+                              {scRefreshJob.status === 'running'
+                                ? detectedUiLang === 'en'
+                                  ? `Live Refresh · ${scRefreshJob.groupName}`
+                                  : `Actualizando en vivo · ${scRefreshJob.groupName}`
+                                : scRefreshJob.groupName}
+                              {scRefreshJob.totalPillars
+                                ? ` (${scRefreshJob.currentPillar ?? 0}/${scRefreshJob.totalPillars})`
+                                : ''}
+                            </span>
+                            <span className="font-mono text-[10px]">
+                              {scRefreshJob.progress ?? 0}% · {scRefreshJob.elapsedSeconds ?? 0}s
+                              {(scRefreshJob.etaSeconds ?? 0) > 0 && scRefreshJob.status === 'running'
+                                ? ` · ETA ~${scRefreshJob.etaSeconds}s`
+                                : ''}
+                            </span>
+                          </div>
+                          <div className="mb-1.5 text-[10.5px] opacity-90">{scRefreshJob.phase}</div>
+                          <div className="mb-1.5 h-1.5 w-full overflow-hidden rounded-full bg-black/50">
+                            <div
+                              className={`h-full rounded-full transition-all duration-300 ${
+                                scRefreshJob.status === 'error'
+                                  ? 'bg-rose-400'
+                                  : 'bg-gradient-to-r from-cyan-400 to-emerald-400'
+                              }`}
+                              style={{ width: `${Math.max(3, Math.min(100, scRefreshJob.progress ?? 5))}%` }}
+                            />
+                          </div>
+                          {(scRefreshJob.refreshedSkills ?? []).length > 0 ? (
+                            <div className="mb-1.5 flex flex-wrap gap-1">
+                              {(scRefreshJob.refreshedSkills ?? []).map((sk, idx) => (
+                                <span
+                                  key={`${sk.skillSlug}-${idx}`}
+                                  className="rounded border border-emerald-400/35 bg-emerald-500/15 px-1.5 py-0.5 font-mono text-[9.5px] text-emerald-200"
+                                >
+                                  {sk.skillSlug} ({sk.sources ?? 0})
+                                </span>
+                              ))}
+                            </div>
+                          ) : null}
+                          {(scRefreshJob.logs ?? []).length > 0 ? (
+                            <div className="max-h-20 space-y-0.5 overflow-y-auto rounded bg-black/45 p-1.5 font-mono text-[9.5px] text-slate-300">
+                              {(scRefreshJob.logs ?? []).slice(-3).map((ln, idx) => (
+                                <div key={idx}>{ln}</div>
+                              ))}
+                            </div>
+                          ) : null}
+                        </div>
+                      ) : scScheduleMsg ? (
                         <div className="mb-2 rounded border border-cyan-500/30 bg-cyan-950/40 px-2.5 py-1 text-[10.5px] text-cyan-200">
                           {scScheduleMsg}
                         </div>
@@ -3387,9 +3524,29 @@ export function FreefallWindowsButton({
                           {scSchedules.map((s) => (
                             <div key={s.id} className="flex flex-wrap items-center justify-between gap-2 rounded border border-white/10 bg-[#0f131c] px-2.5 py-1.5 text-[11px]">
                               <div className="min-w-0 flex-1 break-words">
-                                <strong className="text-emerald-300">{s.groupName}</strong> ·{' '}
-                                {detectedUiLang === 'en' ? `every ${s.intervalHours}h · cycles:` : `cada ${s.intervalHours}h · ciclos:`}{' '}
-                                {s.runsCount ?? 1}
+                                <div>
+                                  <strong className="text-emerald-300">{s.groupName}</strong> ·{' '}
+                                  {detectedUiLang === 'en' ? `every ${s.intervalHours}h · cycles:` : `cada ${s.intervalHours}h · ciclos:`}{' '}
+                                  {s.runsCount ?? 1}
+                                  {s.lastRunAt ? (
+                                    <span className="ml-1.5 text-[10px] text-slate-400">
+                                      · {detectedUiLang === 'en' ? 'last:' : 'últ.:'}{' '}
+                                      {new Date(s.lastRunAt).toLocaleString()}
+                                    </span>
+                                  ) : null}
+                                </div>
+                                {(s.lastRefreshedSkills ?? []).length > 0 ? (
+                                  <div className="mt-1 flex flex-wrap gap-1">
+                                    {(s.lastRefreshedSkills ?? []).map((sk, idx) => (
+                                      <span
+                                        key={`${s.id}-${sk.skillSlug}-${idx}`}
+                                        className="rounded bg-white/5 px-1.5 py-0.5 font-mono text-[9.5px] text-cyan-200 ring-1 ring-white/10"
+                                      >
+                                        {sk.skillSlug}
+                                      </span>
+                                    ))}
+                                  </div>
+                                ) : null}
                               </div>
                               <div className="flex shrink-0 items-center gap-1.5">
                                 <Button
@@ -3402,34 +3559,43 @@ export function FreefallWindowsButton({
                                     setScRefreshingId(s.id)
                                     setScScheduleMsg(
                                       detectedUiLang === 'en'
-                                        ? `Refreshing skills for ${s.groupName}...`
-                                        : `Refrescando skills de ${s.groupName}...`
+                                        ? `Starting live refresh for ${s.groupName}...`
+                                        : `Iniciando actualización en vivo de ${s.groupName}...`
                                     )
                                     try {
-                                      const r = await bridgeFetch(`/super-company/refresh-now`, {
+                                      const r = await bridgeFetch(`/super-company/refresh-start`, {
                                         method: 'POST',
                                         headers: { 'Content-Type': 'application/json' },
                                         body: JSON.stringify({ scheduleId: s.id })
                                       })
-                                      const d = (await r.json()) as { ok?: boolean; error?: string; refreshedSkills?: unknown[] }
-                                      const sch = (await (await bridgeFetch(`/super-company/schedules`)).json()) as { schedules?: typeof scSchedules }
-                                      setScSchedules(sch.schedules ?? [])
-                                      setScScheduleMsg(
-                                        d.ok
-                                          ? detectedUiLang === 'en'
-                                            ? `Updated ${d.refreshedSkills?.length ?? 0} skill(s) for ${s.groupName}.`
-                                            : `Se actualizaron ${d.refreshedSkills?.length ?? 0} skill(s) de ${s.groupName}.`
-                                          : d.error || (detectedUiLang === 'en' ? 'Refresh failed.' : 'Error al refrescar.')
-                                      )
+                                      const d = (await r.json()) as {
+                                        ok?: boolean
+                                        error?: string
+                                        jobId?: string
+                                        job?: NonNullable<typeof scRefreshJob>
+                                      }
+                                      if (d.ok && d.jobId) {
+                                        setScRefreshJobId(d.jobId)
+                                        setScRefreshJob(d.job ?? { jobId: d.jobId, scheduleId: s.id, groupName: s.groupName, status: 'running', progress: 5, phase: 'Iniciando...' })
+                                        window.dispatchEvent(new Event('andromeda:activity-refresh'))
+                                      } else {
+                                        setScRefreshingId(null)
+                                        setScScheduleMsg(d.error || (detectedUiLang === 'en' ? 'Refresh failed.' : 'Error al iniciar refresco.'))
+                                      }
                                     } catch (err) {
-                                      setScScheduleMsg(String(err))
-                                    } finally {
                                       setScRefreshingId(null)
+                                      setScScheduleMsg(String(err))
                                     }
                                   }}
                                 >
                                   <RefreshCw className={`mr-1 size-3 ${scRefreshingId === s.id ? 'animate-spin' : ''}`} />
-                                  {detectedUiLang === 'en' ? 'Refresh Skills Now' : 'Refrescar Skills Ahora'}
+                                  {scRefreshingId === s.id
+                                    ? detectedUiLang === 'en'
+                                      ? `Refreshing ${scRefreshJob?.progress ?? 0}%`
+                                      : `Actualizando ${scRefreshJob?.progress ?? 0}%`
+                                    : detectedUiLang === 'en'
+                                      ? 'Refresh Skills Now'
+                                      : 'Refrescar Skills Ahora'}
                                 </Button>
                                 <Button
                                   type="button"

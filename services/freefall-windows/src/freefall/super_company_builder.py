@@ -33,6 +33,8 @@ _JOBS: dict[str, dict[str, Any]] = {}
 _SCHEDULES_LOCK = threading.RLock()
 _RUNNING_SCHEDULES_LOCK = threading.RLock()
 _RUNNING_SCHEDULES: set[str] = set()
+_REFRESH_JOBS_LOCK = threading.RLock()
+_REFRESH_JOBS: dict[str, dict[str, Any]] = {}
 
 _LANG_LABELS = {
     "es": "Spanish (Español)",
@@ -714,17 +716,125 @@ def list_company_refresh_schedules() -> list[dict[str, Any]]:
     return _load_schedules()
 
 
-def run_company_refresh_now(schedule_id: str) -> dict[str, Any]:
-    with _RUNNING_SCHEDULES_LOCK:
-        items = _load_schedules()
-        target = next((x for x in items if x.get("id") == schedule_id or x.get("groupName") == schedule_id), None)
-        if not target:
-            return {"ok": False, "error": f"No refresh schedule found for: {schedule_id}"}
-        sid = str(target["id"])
-        if sid in _RUNNING_SCHEDULES:
-            return {"ok": False, "error": f"Refresh already running for: {sid}", "busy": True}
-        _RUNNING_SCHEDULES.add(sid)
+def _refresh_job_snapshot(job: dict[str, Any]) -> dict[str, Any]:
+    snap = {k: v for k, v in job.items() if not k.startswith("_")}
+    if isinstance(snap.get("logs"), list):
+        snap["logs"] = list(snap["logs"])
+    if isinstance(snap.get("refreshedSkills"), list):
+        snap["refreshedSkills"] = list(snap["refreshedSkills"])
+    if isinstance(snap.get("errors"), list):
+        snap["errors"] = list(snap["errors"])
+    if snap.get("status") == "running":
+        elapsed = max(0.1, time.monotonic() - float(job.get("_startedMono") or time.monotonic()))
+        pct = max(3, min(98, int(snap.get("progress") or 5)))
+        base_est = float(job.get("_baseEstSec") or 45.0)
+        est_total = max(base_est, elapsed / (pct / 100.0))
+        snap["elapsedSeconds"] = int(round(elapsed))
+        snap["etaSeconds"] = max(2, int(round(est_total - elapsed)))
+    return snap
 
+
+def _prune_refresh_jobs(max_keep: int = 30) -> None:
+    if len(_REFRESH_JOBS) <= max_keep:
+        return
+    ordered = sorted(
+        _REFRESH_JOBS.items(),
+        key=lambda kv: (kv[1].get("status") == "running", str(kv[1].get("createdAt") or "")),
+        reverse=True,
+    )
+    keep_keys = {k for k, _ in ordered[:max_keep]}
+    for k in list(_REFRESH_JOBS.keys()):
+        if k not in keep_keys:
+            _REFRESH_JOBS.pop(k, None)
+
+
+def _update_refresh_job(job_id: str, **fields: Any) -> None:
+    with _REFRESH_JOBS_LOCK:
+        job = _REFRESH_JOBS.get(job_id)
+        if not job:
+            return
+        job.update(fields)
+        if job.get("status") == "running":
+            elapsed = max(0.1, time.monotonic() - float(job.get("_startedMono") or time.monotonic()))
+            pct = max(3, min(98, int(job.get("progress") or 5)))
+            base_est = float(job.get("_baseEstSec") or 45.0)
+            est_total = max(base_est, elapsed / (pct / 100.0))
+            job["elapsedSeconds"] = int(round(elapsed))
+            job["etaSeconds"] = max(2, int(round(est_total - elapsed)))
+        else:
+            job["elapsedSeconds"] = int(round(max(0.1, time.monotonic() - float(job.get("_startedMono") or time.monotonic()))))
+            job["etaSeconds"] = 0
+
+
+def _append_refresh_log(job_id: str, msg: str) -> None:
+    ts = datetime.now(timezone.utc).strftime("%H:%M:%S")
+    with _REFRESH_JOBS_LOCK:
+        job = _REFRESH_JOBS.get(job_id)
+        if not job:
+            return
+        logs = job.setdefault("logs", [])
+        logs.append(f"[{ts}] {msg}")
+        if len(logs) > 40:
+            del logs[:-40]
+
+
+def _create_refresh_job(target: dict[str, Any]) -> tuple[str, dict[str, Any]]:
+    sid = str(target["id"])
+    pillars = list((target.get("pillars") or [target.get("goal") or sid])[:3])
+    total_pillars = max(1, len(pillars))
+    job_id = f"rf-{uuid.uuid4().hex[:10]}"
+    now_iso = _now_iso()
+    base_est = max(18.0, total_pillars * 16.0)
+    job = {
+        "jobId": job_id,
+        "scheduleId": sid,
+        "groupName": str(target.get("groupName") or sid),
+        "status": "running",
+        "progress": 5,
+        "phase": f"Preparando actualización de {total_pillars} pilar(es) para {target.get('groupName') or sid}...",
+        "currentPillar": 0,
+        "totalPillars": total_pillars,
+        "currentPillarName": "",
+        "elapsedSeconds": 0,
+        "etaSeconds": int(round(base_est)),
+        "logs": [f"[{datetime.now(timezone.utc).strftime('%H:%M:%S')}] Inicio de auto-mejora: {target.get('groupName') or sid} ({total_pillars} pilares)"],
+        "refreshedSkills": [],
+        "errors": [],
+        "targetLanguage": _norm_lang(str(target.get("targetLanguage") or "es")),
+        "createdAt": now_iso,
+        "finishedAt": "",
+        "ok": None,
+        "_startedMono": time.monotonic(),
+        "_baseEstSec": base_est,
+    }
+    with _REFRESH_JOBS_LOCK:
+        _REFRESH_JOBS[job_id] = job
+        _prune_refresh_jobs(30)
+        return job_id, _refresh_job_snapshot(job)
+
+
+def get_refresh_job(job_id: str) -> dict[str, Any]:
+    jid = (job_id or "").strip()
+    if not jid:
+        return {"ok": False, "error": "jobId required"}
+    with _REFRESH_JOBS_LOCK:
+        job = _REFRESH_JOBS.get(jid)
+        if not job:
+            return {"ok": False, "error": f"Refresh job not found: {jid}"}
+        return {"ok": True, "job": _refresh_job_snapshot(job)}
+
+
+def list_refresh_jobs(limit: int = 12) -> list[dict[str, Any]]:
+    with _REFRESH_JOBS_LOCK:
+        snaps = [_refresh_job_snapshot(j) for j in _REFRESH_JOBS.values()]
+    running = sorted([x for x in snaps if x.get("status") == "running"], key=lambda x: str(x.get("createdAt") or ""), reverse=True)
+    others = sorted([x for x in snaps if x.get("status") != "running"], key=lambda x: str(x.get("createdAt") or ""), reverse=True)
+    return (running + others)[: max(1, min(50, int(limit or 12)))]
+
+
+def _execute_refresh_job(job_id: str, target: dict[str, Any]) -> dict[str, Any]:
+    sid = str(target["id"])
+    gname = str(target.get("groupName") or sid)
     try:
         t_lang = _norm_lang(str(target.get("targetLanguage") or "es"))
         s_langs = list(dict.fromkeys(_norm_lang(x) for x in (target.get("searchLanguages") or ["es", "en", "zh", "fr", "de"])))
@@ -733,10 +843,25 @@ def run_company_refresh_now(schedule_id: str) -> dict[str, Any]:
         inc_web = bool(target.get("includeWeb", True))
         inc_yt = bool(target.get("includeYoutube", True))
         inc_pdf = bool(target.get("includePdfs", True))
+        pillars = list((target.get("pillars") or [target["goal"]])[:3])
+        total_p = max(1, len(pillars))
 
         refreshed: list[dict[str, Any]] = []
         errors: list[str] = []
-        for pillar in (target.get("pillars") or [target["goal"]])[:3]:
+        langs_txt = "/".join(s_langs[:5])
+
+        for idx, pillar in enumerate(pillars, start=1):
+            p_short = str(pillar)[:68]
+            pct_start = min(88, 10 + int(((idx - 1) / total_p) * 78))
+            _update_refresh_job(
+                job_id,
+                progress=pct_start,
+                currentPillar=idx,
+                totalPillars=total_p,
+                currentPillarName=p_short,
+                phase=f"Investigando pilar {idx}/{total_p}: {p_short} ({langs_txt})...",
+            )
+            _append_refresh_log(job_id, f"Pilar {idx}/{total_p}: buscando fuentes ({langs_txt}) -> {p_short}")
             try:
                 res = research_topic_to_skills(
                     topic=f"{pillar} 2026 latest updates best practices",
@@ -744,14 +869,14 @@ def run_company_refresh_now(schedule_id: str) -> dict[str, Any]:
                     include_youtube=inc_yt,
                     include_pdfs=inc_pdf,
                     max_sources=3,
-                    target_group=str(target["groupName"]),
+                    target_group=gname,
                     target_language=t_lang,
                     search_languages=s_langs,
                     include_baidu=inc_baidu,
                     use_browser=use_br,
                 )
                 if res.get("ok"):
-                    refreshed.append({
+                    item = {
                         "skillSlug": res.get("skillSlug"),
                         "skillPath": res.get("skillPath"),
                         "targetLanguage": res.get("targetLanguage", t_lang),
@@ -762,12 +887,33 @@ def run_company_refresh_now(schedule_id: str) -> dict[str, Any]:
                         "sources": res.get("sourcesAnalyzed", 0),
                         "injection": res.get("injection"),
                         "cleanup": res.get("cleanup"),
-                    })
+                    }
+                    refreshed.append(item)
+                    _append_refresh_log(
+                        job_id,
+                        f"OK pilar {idx}/{total_p}: SKILL {item['skillSlug']} ({item['sources']} fuentes, idioma {item['targetLanguage']})",
+                    )
                 else:
-                    errors.append(str(res.get("error") or "unknown error"))
+                    err_txt = str(res.get("error") or "unknown error")
+                    errors.append(err_txt)
+                    _append_refresh_log(job_id, f"Error pilar {idx}/{total_p}: {err_txt[:140]}")
             except Exception as exc:
                 errors.append(str(exc))
+                _append_refresh_log(job_id, f"Excepción pilar {idx}/{total_p}: {str(exc)[:140]}")
 
+            pct_done = min(92, 10 + int((idx / total_p) * 82))
+            _update_refresh_job(
+                job_id,
+                progress=pct_done,
+                refreshedSkills=[
+                    {"skillSlug": r["skillSlug"], "sources": r["sources"], "targetLanguage": r["targetLanguage"]}
+                    for r in refreshed
+                ],
+                errors=list(errors),
+                phase=f"Pilar {idx}/{total_p} procesado · {len(refreshed)} skill(s) sintetizadas",
+            )
+
+        _update_refresh_job(job_id, progress=95, phase="Guardando programación y limpiando archivos temporales...")
         now_ep = time.time()
         hrs = max(1, int(target.get("intervalHours", 72) or 72))
         next_ep = now_ep + hrs * 3600
@@ -790,8 +936,29 @@ def run_company_refresh_now(schedule_id: str) -> dict[str, Any]:
             _save_schedules(fresh_items)
 
         temp_cleaned = all((r.get("cleanup") or {}).get("temp_dir_deleted", True) for r in refreshed)
+        final_ok = bool(refreshed)
+        final_phase = (
+            f"Completado: {len(refreshed)} skill(s) actualizadas de {gname}"
+            if final_ok
+            else f"Finalizado con error: {'; '.join(errors[:2]) or 'sin resultados'}"
+        )
+        _append_refresh_log(job_id, final_phase)
+        _update_refresh_job(
+            job_id,
+            status="completed" if final_ok else "error",
+            ok=final_ok,
+            progress=100,
+            phase=final_phase,
+            finishedAt=_now_iso(),
+            refreshedSkills=[
+                {"skillSlug": r["skillSlug"], "sources": r["sources"], "targetLanguage": r["targetLanguage"]}
+                for r in refreshed
+            ],
+            errors=list(errors),
+        )
         return {
-            "ok": bool(refreshed),
+            "ok": final_ok,
+            "jobId": job_id,
             "scheduleId": sid,
             "groupName": target["groupName"],
             "targetLanguage": t_lang,
@@ -803,9 +970,62 @@ def run_company_refresh_now(schedule_id: str) -> dict[str, Any]:
             "errors": errors,
             "tempCleaned": temp_cleaned,
         }
+    except Exception as exc:
+        _append_refresh_log(job_id, f"Error fatal: {str(exc)[:180]}")
+        _update_refresh_job(
+            job_id,
+            status="error",
+            ok=False,
+            progress=100,
+            phase=f"Error al refrescar: {str(exc)[:120]}",
+            finishedAt=_now_iso(),
+            errors=[str(exc)],
+        )
+        return {"ok": False, "jobId": job_id, "scheduleId": sid, "groupName": gname, "error": str(exc)}
     finally:
         with _RUNNING_SCHEDULES_LOCK:
             _RUNNING_SCHEDULES.discard(sid)
+
+
+def start_company_refresh_job(schedule_id: str) -> dict[str, Any]:
+    with _RUNNING_SCHEDULES_LOCK:
+        items = _load_schedules()
+        target = next((x for x in items if x.get("id") == schedule_id or x.get("groupName") == schedule_id), None)
+        if not target:
+            return {"ok": False, "statusCode": 404, "error": f"No refresh schedule found for: {schedule_id}"}
+        sid = str(target["id"])
+        if sid in _RUNNING_SCHEDULES:
+            with _REFRESH_JOBS_LOCK:
+                existing = next(
+                    (_refresh_job_snapshot(j) for j in _REFRESH_JOBS.values() if j.get("scheduleId") == sid and j.get("status") == "running"),
+                    None,
+                )
+            return {
+                "ok": True,
+                "alreadyRunning": True,
+                "jobId": existing.get("jobId") if existing else "",
+                "job": existing,
+            }
+        _RUNNING_SCHEDULES.add(sid)
+        job_id, snap = _create_refresh_job(target)
+
+    threading.Thread(target=_execute_refresh_job, args=(job_id, dict(target)), daemon=True).start()
+    return {"ok": True, "jobId": job_id, "job": snap}
+
+
+def run_company_refresh_now(schedule_id: str) -> dict[str, Any]:
+    with _RUNNING_SCHEDULES_LOCK:
+        items = _load_schedules()
+        target = next((x for x in items if x.get("id") == schedule_id or x.get("groupName") == schedule_id), None)
+        if not target:
+            return {"ok": False, "error": f"No refresh schedule found for: {schedule_id}"}
+        sid = str(target["id"])
+        if sid in _RUNNING_SCHEDULES:
+            return {"ok": False, "error": f"Refresh already running for: {sid}", "busy": True}
+        _RUNNING_SCHEDULES.add(sid)
+        job_id, _ = _create_refresh_job(target)
+
+    return _execute_refresh_job(job_id, dict(target))
 
 
 class SuperCompanyRefreshDaemon:
